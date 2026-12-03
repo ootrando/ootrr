@@ -309,6 +309,10 @@ pub fn prepare(d: &Data, s: &Settings, seed: &str, plando: &[Entry]) -> Res<Prep
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, &w, &pk.free, &mut base)?;
         p.notes.extend(n);
     }
+    if p.shovel {
+        let n: Vec<String> = crate::shovel::pool(&w, &pk.free, &mut base)?;
+        p.notes.extend(n);
+    }
     let ex: Vec<String> = check_excluded(d, &w, &p, &pk.free, &base)?;
     p.notes.extend(ex);
     Ok(Prep { p, lay, owned, w, vanilla, pk, gates, base })

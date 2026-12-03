@@ -223,6 +223,7 @@
   "shuffle_pots": "off",
   "shuffle_scrubs": "off",
   "shuffle_silver_rupees": false,
+  "shuffle_shovel": false,
   "shuffle_tcgkeys": "vanilla",
   "skip_child_zelda": false,
   "bombchu_shop_open": false,

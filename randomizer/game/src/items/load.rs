@@ -244,7 +244,11 @@ mod tests {
     #[test]
     fn the_shipped_file_loads_and_is_complete() {
         let t: Table = load().unwrap();
-        assert_eq!(t.items.len(), 289);
+        assert_eq!(t.items.len(), 290);
+        let last: &Item = t.items.last().unwrap();
+        assert_eq!(last.name, "Shovel");
+        assert_eq!(last.kind, "Item");
+        assert!(last.adv);
         let c = t.counts();
         assert_eq!(c.mapped + c.logic + c.unmapped, c.total);
         assert!(c.mapped >= 190);

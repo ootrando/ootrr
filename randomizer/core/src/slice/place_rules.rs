@@ -16,11 +16,12 @@ pub struct Spot<'a> {
 pub type Rule = fn(&Spot) -> Option<bool>;
 
 /// The rules the settings ask for: they stay when every item may go everywhere.
-pub const SETTING_RULES: [(&str, Rule); 7] = [
+pub const SETTING_RULES: [(&str, Rule); 8] = [
     ("ganon's boss key on the light arrows cutscene", lacs_key),
     ("dungeon rewards at the end of dungeons", end_of_dungeons),
     ("excluded locations", excluded),
     ("silver rupees", silver),
+    ("shovel", shovel),
     ("adult trade items", adult_trade),
     ("skipped locations", skipped),
     ("song spots", songs),
@@ -145,6 +146,10 @@ fn silver(s: &Spot) -> Option<bool> {
     crate::slice::silver::at(s.d, s.w, s.p, s.it, s.l)
 }
 
+fn shovel(s: &Spot) -> Option<bool> {
+    crate::shovel::at(s.d, s.w, s.p, s.it, s.l)
+}
+
 fn skipped(s: &Spot) -> Option<bool> {
     (crate::slice::edit::skipped_locations(s.p).contains(&s.name) && !s.d.item(s.item).is_some_and(crate::slice::edit::given_at_start)).then_some(false)
 }
@@ -210,6 +215,14 @@ mod tests {
     }
 
     parts!(small_keys_at_new_game, open_gate_seeds_0_to_49 = 0, open_gate_seeds_50_to_99 = 50, open_gate_seeds_100_to_149 = 100, open_gate_seeds_150_to_199 = 150);
+
+    #[test]
+    fn the_shovel_rule_comes_right_after_the_silver_rupees_rule() {
+        let names: Vec<&str> = super::SETTING_RULES.iter().map(|(n, _)| *n).collect();
+        let silver: usize = names.iter().position(|n| *n == "silver rupees").unwrap();
+        let shovel: Option<usize> = names.iter().position(|n| *n == "shovel");
+        assert_eq!(shovel, Some(silver + 1), "{names:?}");
+    }
 
     #[test]
     fn with_every_dungeon_item_anywhere_none_lands_at_the_new_game_checks() {

@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 32] = [
+pub const STAGES: [(&str, Stage); 34] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -37,6 +37,7 @@ pub const STAGES: [(&str, Stage); 32] = [
     ("scrub hint text", scrub_hints),
     ("fairy price text", fairy_text),
     ("silver rupee text", silver_text),
+    ("shovel text", shovel_text),
     ("bean seller text", bean_seller_text),
     ("silver rupee rooms", silver_rooms),
     ("pouch", pouch),
@@ -50,6 +51,7 @@ pub const STAGES: [(&str, Stage); 32] = [
     ("water temple gate", water_gate),
     ("lake hylia tree wall", lake_tree_wall),
     ("zora river front wall", zr_front_wall),
+    ("shovel holes", shovel_holes),
     ("medallion gate", medal_gate),
     ("fire temple gorons", fire_gorons),
     ("start reward and flags", start_reward),
@@ -120,6 +122,10 @@ fn fairy_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::fairy_prices::stage_text(rf, c.p.rewards.fairy_prices, c.seed, more)
 }
 
+fn shovel_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    crate::shovel::chest::stage_text(rf, more, crate::shovel::chest::placed(c.seed))
+}
+
 fn silver_text(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::slice::silver::stage_text(rf, more, c.silver)
 }
@@ -187,6 +193,15 @@ fn lake_tree_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 
 fn zr_front_wall(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::zr_front_wall::stage(rf, more, c.work)
+}
+
+fn shovel_holes(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if !c.p.shovel {
+        return Ok(());
+    }
+    crate::shovel::holes::stage_flag(rf, more, c.work)?;
+    crate::shovel::holes::stage(rf, more, c.work)?;
+    Ok(())
 }
 
 fn pedestal(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
@@ -293,4 +308,94 @@ fn scrub_rows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         crate::scrubs_b::stage_rows(rf, c.scrub_jobs, more, true)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Settings;
+
+    fn rom() -> Option<Romfs> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return None;
+        }
+        Some(Romfs::open(&p).unwrap())
+    }
+
+    fn shovel_stage(rf: &mut Romfs, on: bool) -> Vec<Out> {
+        let st: Stage = STAGES.iter().find(|(n, _)| *n == "shovel holes").map(|(_, f)| *f).expect("a shovel holes stage");
+        let s: Settings = Settings::default();
+        let d: Data = Data::load().unwrap();
+        let seed: SeedFile = SeedFile::new("shovel", &s, "game", Default::default()).unwrap();
+        let mut p: Plan = crate::slice::support::plan(&s).unwrap();
+        p.shovel = on;
+        let w: PB = std::env::temp_dir().join(format!("ootrr-shovel-stage-{on}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&w);
+        std::fs::create_dir_all(&w).unwrap();
+        let marked: BS<(crate::dungeon_grant::Kind, &'static str)> = BS::new();
+        let silver: BS<&'static str> = BS::new();
+        let c: Ctx = Ctx { d: &d, seed: &seed, p: &p, roam: false, keys: &[], hearts: &[], marked: &marked, silver: &silver, quiet: &[], work: &w, pots: &[], scrub_jobs: &[], scrub_rows: 0, traps: &[] };
+        let mut more: Vec<Out> = Vec::new();
+        st(rf, &c, &mut more).unwrap();
+        let _ = std::fs::remove_dir_all(&w);
+        more
+    }
+
+    #[test]
+    fn the_shovel_holes_stage_stages_nothing_with_the_shovel_off() {
+        let Some(mut rf) = rom() else { return };
+        let more: Vec<Out> = shovel_stage(&mut rf, false);
+        assert!(more.is_empty(), "{:?}", more.iter().map(|o| o.path.clone()).collect::<Vec<String>>());
+    }
+
+    #[test]
+    fn the_shovel_holes_stage_stages_the_flag_list_and_maps_with_the_shovel_on() {
+        let Some(mut rf) = rom() else { return };
+        let more: Vec<Out> = shovel_stage(&mut rf, true);
+        assert!(more.iter().any(|o| o.path == crate::chest_slot::LIST));
+        let maps: usize = more.iter().filter(|o| o.path.starts_with("Banc/") && o.path.ends_with(".bcett.byml.zs")).count();
+        assert!(maps > 0);
+        assert_eq!(maps + 1, more.len());
+    }
+
+    fn shovel_text(rf: &mut Romfs, on: bool) -> Vec<Out> {
+        let at: usize = STAGES.iter().position(|(n, _)| *n == "shovel text").expect("a shovel text stage");
+        let silver: usize = STAGES.iter().position(|(n, _)| *n == "silver rupee text").unwrap();
+        assert!(at > silver);
+        let st: Stage = STAGES[at].1;
+        let mut s: Settings = Settings::default();
+        s.set(crate::shovel::SETTING, crate::settings::Value::Bool(on)).unwrap();
+        let d: Data = Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &s, "shovel text", &crate::slice::generate::GenOpts::default()).unwrap();
+        assert_eq!(g.seed_file.placements.values().any(|i| i.as_str() == crate::shovel::ITEM), on);
+        let p: Plan = crate::slice::support::plan(&s).unwrap();
+        let w: PB = std::env::temp_dir().join(format!("ootrr-shovel-text-{on}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&w);
+        std::fs::create_dir_all(&w).unwrap();
+        let marked: BS<(crate::dungeon_grant::Kind, &'static str)> = BS::new();
+        let silver: BS<&'static str> = BS::new();
+        let c: Ctx = Ctx { d: &d, seed: &g.seed_file, p: &p, roam: false, keys: &[], hearts: &[], marked: &marked, silver: &silver, quiet: &[], work: &w, pots: &[], scrub_jobs: &[], scrub_rows: 0, traps: &[] };
+        let mut more: Vec<Out> = Vec::new();
+        st(rf, &c, &mut more).unwrap();
+        let _ = std::fs::remove_dir_all(&w);
+        more
+    }
+
+    #[test]
+    fn the_shovel_text_stage_stages_nothing_without_the_shovel() {
+        let Some(mut rf) = rom() else { return };
+        let more: Vec<Out> = shovel_text(&mut rf, false);
+        assert!(more.is_empty(), "{:?}", more.iter().map(|o| o.path.clone()).collect::<Vec<String>>());
+    }
+
+    #[test]
+    fn the_shovel_text_stage_stages_every_language_when_the_seed_places_the_shovel() {
+        let Some(mut rf) = rom() else { return };
+        let more: Vec<Out> = shovel_text(&mut rf, true);
+        let langs: BS<String> = crate::hints::languages(&rf).unwrap().into_iter().collect();
+        assert!(!langs.is_empty());
+        assert_eq!(more.iter().map(|o| o.path.clone()).collect::<BS<String>>(), langs);
+    }
 }

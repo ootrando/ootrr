@@ -105,12 +105,13 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
             _ => vanilla_actor(d, loc)?,
         };
         pool.entry(vanilla.to_string()).or_default().push(actor);
-        if !crate::slice::silver::is_item(item) {
+        if !crate::slice::silver::is_item(item) && item != crate::shovel::ITEM {
             dests.entry(item.clone()).or_default().push(loc.clone());
         }
     }
     let pl: crate::slice::support::Plan = plan(&seed.settings()?.settings)?;
     let stripped: bool = crate::start_items::pool::active(&pl);
+    let shovel: bool = crate::shovel::chest::placed(seed);
     let mut out: BM<String, String> = BM::new();
     for (item, locs) in &dests {
         let mut acts: Vec<String> = pool.get(item).cloned().unwrap_or_default();
@@ -126,6 +127,9 @@ pub(crate) fn actors_for(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
         }
         if pl.rewards.trade {
             crate::open_world::trade_shuffle::fit_actors(d, item, locs.len(), &mut acts);
+        }
+        if shovel {
+            crate::shovel::fit_actors(item, locs.len(), &mut acts);
         }
         if crate::slice::data::loose() && acts.len() != locs.len() {
             adjust(d, item, locs.len() as isize - acts.len() as isize, &mut acts);
@@ -166,7 +170,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
     let views: BM<String, String> = crate::slice::tier_order::chest_views(d, seed)?;
     let wrapped: BM<String, &'static str> = flow_wraps(d, seed);
     for (loc, item) in &seed.placements {
-        if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_item(item) {
+        if crate::pot_slice::targets::is_loc(d, loc) || crate::slice::skulls::is_skull(d, loc) || crate::shops::seed::skip(loc) || crate::slice::silver::is_item(item) || item == crate::shovel::ITEM {
             continue;
         }
         if let Some(t) = crate::slice::silver::targets(loc, item)? {
@@ -403,4 +407,55 @@ mod tests {
         adjust(&d, "Bombs (20)", 0, &mut acts);
         assert!(acts.is_empty());
     }
+
+    fn shovel(trade: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::shovel::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        if trade {
+            s.set("shuffle_rewards", crate::settings::Value::s("supported")).unwrap();
+            s.set(crate::open_world::trade_shuffle::SETTING, crate::settings::Value::Bool(true)).unwrap();
+        }
+        s
+    }
+
+    fn shovel_counts(trade: bool, k: usize) {
+        let d: Data = Data::load().unwrap();
+        let five: &str = crate::shovel::GIVES;
+        for n in k * 3..(k + 1) * 3 {
+            let seed: String = format!("shovel targets {trade} {n}");
+            let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, &shovel(trade), &seed, &crate::slice::generate::GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let f: &SeedFile = &g.seed_file;
+            let at: Vec<&String> = f.placements.iter().filter(|(_, i)| i.as_str() == crate::shovel::ITEM).map(|(l, _)| l).collect();
+            assert_eq!(at.len(), 1, "{seed}");
+            let given: BM<String, String> = actors_for(&d, f).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert!(!given.contains_key(at[0]), "{seed}: the Shovel chest {} was given an actor", at[0]);
+            let dests: usize = f.placements.iter().filter(|(l, i)| i.as_str() == five && !crate::pot_slice::targets::is_loc(&d, l) && !crate::shops::seed::skip(l) && !crate::slice::silver::is_spot(l)).count();
+            let acts: usize = given.keys().filter(|l| f.placements.get(*l).is_some_and(|i| i == five)).count();
+            assert!(dests > 0, "{seed}");
+            assert_eq!(acts, dests, "{seed}");
+            let (ts, _, flows): (Vec<Target>, usize, Vec<Choice>) = targets(&d, f).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert!(ts.iter().all(|t| t.name != *at[0]), "{seed}: the Shovel chest {} became a chest target", at[0]);
+            assert!(flows.iter().all(|c| c.location != *at[0]), "{seed}");
+        }
+    }
+
+    fn shovel_plain(k: usize) {
+        shovel_counts(false, k)
+    }
+
+    fn shovel_trade(k: usize) {
+        shovel_counts(true, k)
+    }
+
+    parts!(
+        shovel_plain,
+        a_seed_with_the_shovel_gives_rupees_5_as_many_actors_as_spots_part_0 = 0,
+        a_seed_with_the_shovel_gives_rupees_5_as_many_actors_as_spots_part_1 = 1,
+    );
+
+    parts!(
+        shovel_trade,
+        a_seed_with_the_shovel_and_adult_trade_shuffle_gives_rupees_5_as_many_actors_as_spots_part_0 = 0,
+        a_seed_with_the_shovel_and_adult_trade_shuffle_gives_rupees_5_as_many_actors_as_spots_part_1 = 1,
+    );
 }

@@ -458,4 +458,49 @@ mod tests {
         assert_eq!(c.label, "Echo Gem (Stone of Agony)");
         assert!(schema().get("starting_items").unwrap().choices.iter().all(|c| c.label != "Stone of Agony"));
     }
+
+    #[test]
+    fn shovel_is_an_off_toggle_and_the_default_string_matches_nightly() {
+        let s: Settings = Settings::default();
+        assert!(!s.flag(crate::shovel::SETTING).unwrap());
+        assert_eq!(s.encode().unwrap(), "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI");
+        let d: &Setting = schema().get("shuffle_shovel").unwrap();
+        assert_eq!(crate::shovel::SETTING, "shuffle_shovel");
+        assert_eq!(d.num, 201);
+        assert_eq!(d.group, "shuffle");
+        assert_eq!(d.label, "Shovel");
+        assert_eq!(d.kind, Kind::Toggle);
+        assert_eq!(d.default, Value::Bool(false));
+    }
+
+    #[test]
+    fn a_nightly_string_with_other_values_keeps_them_and_reads_the_shovel_as_off() {
+        let t: &str = "OOTRR1-BAAQECIBAMMACAQZAECCIAYCAYLCMAIBE4AQCMYBAFHACAS2AEAWSAIAQ4AQCAHWLA";
+        let l: Loaded = Settings::decode(t).unwrap();
+        assert!(l.warnings.is_empty());
+        let s: Settings = l.settings;
+        assert_eq!(s.text("shuffle_chests").unwrap(), "dungeons");
+        assert_eq!(s.text("shuffle_pots").unwrap(), "all");
+        assert!(s.flag("shuffle_silver_rupees").unwrap());
+        assert_eq!(s.text("bridge").unwrap(), "stones");
+        assert_eq!(s.int("bridge_stones").unwrap(), 2);
+        let mut items: Vec<String> = s.items("starting_items").unwrap().to_vec();
+        items.sort();
+        assert_eq!(items, ["bottle", "hookshot"]);
+        assert!(!s.flag(crate::shovel::SETTING).unwrap());
+        assert_eq!(s.encode().unwrap(), t);
+    }
+
+    #[test]
+    fn the_shovel_on_round_trips_through_the_settings_string() {
+        let mut s: Settings = Settings::default();
+        s.set(crate::shovel::SETTING, Value::Bool(true)).unwrap();
+        let t: String = s.encode().unwrap();
+        assert_ne!(t, Settings::default().encode().unwrap());
+        let l: Loaded = Settings::decode(&t).unwrap();
+        assert!(l.warnings.is_empty());
+        assert_eq!(l.settings, s);
+        assert!(l.settings.flag(crate::shovel::SETTING).unwrap());
+        assert_eq!(l.settings.encode().unwrap(), t);
+    }
 }

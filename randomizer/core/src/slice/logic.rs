@@ -94,6 +94,9 @@ pub fn spec(d: &Data, over: &[(&str, &str)]) -> Res<Spec> {
         let reach: HS<String> = crate::pot_slice::strict::reachable(&w, d)?;
         crate::pot_slice::strict::apply(&mut files, d, &reach)?;
     }
+    if crate::shovel::logic::wanted(over) {
+        crate::shovel::logic::apply(&mut files)?;
+    }
     s.regions.extend(unique(files));
     Ok(s)
 }

@@ -471,9 +471,12 @@ fn shortfall(d: &Data, seed: &SeedFile) -> Vec<String> {
         if let Some(v) = d.pool_item(loc) {
             *need.entry(v.to_string()).or_insert(0) += 1;
         }
-        if item != TRAP && !crate::slice::silver::is_item(item) {
+        if item != TRAP && !crate::slice::silver::is_item(item) && item != crate::shovel::ITEM {
             *need.entry(item.clone()).or_insert(0) -= 1;
         }
+    }
+    if crate::shovel::chest::placed(seed) {
+        *need.entry(crate::shovel::GIVES.to_string()).or_insert(0) -= 1;
     }
     let mut out: Vec<String> = Vec::new();
     for (k, n) in need {
@@ -1126,6 +1129,49 @@ mod tests {
                 assert!(held != t.look || d.family(held).is_none(), "{} holds the upgrade {held}", t.loc);
             }
         }
+    }
+
+    fn cold_shovel(shovel: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(SETTING, Value::Bool(true)).unwrap();
+        s.set(crate::shovel::SETTING, Value::Bool(shovel)).unwrap();
+        s
+    }
+
+    #[test]
+    fn the_shovel_adds_no_spare_rupees_5_to_the_trap_shortfall() {
+        let d: Data = Data::load().unwrap();
+        for n in 0..3 {
+            let seed: String = format!("cold shovel {n}");
+            let g: Generated = generate_data(&d, &cold_shovel(true), &seed, &on()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let at: Vec<String> = g.seed_file.placements.iter().filter(|(_, i)| i.as_str() == crate::shovel::ITEM).map(|(l, _)| l.clone()).collect();
+            assert_eq!(at.len(), 1, "{seed}");
+            let t: usize = traps(&g).len();
+            assert_eq!(t, DEFAULT as usize, "{seed}");
+            let mut plain: SeedFile = g.seed_file.clone();
+            plain.placements.insert(at[0].clone(), crate::shovel::GIVES.to_string());
+            let short: Vec<String> = shortfall(&d, &g.seed_file);
+            assert_eq!(short, shortfall(&d, &plain), "{seed}");
+            let (out, ts): (SeedFile, Vec<Trap>) = prepare(&g.seed_file).unwrap();
+            assert_eq!(ts.len(), t);
+            crate::slice::chest_targets::actors_for(&d, &out).unwrap_or_else(|e| panic!("{seed}: {e}"));
+        }
+    }
+
+    #[test]
+    fn a_seed_with_traps_and_the_shovel_builds() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let g: Generated = generate_data(&d, &cold_shovel(true), "cold shovel build", &on()).unwrap();
+        let load: PB = PB::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap().join("target").join("shvc");
+        let _ = fs::remove_dir_all(&load);
+        let b: Built = crate::slice::edit::build_for(&g.seed_file, &root, &load, "shv", Host::Longshot).unwrap();
+        let actors: PB = b.root.join("romfs").join("Pack").join("Actor");
+        assert!(actors.join(format!("{}.pack.zs", sensor::NAME)).is_file());
+        assert!(actors.join(format!("{}.pack.zs", crate::shovel::content::NAME)).is_file());
+        let _ = fs::remove_dir_all(&load);
     }
 
     #[test]

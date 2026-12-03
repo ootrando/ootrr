@@ -89,6 +89,7 @@ pub struct Plan {
     pub bridge: bool,
     pub debug_names: bool,
     pub silver: bool,
+    pub shovel: bool,
     /// crate::medal_gate: Some(n) when the Light Arrows scene waits for n dungeon rewards.
     pub lacs: Option<crate::medal_gate::Goal>,
     /// crate::rainbow_bridge: Some(n) when the bridge waits for n dungeon rewards.
@@ -254,6 +255,9 @@ impl Plan {
         if self.prelude {
             out.push((crate::prelude_gate::LOGIC_KEY, "true"));
         }
+        if self.shovel {
+            out.push((crate::shovel::SETTING, "true"));
+        }
         if let Some(n) = self.lacs {
             out.extend(crate::medal_gate::lacs_goal_logic(n));
         }
@@ -352,6 +356,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let bridge: bool = crate::deku_bridge::mode(s, &mut bad);
     let debug_names: bool = toggle(s, crate::debug_names::SETTING, &mut bad);
     let silver: bool = crate::slice::silver::mode(s, chests, qol.navi, &mut bad);
+    let shovel: bool = crate::shovel::mode(s, chests, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
     let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
@@ -476,6 +481,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if silver {
         notes.push(crate::slice::silver::NOTE.to_string());
     }
+    if shovel {
+        notes.push(crate::shovel::NOTE.to_string());
+    }
     if rainbow.is_some() {
         notes.push(crate::rainbow_bridge::NOTE.to_string());
     }
@@ -501,7 +509,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, shovel, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, difficulty, trap_chests })
 }
 
 #[cfg(test)]
@@ -952,5 +960,64 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    fn shovel(on: bool, chests: &str) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set("shuffle_chests", Value::s(chests)).unwrap();
+        s.set(crate::shovel::SETTING, Value::Bool(on)).unwrap();
+        s
+    }
+
+    #[test]
+    fn the_default_plan_leaves_the_shovel_off() {
+        let p: Plan = plan(&Settings::default()).unwrap();
+        assert!(!p.shovel);
+        assert!(!p.notes.iter().any(|n| n == crate::shovel::NOTE));
+        assert!(!p.logic().iter().any(|(k, _)| *k == "shuffle_shovel"));
+    }
+
+    #[test]
+    fn the_shovel_without_shuffled_chests_is_refused_with_the_needs_chests_message() {
+        assert!(!crate::shovel::NEEDS_CHESTS.trim().is_empty());
+        let e: String = plan(&shovel(true, "off")).unwrap_err().to_string();
+        assert!(e.contains(crate::shovel::NEEDS_CHESTS), "{e}");
+        let mut bad: Vec<String> = Vec::new();
+        assert!(crate::shovel::mode(&shovel(true, "off"), Mode::Off, &mut bad));
+        assert_eq!(bad, vec![crate::shovel::NEEDS_CHESTS.to_string()]);
+    }
+
+    #[test]
+    fn the_shovel_with_shuffled_chests_is_planned_noted_and_in_the_logic() {
+        assert!(!crate::shovel::NOTE.trim().is_empty());
+        assert_ne!(crate::shovel::NOTE, crate::shovel::NEEDS_CHESTS);
+        for c in ["all", "dungeons", "overworld"] {
+            let p: Plan = plan(&shovel(true, c)).unwrap();
+            assert!(p.shovel, "{c}");
+            assert!(p.notes.iter().any(|n| n == crate::shovel::NOTE), "{c}");
+            assert!(p.logic().contains(&("shuffle_shovel", "true")), "{c}");
+        }
+        let mut bad: Vec<String> = Vec::new();
+        assert!(crate::shovel::mode(&shovel(true, "all"), Mode::All, &mut bad));
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn the_shovel_off_adds_no_logic_pair_and_no_note() {
+        for c in ["all", "off"] {
+            let p: Plan = plan(&shovel(false, c)).unwrap();
+            assert!(!p.shovel, "{c}");
+            assert!(!p.logic().iter().any(|(k, _)| *k == "shuffle_shovel"), "{c}");
+            assert!(!p.notes.iter().any(|n| n == crate::shovel::NOTE), "{c}");
+        }
+        let mut bad: Vec<String> = Vec::new();
+        assert!(!crate::shovel::mode(&shovel(false, "off"), Mode::Off, &mut bad));
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn the_logic_settings_file_has_the_shovel_off() {
+        let logic: &str = include_str!("../../../../data/logic/settings.json");
+        assert!(logic.contains("\"shuffle_shovel\": false"));
     }
 }

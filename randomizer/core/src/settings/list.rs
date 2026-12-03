@@ -576,6 +576,11 @@ pub fn build() -> Schema {
             .when_not(crate::qol::NAVI, "off"),
     );
     s.push(
+        Setting::toggle(201, crate::shovel::SETTING, "shuffle", "Shovel", false)
+            .tip("Adds a Shovel to the items. Until you find it, every grotto is hidden and you cannot enter it. The Shovel is always in a chest. Needs Chests shuffled. Untested in game.")
+            .when_not("shuffle_chests", "off"),
+    );
+    s.push(
         Setting::toggle(46, crate::flow_extra::potion::SETTING, "shuffle", "Market Potion Shop bottle and Red Potion", false)
             .tip("The Market Potion Shop's free bottle and Red Potion hold random items. Go as a child, by day, after meeting Zelda, carrying an empty bottle.")
             .when("shuffle_rewards", "supported"),

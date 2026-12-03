@@ -642,6 +642,7 @@ const LOCATIONS_TAB: &[PortSection] = &[
             Entry::Plain("song_harp_colors"),
             Entry::Plain("shuffle_ocarinas"),
             Entry::Plain("shuffle_kokiri_sword"),
+            Entry::Plain(crate::shovel::SETTING),
             Entry::Plain("shuffle_gerudo_card"),
             Entry::View(&SKULLTULAS),
             Entry::View(&FREESTANDING),
@@ -967,5 +968,26 @@ mod tests {
             .map(|p| p.get("id").and_then(|x| x.as_str()).unwrap())
             .collect();
         assert_eq!(port, PORT.iter().map(|p| p.id).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_shovel_sits_once_in_the_items_section_of_the_shuffle_page() {
+        let j: Json = menu_json(schema());
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for p in j.as_arr().unwrap() {
+            let page: &str = p.get("id").and_then(|x| x.as_str()).unwrap();
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                let label: &str = s.get("label").and_then(|x| x.as_str()).unwrap();
+                let mut ids: Vec<Json> = s.get("ids").and_then(|x| x.as_arr()).unwrap().to_vec();
+                ids.extend(s.get("hidden").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default());
+                for id in ids {
+                    if id.as_str() == Some(crate::shovel::SETTING) {
+                        seen.push((page.to_string(), label.to_string()));
+                    }
+                }
+            }
+        }
+        assert_eq!(seen, vec![("locations".to_string(), "Items".to_string())]);
+        assert_eq!(problems(schema()), Vec::<String>::new());
     }
 }

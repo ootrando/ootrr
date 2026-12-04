@@ -458,4 +458,36 @@ mod tests {
         assert_eq!(c.label, "Echo Gem (Stone of Agony)");
         assert!(schema().get("starting_items").unwrap().choices.iter().all(|c| c.label != "Stone of Agony"));
     }
+
+    const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
+
+    #[test]
+    fn the_default_string_matches_nightly() {
+        assert_eq!(Settings::default().encode().unwrap(), NIGHTLY_DEFAULT);
+    }
+
+    #[test]
+    fn the_nightly_default_string_still_starts_as_child() {
+        let l: Loaded = Settings::decode(NIGHTLY_DEFAULT).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        assert_eq!(l.settings.text("starting_age").unwrap(), "child");
+        assert_eq!(l.settings, Settings::default());
+    }
+
+    #[test]
+    fn adult_and_random_round_trip_through_the_string() {
+        for age in ["adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set("door_of_time_condition", Value::s("open")).unwrap();
+            s.set("starting_age", Value::s(age)).unwrap();
+            let s: Settings = s.finish().unwrap();
+            let t: String = s.encode().unwrap();
+            assert_ne!(t, Settings::default().encode().unwrap());
+            let l: Loaded = Settings::decode(&t).unwrap();
+            assert!(l.warnings.is_empty(), "{age} {:?}", l.warnings);
+            assert_eq!(l.settings.text("starting_age").unwrap(), age);
+            assert_eq!(l.settings, s);
+            assert_eq!(l.settings.encode().unwrap(), t);
+        }
+    }
 }

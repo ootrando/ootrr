@@ -406,6 +406,7 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
 }
 
 pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
+    crate::start_age::child_only(s)?;
     let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, base } = prepare(d0, s, seed, &[])?;
     let d: &Data = owned.as_ref().unwrap_or(d0);
     let warnings: Vec<String> = Vec::new();
@@ -859,6 +860,18 @@ mod tests {
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
         for r in &crate::slice::silver::ROOMS {
             assert!(local(&b, r.item), "{}", r.item);
+        }
+    }
+
+    #[test]
+    fn an_adult_or_random_start_is_refused_by_the_archipelago_export() {
+        let d: Data = Data::load().unwrap();
+        for age in ["adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::start_age::SETTING, crate::settings::model::Value::s(age)).unwrap();
+            s.set(crate::door_gate::SETTING, crate::settings::model::Value::s(crate::door_gate::OPEN)).unwrap();
+            let e: String = export(&d, &s, "custom").err().unwrap_or_else(|| panic!("{age} was exported")).to_string();
+            assert!(e.contains("Archipelago"), "{age}: {e}");
         }
     }
 

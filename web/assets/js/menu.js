@@ -126,12 +126,15 @@ function view_row(s, v) {
   opts.forEach((o, i) => (o.disabled = !v.opts[i].live));
   if (!v.opts.some((o) => o.needs)) return r;
   const sync = r.sync;
+  const why = r.el.querySelector(".why");
   r.sync = (eff, ok) => {
     sync(eff, ok);
     opts.forEach((o, i) => {
       const n = v.opts[i].needs;
       o.disabled = !v.opts[i].live || (n !== "" && !needs_met(n, eff));
     });
+    const locked = v.opts.some((o) => o.needs !== "" && !needs_met(o.needs, eff));
+    if (v.note && locked && why && why.textContent === "") why.textContent = v.note;
   };
   return r;
 }

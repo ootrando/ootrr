@@ -75,6 +75,17 @@ pub fn add(k: &mut Kit, id: &str) {
     recipe(k, g, 1);
 }
 
+pub fn add_song(k: &mut Kit, id: &str) {
+    let Some((_, logic, flag)) = song(id) else {
+        return;
+    };
+    if k.take.iter().any(|t| t.logic == *logic) {
+        return;
+    }
+    k.sets.push(Set::Bool(flag.to_string(), true));
+    k.take.push(Take { logic, count: 1, strip: Strip::Unique });
+}
+
 pub const NOTE: &str = "The chosen starting items are written into the new game defaults (GameDataList) and the game start module, and one copy of each is taken out of the item pool and replaced by Rupee (1).";
 
 fn grant(out: &mut Vec<Set>, actor: &str, n: i32) {
@@ -301,5 +312,45 @@ mod tests {
         assert!(find(&k, "IsGet.Item_BulletBag_Small").is_some() && find(&k, "IsGet.Weapon_Range_SlingShot").is_none());
         assert_eq!(find(&k, "0xae8cc742"), Some(&Set::Int("0xae8cc742".to_string(), 30)));
         assert_eq!(k.logic().len(), 3);
+    }
+
+    #[test]
+    fn add_song_gives_the_same_flag_and_take_as_a_chosen_starting_song() {
+        let mut bad: Vec<String> = Vec::new();
+        let want: Kit = read(&with(&[], &["song_of_time"], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        let mut k: Kit = Kit::default();
+        add_song(&mut k, "song_of_time");
+        assert_eq!(k.sets, want.sets);
+        assert_eq!(k.take, want.take);
+        assert!(k.logic().contains(&("Song of Time", 1)), "{:?}", k.logic());
+    }
+
+    #[test]
+    fn add_song_changes_nothing_on_a_kit_that_already_has_the_song() {
+        let mut bad: Vec<String> = Vec::new();
+        let had: Kit = read(&with(&["ocarina"], &["song_of_time", "eponas_song"], 3), &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        let mut k: Kit = had.clone();
+        add_song(&mut k, "song_of_time");
+        assert_eq!(k, had);
+        let mut once: Kit = Kit::default();
+        add_song(&mut once, "song_of_time");
+        let first: Kit = once.clone();
+        add_song(&mut once, "song_of_time");
+        assert_eq!(once, first);
+        assert_eq!(once.take.len(), 1, "{:?}", once.take);
+    }
+
+    #[test]
+    fn add_song_with_an_unknown_id_changes_nothing() {
+        let mut k: Kit = Kit::default();
+        add_song(&mut k, "song_of_nothing");
+        assert_eq!(k, Kit::default());
+        let mut bad: Vec<String> = Vec::new();
+        let had: Kit = read(&with(&["ocarina"], &["eponas_song"], 3), &mut bad);
+        let mut m: Kit = had.clone();
+        add_song(&mut m, "ocarina");
+        assert_eq!(m, had);
     }
 }

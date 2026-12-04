@@ -406,4 +406,57 @@ mod tests {
         assert!(back.root.get("$parent").is_some());
         assert!(unlock(&out).is_err());
     }
+
+    fn with_anchor() -> Bf {
+        let mut b: Bf = sample();
+        let f: &mut Flow = &mut b.flows[0];
+        f.actors.push(actor(crate::start_state::CHALLENGE_ACTOR, &[crate::start_state::PROGRESS], &[]));
+        if let Kind::Action { next, .. } = &mut f.events[7].kind {
+            *next = 10;
+        }
+        f.events.push(Event {
+            name: "E10".to_string(),
+            kind: Kind::Action {
+                next: 11,
+                actor: 3,
+                act: 0,
+                params: Some(Cont {
+                    items: vec![
+                        ("ChallengeName".to_string(), Val::Str(crate::start_state::ANCHOR_CHALLENGE.to_string())),
+                        ("StepName".to_string(), Val::Str(crate::start_state::ANCHOR_STEP.to_string())),
+                    ],
+                }),
+            },
+        });
+        f.events.push(plain(crate::start_state::TAIL, NONE));
+        b
+    }
+
+    #[test]
+    fn after_the_intro_skip_the_anchor_runs_the_state_then_the_map_change_then_the_tail() {
+        let mut b: Bf = with_anchor();
+        patch(&mut b, Opts::FULL).unwrap();
+        let ops: crate::start_state::Ops = crate::start_state::Ops {
+            flags: vec![("HavePlayedEvent.Dm_Kokiri_0045".to_string(), true)],
+            strs: vec![("PlayerStatus.EquipWeapon".to_string(), "Weapon_Sword_Master".to_string())],
+            warp: Some(("Market_Adult".to_string(), "LightPrelude".to_string())),
+            ..crate::start_state::Ops::default()
+        };
+        crate::start_state::patch(&mut b.flows[0], &ops).unwrap();
+        let f: &Flow = &b.flows[0];
+        assert!(f.events.iter().any(|e| e.name.starts_with("EventIntroSkip")));
+        let mut at: usize = 10;
+        let mut path: Vec<String> = Vec::new();
+        while f.events[at].name != crate::start_state::TAIL && path.len() <= f.events.len() {
+            let Kind::Action { next, .. } = &f.events[at].kind else { panic!("{} is not an action", f.events[at].name) };
+            at = *next as usize;
+            path.push(f.events[at].name.clone());
+        }
+        let n: usize = path.len();
+        assert!(n >= 3, "{path:?}");
+        assert_eq!(path[n - 1], crate::start_state::TAIL);
+        assert!(path[n - 2].starts_with(crate::start_state::WARP_PREFIX), "{path:?}");
+        assert!(path[..n - 2].iter().all(|s| s.starts_with(crate::start_state::PREFIX)), "{path:?}");
+        assert!(!path.iter().any(|s| s.starts_with("EventIntroSkip")), "{path:?}");
+    }
 }

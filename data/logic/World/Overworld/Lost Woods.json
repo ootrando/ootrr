@@ -147,7 +147,7 @@
         "scene": "Lost Woods",
         "hint": "LOST_WOODS",
         "locations": {
-            "LW Gift from Saria": "True"
+            "LW Gift from Saria": "is_child"
         },
         "exits": {
             "LW Bridge": "True"

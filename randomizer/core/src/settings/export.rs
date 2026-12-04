@@ -158,10 +158,11 @@ mod tests {
             "bridge_rewards",
             "bridge_medallions",
             "gerudo_fortress",
+            "starting_age",
         ] {
             assert!(!marked.contains(&id), "{id}");
         }
-        assert_eq!(marked.len(), 13);
+        assert_eq!(marked.len(), 12);
         for s in all {
             if let Some(u) = s.get("unsupported") {
                 assert_eq!(u.as_bool(), Some(true));

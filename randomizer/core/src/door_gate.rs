@@ -143,6 +143,19 @@ impl Opts {
         out
     }
 
+    pub fn needs(&self) -> Option<&'static str> {
+        if self.open {
+            return None;
+        }
+        Some(match (self.only, self.need, self.song) {
+            (true, _, _) => "Play the Song of Time at the altar.",
+            (false, Need::Vanilla, true) => "Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar.",
+            (false, Need::Vanilla, false) => "Clear Dodongo's Cavern and Jabu-Jabu's Belly.",
+            (false, Need::Stones, true) => "Hold the three Spiritual Stones, then play the Song of Time at the altar.",
+            (false, Need::Stones, false) => "Hold the three Spiritual Stones.",
+        })
+    }
+
     pub fn notes(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
         if self.moat {
@@ -834,6 +847,31 @@ mod tests {
         assert!(bad.is_empty(), "{bad:?}");
     }
 
+    fn staged(rf: &mut Romfs, o: &Opts) -> Vec<(String, Vec<u8>, usize, usize)> {
+        let mut out: Vec<Out> = stage_door(rf, o).unwrap_or_else(|e| panic!("{o:?}: {e}"));
+        out.push(stage_flow(rf, o).unwrap_or_else(|e| panic!("{o:?}: {e}")));
+        out.into_iter().map(|x| (x.path, x.z, x.old, x.new)).collect()
+    }
+
+    #[test]
+    fn an_adult_closed_door_stages_the_same_files_as_a_song_only_door_with_the_same_escape() {
+        let Some(mut rf) = real() else { return };
+        for (door, need) in [(STONES, Need::Stones), (VANILLA, Need::Vanilla)] {
+            let mut bad: Vec<String> = Vec::new();
+            let mut c: Settings = Settings::default();
+            c.set(SETTING, Value::s(door)).unwrap();
+            let mut adult: Opts = read(&c, false, &mut bad);
+            assert!(crate::start_age::adjust(crate::start_age::Age::Adult, &mut adult), "{door}");
+            assert_eq!(adult, Opts { need, song: true, only: true, open: false, moat: false }, "{door}");
+            let mut s: Settings = Settings::default();
+            s.set(SETTING, Value::s(SONG_ONLY)).unwrap();
+            s.set(ESCAPE, Value::s(door)).unwrap();
+            let only: Opts = read(&s, false, &mut bad);
+            assert!(bad.is_empty(), "{bad:?}");
+            assert_eq!(staged(&mut rf, &adult), staged(&mut rf, &only), "{door}");
+        }
+    }
+
     #[test]
     fn the_song_opens_the_door_without_skipping_the_quest() {
         let Some(mut rf) = real() else { return };
@@ -933,6 +971,39 @@ mod tests {
         }
         assert_eq!(stage_door(&mut rf, &Opts { song: false, ..Opts::default() }).unwrap().len(), 2);
         assert_eq!(stage_door(&mut rf, &Opts { need: Need::Stones, song: false, only: false, open: false, moat: false }).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_door_requirement_reads_as_a_sentence_for_each_door() {
+        let song: &str = "Play the Song of Time at the altar.";
+        let vanilla_song: &str = "Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar.";
+        let vanilla: &str = "Clear Dodongo's Cavern and Jabu-Jabu's Belly.";
+        let stones_song: &str = "Hold the three Spiritual Stones, then play the Song of Time at the altar.";
+        let stones: &str = "Hold the three Spiritual Stones.";
+        assert_eq!(Opts { open: true, moat: true, ..Opts::default() }.needs(), None);
+        assert_eq!(Opts { open: true, need: Need::Stones, ..Opts::default() }.needs(), None);
+        assert_eq!(Opts { only: true, ..Opts::default() }.needs(), Some(song));
+        assert_eq!(Opts { only: true, need: Need::Stones, ..Opts::default() }.needs(), Some(song));
+        assert_eq!(Opts::default().needs(), Some(vanilla_song));
+        assert_eq!(Opts { song: false, ..Opts::default() }.needs(), Some(vanilla));
+        assert_eq!(Opts { need: Need::Stones, ..Opts::default() }.needs(), Some(stones_song));
+        assert_eq!(Opts { need: Need::Stones, song: false, ..Opts::default() }.needs(), Some(stones));
+    }
+
+    #[test]
+    fn the_door_requirement_follows_the_settings_read() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar."));
+        s.set(SETTING, Value::s(STONES)).unwrap();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Hold the three Spiritual Stones, then play the Song of Time at the altar."));
+        s.set(SONG, Value::Bool(false)).unwrap();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Hold the three Spiritual Stones."));
+        s.set(SETTING, Value::s(SONG_ONLY)).unwrap();
+        assert_eq!(read(&s, false, &mut bad).needs(), Some("Play the Song of Time at the altar."));
+        s.set(SETTING, Value::s(OPEN)).unwrap();
+        assert_eq!(read(&s, true, &mut bad).needs(), None);
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     #[test]

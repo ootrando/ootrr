@@ -23,7 +23,7 @@ pub(crate) const UNCHANGED: [&str; 19] = [
     "ganon_bosskey_hearts",
 ];
 
-pub(crate) const APPLIED: [&str; 6] = ["starting_hearts", "starting_songs", "bridge", "bridge_rewards", "bridge_medallions", "trials"];
+pub(crate) const APPLIED: [&str; 7] = ["starting_hearts", "starting_songs", "bridge", "bridge_rewards", "bridge_medallions", "trials", "starting_age"];
 
 pub fn not_yet(id: &str) -> bool {
     UNCHANGED.contains(&id) && !APPLIED.contains(&id)
@@ -55,5 +55,18 @@ pub fn check(s: &Settings, bad: &mut Vec<String>, noted: &mut Vec<String>) {
         Ok("vanilla") => {}
         Ok(v) => bad.push(format!("shuffle_hideoutkeys is {v}, which this build cannot place yet (only vanilla works)")),
         Err(e) => bad.push(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_starting_age_is_applied_and_the_lists_keep_their_sizes() {
+        assert!(!not_yet("starting_age"));
+        assert!(UNCHANGED.contains(&"starting_age"));
+        assert_eq!(UNCHANGED.len(), 19);
+        assert_eq!(APPLIED.len(), 7);
     }
 }

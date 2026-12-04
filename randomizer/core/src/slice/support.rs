@@ -110,6 +110,7 @@ pub struct Plan {
     pub full_wallet: bool,
     pub trap_chests: bool,
     pub arrows: crate::arrow_gimmicks::Opts,
+    pub age: crate::start_age::Age,
 }
 
 pub use crate::slice::unsupported::not_yet;
@@ -208,6 +209,10 @@ impl Plan {
             Forest::Closed => Vec::new(),
             Forest::Open => vec![("open_forest", "open")],
         };
+        if self.age == crate::start_age::Age::Adult {
+            out.push((crate::start_age::SETTING, "adult"));
+            out.push(("skip_reward_from_rauru", "free"));
+        }
         if self.gates.door {
             out.push(("open_door_of_time", "open"));
         }
@@ -309,6 +314,8 @@ pub(crate) fn toggle(s: &Settings, key: &str, bad: &mut Vec<String>) -> bool {
 }
 
 pub fn plan(s: &Settings) -> Res<Plan> {
+    let forced: Option<Settings> = crate::start_age::open_forest(s)?;
+    let s: &Settings = forced.as_ref().unwrap_or(s);
     let mut bad: Vec<String> = Vec::new();
     let mut noted: Vec<String> = Vec::new();
     crate::slice::unsupported::check(s, &mut bad, &mut noted);
@@ -324,6 +331,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let intro: bool = toggle(s, "skip_intro", &mut bad);
     let start: crate::start_items::Start = crate::start_items::Start::read(s, &mut bad);
     let mut gates: crate::open_world::Gates = crate::open_world::Gates::read(s, &mut bad);
+    let age: crate::start_age::Age = crate::start_age::read(s, &mut bad);
     let songs: Songs = crate::songs::mode(s, &mut bad);
     let harp_colors: bool = toggle(s, crate::song_models::SETTING, &mut bad);
     let chosen: Vec<String> = s.items("starting_items").map(|v| v.to_vec()).unwrap_or_default();
@@ -370,7 +378,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
-    let door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
+    let mut door: crate::door_gate::Opts = crate::door_gate::read(s, gates.door, &mut bad);
+    let adult_door: bool = crate::start_age::adjust(age, &mut door);
     let nocturne: bool = crate::nocturne_gate::read(s, &mut bad);
     let prelude: bool = crate::prelude_gate::read(s, &mut bad);
     let short: bool = true;
@@ -394,6 +403,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let master_sword: bool = toggle(s, crate::master_sword::SETTING, &mut bad);
     let trap_chests: bool = toggle(s, crate::frost::SETTING, &mut bad);
     let arrows: crate::arrow_gimmicks::Opts = crate::arrow_gimmicks::Opts { blue: toggle(s, crate::arrow_gimmicks::BLUE, &mut bad), sun: toggle(s, crate::arrow_gimmicks::SUN, &mut bad) };
+    let given: Vec<&'static str> = crate::start_age::gifts(age, &door, songs != Songs::Off, ocarinas && rewards.on, &mut kit);
     let excluded: Vec<String> = s.items("disabled_locations").map(|v| v.to_vec()).unwrap_or_default();
     if !bad.is_empty() {
         let lines: Vec<String> = bad.iter().map(|b| format!("  {b}")).collect();
@@ -530,8 +540,18 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::lacs_key::NOTE.to_string());
         notes.push(crate::medal_gate::LACS_NOTE.to_string());
     }
+    if age == crate::start_age::Age::Adult {
+        notes.push(crate::start_age::NOTE.to_string());
+    }
+    if adult_door {
+        notes.push(crate::start_age::DOOR_NOTE.to_string());
+    }
+    if forced.is_some() {
+        notes.push(crate::start_age::FOREST_NOTE.to_string());
+    }
+    notes.extend(given.iter().map(|n| n.to_string()));
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, qol, treasure, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, difficulty, trap_chests, arrows, age })
 }
 
 #[cfg(test)]
@@ -983,5 +1003,336 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    fn aged(age: &str, door: &str) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(door)).unwrap();
+        s
+    }
+
+    const AGE_KEYS: [&str; 2] = ["starting_age", "skip_reward_from_rauru"];
+
+    #[test]
+    fn default_settings_plan_a_child_start_with_no_age_logic_or_note() {
+        let p: Plan = plan(&Settings::default()).unwrap();
+        assert_eq!(p.age, crate::start_age::Age::Child);
+        let l: Vec<(&str, &str)> = p.logic();
+        assert!(!l.iter().any(|(k, _)| AGE_KEYS.contains(k)), "{l:?}");
+        assert!(!p.notes.iter().any(|n| n == crate::start_age::NOTE));
+    }
+
+    #[test]
+    fn an_adult_start_with_an_open_door_plans_adult_logic_with_a_closed_or_open_forest() {
+        for forest in ["closed", "open"] {
+            let mut s: Settings = aged("adult", crate::door_gate::OPEN);
+            s.set("open_forest", Value::s(forest)).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{forest}: {e}"));
+            assert_eq!(p.age, crate::start_age::Age::Adult, "{forest}");
+            let l: Vec<(&str, &str)> = p.logic();
+            assert!(l.contains(&("starting_age", "adult")), "{forest}: {l:?}");
+            assert!(l.contains(&("skip_reward_from_rauru", "free")), "{forest}: {l:?}");
+            assert!(l.contains(&("open_door_of_time", "open")), "{forest}: {l:?}");
+            assert!(p.notes.iter().any(|n| n == crate::start_age::NOTE), "{forest}");
+        }
+    }
+
+    #[test]
+    fn an_adult_or_random_start_behind_a_closed_door_is_planned() {
+        for age in ["adult", "random"] {
+            for door in [crate::door_gate::VANILLA, crate::door_gate::STONES, crate::door_gate::SONG_ONLY] {
+                let p: Plan = plan(&aged(age, door)).unwrap_or_else(|e| panic!("{age} {door}: {e}"));
+                let want: bool = door == crate::door_gate::SONG_ONLY || age == "adult";
+                assert_eq!(p.door.only, want, "{age} {door}: {:?}", p.door);
+            }
+        }
+    }
+
+    fn sung(age: &str, door: &str, song: bool) -> Settings {
+        let mut s: Settings = aged(age, door);
+        s.set(crate::door_gate::SONG, Value::Bool(song)).unwrap();
+        s
+    }
+
+    #[test]
+    fn an_adult_start_behind_a_vanilla_or_classic_door_needs_only_the_song_of_time() {
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES] {
+            for song in [true, false] {
+                let p: Plan = plan(&sung("adult", door, song)).unwrap_or_else(|e| panic!("{door} {song}: {e}"));
+                assert!(p.door.only, "{door} {song}: {:?}", p.door);
+                let l: Vec<(&str, &str)> = p.logic();
+                assert!(l.contains(&("open_door_of_time", "sot")), "{door} {song}: {l:?}");
+                assert!(l.contains(&("starting_age", "adult")), "{door} {song}: {l:?}");
+                assert!(l.contains(&("skip_reward_from_rauru", "free")), "{door} {song}: {l:?}");
+                assert!(!l.contains(&("door_of_time_escape", "moat")), "{door} {song}: {l:?}");
+                assert!(!p.start_flags().iter().any(|(k, _)| k == DOOR_OPENED), "{door} {song}: {:?}", p.start_flags());
+                assert!(p.notes.iter().any(|n| n == crate::start_age::DOOR_NOTE), "{door} {song}");
+                assert!(p.notes.iter().any(|n| n == crate::door_gate::SONG_ONLY_NOTE), "{door} {song}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_adult_classic_door_keeps_the_stones_for_zeldas_escape_and_vanilla_keeps_the_dungeons() {
+        for song in [true, false] {
+            let st: Vec<(&str, &str)> = plan(&sung("adult", crate::door_gate::STONES, song)).unwrap().logic();
+            assert!(st.contains(&("door_of_time_condition", "stones")), "{song}: {st:?}");
+            let va: Vec<(&str, &str)> = plan(&sung("adult", crate::door_gate::VANILLA, song)).unwrap().logic();
+            assert!(!va.contains(&("door_of_time_condition", "stones")), "{song}: {va:?}");
+        }
+    }
+
+    #[test]
+    fn an_adult_song_only_door_plans_the_same_door_as_a_child_with_no_door_note() {
+        let a: Plan = plan(&aged("adult", crate::door_gate::SONG_ONLY)).unwrap();
+        let c: Plan = plan(&aged("child", crate::door_gate::SONG_ONLY)).unwrap();
+        assert_eq!(a.door, c.door);
+        assert!(!a.notes.iter().any(|n| n == crate::start_age::DOOR_NOTE));
+    }
+
+    #[test]
+    fn a_random_start_plans_the_same_door_as_a_child_for_every_door_choice() {
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES, crate::door_gate::SONG_ONLY, crate::door_gate::OPEN] {
+            for song in [true, false] {
+                let r: Plan = plan(&sung("random", door, song)).unwrap_or_else(|e| panic!("{door} {song}: {e}"));
+                let c: Plan = plan(&sung("child", door, song)).unwrap();
+                assert_eq!(r.door, c.door, "{door} {song}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_child_start_plans_every_door_choice_as_before() {
+        use crate::door_gate::{Need, Opts};
+        let base: [(&str, &str); 5] = [("spirit_key_layout", "shuffled"), FIRE_LOOP, WATER_NORTH, (crate::open_world::EPONA, "1"), crate::open_world::trade::LOGIC[0]];
+        let flags: Vec<(String, bool)> = vec![(FIRE_LOOP_FLAG.to_string(), true), (WATER_NORTH_FLAG.to_string(), true)];
+        let rows: [(&str, Opts, Vec<(&str, &str)>, Vec<(String, bool)>, usize, Vec<&str>); 4] = [
+            (
+                crate::door_gate::VANILLA,
+                Opts { need: Need::Vanilla, song: true, only: false, open: false, moat: false },
+                base.to_vec(),
+                flags.clone(),
+                32,
+                vec![crate::door_gate::ALTAR_NOTE, crate::door_gate::VANILLA_NOTE, crate::door_gate::ESCAPE_DUNGEONS_NOTE],
+            ),
+            (
+                crate::door_gate::STONES,
+                Opts { need: Need::Stones, song: true, only: false, open: false, moat: false },
+                [&base[..], &[("door_of_time_condition", "stones")]].concat(),
+                flags.clone(),
+                32,
+                vec![crate::door_gate::ALTAR_NOTE, crate::door_gate::NOTE, crate::door_gate::ESCAPE_NOTE],
+            ),
+            (
+                crate::door_gate::SONG_ONLY,
+                Opts { need: Need::Vanilla, song: true, only: true, open: false, moat: true },
+                [&base[..], &[("door_of_time_escape", "moat"), ("open_door_of_time", "sot")]].concat(),
+                flags.clone(),
+                32,
+                vec![crate::door_gate::MOAT_NOTE, crate::door_gate::ALTAR_NOTE, crate::door_gate::SONG_ONLY_NOTE],
+            ),
+            (
+                crate::door_gate::OPEN,
+                Opts { need: Need::Vanilla, song: true, only: false, open: true, moat: true },
+                [&[("open_door_of_time", "open")][..], &base[..], &[("door_of_time_escape", "moat")]].concat(),
+                [&[(DOOR_OPENED.to_string(), true)][..], &flags[..]].concat(),
+                31,
+                vec![crate::door_gate::MOAT_NOTE],
+            ),
+        ];
+        let mine: [&str; 10] = [
+            crate::door_gate::ALTAR_NOTE,
+            crate::door_gate::VANILLA_NOTE,
+            crate::door_gate::NOTE,
+            crate::door_gate::ESCAPE_NOTE,
+            crate::door_gate::ESCAPE_DUNGEONS_NOTE,
+            crate::door_gate::SONG_ONLY_NOTE,
+            crate::door_gate::MOAT_NOTE,
+            crate::door_gate::SONGLESS_NOTE,
+            crate::start_age::DOOR_NOTE,
+            crate::start_age::NOTE,
+        ];
+        for (door, o, l, f, n, dn) in rows {
+            let p: Plan = plan(&aged("child", door)).unwrap_or_else(|e| panic!("{door}: {e}"));
+            assert_eq!(p.door, o, "{door}");
+            assert_eq!(p.logic(), l, "{door}");
+            assert_eq!(p.start_flags(), f, "{door}");
+            assert_eq!(p.notes.len(), n, "{door}: {:?}", p.notes);
+            let got: Vec<&str> = p.notes.iter().map(|x| x.as_str()).filter(|x| mine.contains(x)).collect();
+            assert_eq!(got, dn, "{door}");
+        }
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_condition_and_the_old_open_door_toggle_is_accepted() {
+        let mut s: Settings = aged("adult", crate::door_gate::VANILLA);
+        s.set("open_door_of_time", Value::Bool(true)).unwrap();
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.age, crate::start_age::Age::Adult);
+        assert!(p.logic().contains(&("starting_age", "adult")));
+    }
+
+    #[test]
+    fn a_random_start_with_an_open_door_plans_with_no_age_override() {
+        let p: Plan = plan(&aged("random", crate::door_gate::OPEN)).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.age, crate::start_age::Age::Unsettled);
+        let l: Vec<(&str, &str)> = p.logic();
+        assert!(!l.iter().any(|(k, _)| AGE_KEYS.contains(k)), "{l:?}");
+    }
+
+    fn adult_roll(s: &Settings) -> Settings {
+        (0..64).map(|i| crate::start_age::settle(s, &format!("roll {i}")).unwrap()).find(|x| x.text(crate::start_age::SETTING).unwrap() == "adult").unwrap()
+    }
+
+    fn named(p: &Plan, name: &str) -> Vec<(&'static str, u32)> {
+        p.kit.logic().into_iter().filter(|(x, _)| *x == name).collect()
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_with_default_shuffles_starts_with_the_song_of_time_and_an_ocarina() {
+        let cases: [(&str, Settings); 3] = [
+            ("song", aged("adult", crate::door_gate::SONG_ONLY)),
+            ("random vanilla", adult_roll(&aged("random", crate::door_gate::VANILLA))),
+            ("stones", aged("adult", crate::door_gate::STONES)),
+        ];
+        for (tag, s) in cases {
+            assert_eq!(s.text(crate::start_age::SETTING).unwrap(), "adult", "{tag}");
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{tag}: {e}"));
+            assert_eq!(named(&p, "Song of Time"), vec![("Song of Time", 1)], "{tag}: {:?}", p.kit.logic());
+            assert_eq!(named(&p, "Ocarina"), vec![("Ocarina", 1)], "{tag}: {:?}", p.kit.logic());
+            assert!(p.notes.iter().any(|n| n == crate::start_age::SONG_NOTE), "{tag}");
+            assert!(p.notes.iter().any(|n| n == crate::start_age::OCARINA_NOTE), "{tag}");
+        }
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_with_songs_anywhere_starts_with_the_ocarina_only() {
+        for door in [crate::door_gate::SONG_ONLY, crate::door_gate::STONES, crate::door_gate::VANILLA] {
+            let mut s: Settings = aged("adult", door);
+            s.set("shuffle_songs", Value::s("anywhere")).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{door}: {e}"));
+            assert!(!p.ocarinas || !p.rewards.on, "{door}");
+            assert_eq!(named(&p, "Ocarina"), vec![("Ocarina", 1)], "{door}: {:?}", p.kit.logic());
+            assert!(named(&p, "Song of Time").is_empty(), "{door}: {:?}", p.kit.logic());
+            assert!(!p.notes.iter().any(|n| n == crate::start_age::SONG_NOTE), "{door}");
+        }
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_with_songs_in_their_own_spots_does_not_start_with_the_song_of_time() {
+        for door in [crate::door_gate::SONG_ONLY, crate::door_gate::STONES, crate::door_gate::VANILLA] {
+            let mut s: Settings = aged("adult", door);
+            s.set("shuffle_songs", Value::s("own")).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{door}: {e}"));
+            assert!(named(&p, "Song of Time").is_empty(), "{door}: {:?}", p.kit.logic());
+            assert!(!p.notes.iter().any(|n| n == crate::start_age::SONG_NOTE), "{door}");
+        }
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_with_ocarinas_shuffled_does_not_start_with_an_ocarina() {
+        let mut s: Settings = aged("adult", crate::door_gate::STONES);
+        s.set(crate::slice::pick::OCARINAS, Value::Bool(true)).unwrap();
+        let p: Plan = plan(&s).unwrap();
+        assert!(p.ocarinas && p.rewards.on);
+        assert!(named(&p, "Ocarina").is_empty(), "{:?}", p.kit.logic());
+        assert_eq!(named(&p, "Song of Time"), vec![("Song of Time", 1)], "{:?}", p.kit.logic());
+        assert!(!p.notes.iter().any(|n| n == crate::start_age::OCARINA_NOTE));
+        assert!(p.notes.iter().any(|n| n == crate::start_age::SONG_NOTE));
+    }
+
+    #[test]
+    fn an_adult_behind_an_open_door_gets_no_door_items() {
+        let p: Plan = plan(&aged("adult", crate::door_gate::OPEN)).unwrap();
+        assert_eq!(p.kit, crate::start_items::Kit::default());
+        assert!(!p.notes.iter().any(|n| n == crate::start_age::SONG_NOTE || n == crate::start_age::OCARINA_NOTE));
+    }
+
+    #[test]
+    fn a_child_start_keeps_its_kit_notes_and_pool_for_the_same_settings() {
+        let mut cases: Vec<(String, Settings, usize, bool)> = Vec::new();
+        for (door, n) in [(crate::door_gate::SONG_ONLY, 32), (crate::door_gate::VANILLA, 32), (crate::door_gate::STONES, 32), (crate::door_gate::OPEN, 31)] {
+            for (songs, extra) in [("off", 0), ("anywhere", 1), ("own", 1)] {
+                let mut s: Settings = aged("child", door);
+                s.set("shuffle_songs", Value::s(songs)).unwrap();
+                cases.push((format!("{door} {songs}"), s, n + extra, true));
+            }
+        }
+        let mut oc: Settings = aged("child", crate::door_gate::STONES);
+        oc.set(crate::slice::pick::OCARINAS, Value::Bool(true)).unwrap();
+        cases.push(("stones ocarinas".to_string(), oc, 32, true));
+        for (tag, s, n, active) in cases {
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{tag}: {e}"));
+            assert_eq!(p.kit, crate::start_items::Kit::default(), "{tag}");
+            assert_eq!(p.notes.len(), n, "{tag}: {:?}", p.notes);
+            assert!(!p.notes.iter().any(|x| x == crate::start_age::SONG_NOTE || x == crate::start_age::OCARINA_NOTE), "{tag}");
+            assert_eq!(crate::start_items::pool::active(&p), active, "{tag}");
+        }
+    }
+
+    fn forested(age: &str, forest: &str) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+        s.set("open_forest", Value::s(forest)).unwrap();
+        s.set(crate::difficulty::GATES, Value::Bool(true)).unwrap();
+        s
+    }
+
+    fn forest_notes(p: &Plan) -> usize {
+        p.notes.iter().filter(|n| *n == crate::start_age::FOREST_NOTE).count()
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_forest_plans_like_an_open_forest_plus_the_forest_note() {
+        let c: Plan = plan(&forested("adult", "closed")).unwrap();
+        let o: Plan = plan(&forested("adult", "open")).unwrap();
+        assert!(!o.difficulty.gate_list().is_empty());
+        assert_eq!(c.gates.forest, o.gates.forest);
+        assert_eq!(c.logic(), o.logic());
+        assert_eq!(c.start_flags(), o.start_flags());
+        assert_eq!(c.defaults(), o.defaults());
+        assert_eq!(c.opening_step(), o.opening_step());
+        assert_eq!(c.difficulty.gate_list(), o.difficulty.gate_list());
+        assert_eq!(forest_notes(&c), 1, "{:?}", c.notes);
+        let rest: Vec<&String> = c.notes.iter().filter(|n| *n != crate::start_age::FOREST_NOTE).collect();
+        let want: Vec<&String> = o.notes.iter().collect();
+        assert_eq!(rest, want);
+    }
+
+    #[test]
+    fn an_adult_start_with_an_open_forest_has_no_forest_note() {
+        let p: Plan = plan(&forested("adult", "open")).unwrap();
+        assert_eq!(forest_notes(&p), 0, "{:?}", p.notes);
+    }
+
+    #[test]
+    fn a_child_start_with_a_closed_forest_keeps_it_closed_and_refuses_the_zelda_skip() {
+        let s: Settings = forested("child", "closed");
+        let p: Plan = plan(&s).unwrap();
+        assert_eq!(p.gates.forest, Forest::Closed);
+        assert_eq!(forest_notes(&p), 0, "{:?}", p.notes);
+        let mut z: Settings = s.clone();
+        z.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        let e: String = plan(&z).err().unwrap().to_string();
+        assert!(e.contains("skip_child_zelda is on while open_forest is closed"), "{e}");
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_forest_accepts_the_zelda_skip() {
+        let mut s: Settings = forested("adult", "closed");
+        s.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert!(p.gates.zelda);
+    }
+
+    #[test]
+    fn only_an_adult_plan_gives_rauru_check_at_new_game() {
+        let a: Plan = plan(&aged("adult", crate::door_gate::OPEN)).unwrap_or_else(|e| panic!("{e}"));
+        assert!(crate::slice::edit::skipped_locations(&a).contains(&crate::story_skip::RAURU_LOC));
+        let c: Plan = plan(&Settings::default()).unwrap();
+        assert!(!crate::slice::edit::skipped_locations(&c).contains(&crate::story_skip::RAURU_LOC));
+        let o: Plan = plan(&aged("child", crate::door_gate::OPEN)).unwrap();
+        assert!(!crate::slice::edit::skipped_locations(&o).contains(&crate::story_skip::RAURU_LOC));
     }
 }

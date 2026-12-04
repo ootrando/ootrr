@@ -939,6 +939,68 @@ mod tests {
         }
     }
 
+    fn opening() -> Bf {
+        let actor = |n: &str, acts: &[&str]| crate::bfevfl::Actor {
+            name: n.to_string(),
+            sub: String::new(),
+            arg: String::new(),
+            actions: acts.iter().map(|s| s.to_string()).collect(),
+            queries: Vec::new(),
+            params: Some(Cont { items: vec![("EventMemberCreateMethod".to_string(), Val::Int(0))] }),
+            ep: 0xFFFF,
+            cut: 1,
+        };
+        let plain = |n: &str, next: u16| Event { name: n.to_string(), kind: Kind::Action { next, actor: 0, act: 0, params: None } };
+        let anchor: Event = Event {
+            name: "E1".to_string(),
+            kind: Kind::Action {
+                next: 2,
+                actor: 1,
+                act: 0,
+                params: Some(Cont {
+                    items: vec![
+                        ("ChallengeName".to_string(), Val::Str(crate::start_state::ANCHOR_CHALLENGE.to_string())),
+                        ("StepName".to_string(), Val::Str(crate::start_state::ANCHOR_STEP.to_string())),
+                    ],
+                }),
+            },
+        };
+        let f: Flow = Flow {
+            name: crate::start_state::FLOW.to_string(),
+            actors: vec![actor("EventSystemActor", &["EventWait"]), actor("ChallengeSystemActor", &["EventExecuteProgressChallengeStep"])],
+            events: vec![plain("E0", 1), anchor, plain("E2", NONE), plain(crate::start_state::TAIL, NONE)],
+            entries: vec![Entry { name: "Opening_Introduction".to_string(), subs: Vec::new(), vars: Vec::new(), main: 0, pad: 0 }],
+        };
+        Bf { ver: [0, 4, 0, 0], bom: 0xFEFF, shift: 3, pad: 0, name: crate::start_state::FLOW.to_string(), flows: vec![f], tls: Vec::new() }
+    }
+
+    #[test]
+    fn the_opening_hook_goes_after_the_state_writes_and_before_the_map_change() {
+        let mut b: Bf = opening();
+        let ops: crate::start_state::Ops = crate::start_state::Ops {
+            flags: vec![("HavePlayedEvent.Dm_Kokiri_0045".to_string(), true)],
+            strs: vec![("PlayerStatus.EquipWeapon".to_string(), "Weapon_Sword_Master".to_string())],
+            warp: Some(("Market_Adult".to_string(), "LightPrelude".to_string())),
+            ..crate::start_state::Ops::default()
+        };
+        crate::start_state::patch(&mut b.flows[0], &ops).unwrap();
+        hook_opening(&mut b).unwrap();
+        let f: &Flow = &b.flows[0];
+        let only = |v: Vec<usize>, what: &str| -> usize {
+            assert_eq!(v.len(), 1, "{what}: {v:?}");
+            v[0]
+        };
+        let sub: usize = only((0..f.events.len()).filter(|&i| matches!(&f.events[i].kind, Kind::Sub { entry, .. } if entry == INTRO)).collect(), "sub");
+        let change: usize = only((0..f.events.len()).filter(|&i| f.events[i].name.starts_with(crate::start_state::WARP_PREFIX)).collect(), "change");
+        let before: usize = only((0..f.events.len()).filter(|&i| next_of(&f.events[i].kind) == vec![sub as u16]).collect(), "before");
+        assert!(f.events[before].name.starts_with(crate::start_state::PREFIX), "{}", f.events[before].name);
+        assert_eq!(next_of(&f.events[sub].kind), vec![change as u16]);
+        assert_eq!(next_of(&f.events[change].kind), vec![3]);
+        assert_eq!(f.events[3].name, crate::start_state::TAIL);
+        let into: Vec<usize> = (0..f.events.len()).filter(|&i| next_of(&f.events[i].kind) == vec![change as u16]).collect();
+        assert_eq!(into, vec![sub]);
+    }
+
     fn panels(y: &Byml) -> Vec<String> {
         y.root.get("ChallengeMenuParamArray").and_then(Node::as_arr).unwrap().iter().map(|r| panel_name(r).to_string()).collect()
     }

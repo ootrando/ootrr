@@ -252,6 +252,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
+    crate::start_age::child_only(&s)?;
     let Prep { w, vanilla, pk, gates, lay, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
@@ -432,5 +433,19 @@ mod tests {
         let s: Settings = Settings::default();
         let g = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
         assert!(check(&d, &solo(&s, &g)).unwrap().seed.shops.is_empty());
+    }
+
+    #[test]
+    fn an_adult_or_random_start_is_refused_by_the_archipelago_patch_check() {
+        let d: Data = Data::load().unwrap();
+        for age in ["child", "adult", "random"] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::start_age::SETTING, crate::settings::model::Value::s(age)).unwrap();
+            s.set(crate::door_gate::SETTING, crate::settings::model::Value::s(crate::door_gate::OPEN)).unwrap();
+            let mut p: Patch = Patch::parse(SMALL).unwrap();
+            p.settings = s.encode().unwrap();
+            let e: String = check(&d, &p).err().unwrap_or_else(|| panic!("{age} was accepted")).to_string();
+            assert_eq!(e.contains("Archipelago"), age != "child", "{age}: {e}");
+        }
     }
 }

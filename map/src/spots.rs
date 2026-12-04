@@ -532,7 +532,8 @@ pub fn floor_under(lib: &mut Library, names: &crate::names::Names, map: &str, p:
     let mut land: Land = crate::audit::land_for(lib, names, map).map_err(said)?;
     land.near(lib, p[0], p[2]);
     let play: Play = Play::of(land.nav.as_ref(), &all);
-    match seek::lands(&within(&land, &all, &play), &Opts::default().link(), p, true, FLOOR_DROP) {
+    // A warp may go to any ground Link can stand on, not only to ground a chest, pot, person or enemy uses (rule 7 of `spot`).
+    match seek::lands(&within(&land, &all, &play), &Opts::default().link(), p, false, FLOOR_DROP) {
         Ok(g) => Ok(g.place.at),
         Err((e, _)) if e == NO_GROUND => Err(NO_FLOOR.to_string()),
         Err((e, _)) => Err(format!("Link can't stand there: {e}")),
@@ -665,6 +666,20 @@ mod tests {
         let got: Vec<String> = n.choices.iter().map(|c| c.get("map").and_then(Json::as_str).unwrap_or("").to_string()).collect();
         println!("{got:?}");
         assert!(got.iter().any(|m| m == "KakarikoVillage_Child") && got.iter().any(|m| m.ends_with("Adult")) && got.iter().any(|m| m.ends_with("Adult_Alternative")), "{got:?}");
+    }
+
+    #[test]
+    fn a_warp_floor_needs_no_chest_pot_person_or_enemy_on_the_ground() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let o: crate::opts::Opts = crate::opts::Opts::parse(&["find".to_string(), "x".to_string()]).unwrap();
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        // The user's point in Hyrule Field: open ground where nothing of the map stands, which `spot` refuses without --any-floor.
+        let got: V3 = floor_under(&mut s.lib, &s.names, "HyruleField_Adult", [197.02, 157.79, 116.26]).unwrap();
+        println!("{got:?}");
+        assert_eq!((got[0], got[2]), (197.02, 116.26));
+        assert!((got[1] - 157.794).abs() < 0.05, "{got:?}");
     }
 
     #[test]

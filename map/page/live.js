@@ -143,7 +143,7 @@ function teleportButton() {
   return t;
 }
 function warpBox(pos) {
-  const b = el("button", { textContent: "Warp here" });
+  const b = el("button", { textContent: "Warp here", className: "warpbtn", title: "Warps at once; the height is taken from the floor under the point" });
   b.addEventListener("click", () => warpAsk(pos));
   const box = el("div", { id: "warpbox" }, el("div", { className: "row" }, b, teleportButton()), el("div", { className: "soft" }), el("div", { className: "soft" }));
   queueMicrotask(warpShow);
@@ -152,7 +152,6 @@ function warpBox(pos) {
 async function teleportAsk() {
   if (teleportWhy()) return;
   const map = S.map.name;
-  if (!confirm(`Teleport to ${map}?`)) return;
   W.running = true; W.text = "Asking the program..."; warpShow();
   try {
     const j = await post("/api/teleport", { map });
@@ -165,7 +164,6 @@ async function teleportAsk() {
 async function warpAsk(pos) {
   if (warpWhy()) return;
   const map = S.map.name;
-  if (!confirm(`Warp to ${map} ${two(pos)}? The height is taken from the floor under the point.`)) return;
   W.running = true; W.text = "Asking the program..."; warpShow();
   try {
     const j = await post("/api/warp", { map, x: pos[0], y: pos[1], z: pos[2] });

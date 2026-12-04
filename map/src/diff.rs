@@ -6,6 +6,7 @@ use ootrr_core::difficulty::gates::{GATES, PREFIX, SEED};
 use ootrr_core::json::Json;
 
 use crate::boxes::ENEMY;
+use crate::links::{self, Links};
 use crate::maps::{num, vec3};
 use crate::names::{Marks, Names, Scope};
 
@@ -316,6 +317,7 @@ pub fn actors(game: &Docs, mods: &[(String, Docs)], map: &str, names: &Names, sc
         diffs.push((d, g));
     }
     let gold = |h: Option<u64>| names.golds.contains_key(&text(h));
+    let ties: Links = links::read([game[0].as_ref(), game[1].as_ref()]);
     let mut rows: Vec<Json> = Vec::new();
     for (k, a) in own.iter().enumerate() {
         let mut j: Json = row(a);
@@ -331,6 +333,9 @@ pub fn actors(game: &Docs, mods: &[(String, Docs)], map: &str, names: &Names, sc
         }
         j.put("gate", o);
         ix.mark(&mut j, a);
+        if let Some(h) = a.hash {
+            ties.put(h, &mut j);
+        }
         rows.push(j);
     }
     let mut totals: Vec<Json> = Vec::new();
@@ -378,6 +383,7 @@ pub fn actors(game: &Docs, mods: &[(String, Docs)], map: &str, names: &Names, sc
         .with("notes", Json::strs(notes.iter().map(String::as_str)))
         .with("totals", Json::Arr(totals))
         .with("game", Json::Int(own.len() as i64))
+        .with("groups", ties.groups_json())
         .with("named", ix.done())
 }
 

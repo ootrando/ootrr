@@ -58,6 +58,18 @@ A map of the game for OOTRR developers, in a browser: collision, actors, the ran
 - The list "Named by the data, not placed on this map" is a numbered list, one row for each data row of the open map that has no actor on it. Under it a closed "Not on any map (N)" holds the rows no map has, which are the same on every map, in a numbered list of their own, split by kind when there is more than one kind.
 - The web build: `site/README.md`.
 
+### Linked actors
+
+Selecting an actor draws a faint dotted line from it to each actor it is linked to, and its card lists them (name, hash and kind of link) under "Linked actors". The lines are hidden by walls like the pins, and with X-ray on a fainter copy shows through. Selecting nothing, or the ground, clears them. Clicking a name in the list selects that actor.
+
+- Only links the placement files state by hash are read (`links.rs`): the actor's own `Links` list (a `Name` such as `Reference` or `ForSale`, with a `Dst` hash), `AiGroups` (the actors a logic module lists in `References`), and `SimultaneousGroups` and `FarDeleteGroups` (lists of actors). A link whose target isn't on the same map, and a link from an actor to itself, is dropped. A `FarDeleteGroups` list that repeats a `SimultaneousGroups` list is dropped, since the two files hold the same lists on 77 of the 80 maps that have them.
+- Over the game's 82 maps there are 12,800 `Links` records (all with a target on the same map, 28 of them pointing at their own actor), 4,106 `AiGroups` entries with 15,797 references (1,188 of them name no placed actor of their map), 2,615 `SimultaneousGroups` lists and 2,617 `FarDeleteGroups` lists. The actor's `Rails` (412 references, all to a rail of the map) aren't read, because a rail isn't an actor.
+- Shared flags aren't read. 284 `Presence.FlagName` values are shared by 2,670 actors, but a presence flag says when an actor appears, and nothing in the file says which actor, if any, sets it, so a pair has no direction and no trigger. The `Dynamic` strings that look like events or flags are free text per actor kind and aren't read either.
+- What the engine does with a group isn't read. "AI group", "simultaneous group" and "far-delete group" are the files' own names, not a claim about their effect. A group joins every member with every other, so a room's actors all link to one another.
+- The server sends, on each game actor's row, `links` (a list of `{h, k, d}`: the other actor's hash, the kind, and `to` when this actor points at it or `from` when it points at this one) and `groups` (numbers into the answer's own `groups` list, each `{k, n, m}`: kind `ai`, `same` or `far`, the logic module's name for `ai`, and the member hashes). Both are left out when empty, so most rows carry nothing. A row of a compared mod carries neither.
+- Example, the Fire Temple's red Bubble 11457124562952553504 (Static file): it has no `Links` of its own and nothing points at it. It is in the `AiGroups` entry of `FireTemple_Level_Room_08_Prefab_eaab` (24 references, 20 of them placed actors on the map) and in one `SimultaneousGroups` list of the same 20 actors, so its card lists the other actors of those two groups.
+- Tested by unit tests on made-up placement data and on the Fire Temple and Barinade's room. The page's drawing and list (`linkedOf`, `linkLines`, `linkedEl` in `app.js`) were not run in a browser: `node --check` only.
+
 ### Warp here
 
 With the viewer connected to a running game, a click on the ground gives the Ground card a "Warp here" button. It asks "Warp to <map> x y z?" and, on yes, sends the game there. It is sent only by that click, one warp at a time, never on page load, hover or retry, and never again by itself.

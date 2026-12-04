@@ -163,6 +163,15 @@ function draw() {
     gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([...s.was.p, ...s.p]), gl.DYNAMIC_DRAW);
     gl.disable(gl.DEPTH_TEST); gl.drawArrays(gl.LINES, 0, 2); gl.enable(gl.DEPTH_TEST);
   }
+  const ties = linkLines(F, s);
+  if (ties.length) {
+    gl.useProgram(PB.p); gl.uniformMatrix4fv(PB.m, false, F.m); gl.uniform3fv(PB.e, F.e); gl.bindVertexArray(line.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.bufferData(gl.ARRAY_BUFFER, ties, gl.DYNAMIC_DRAW); gl.vertexAttrib4f(1, 0.55, 0.85, 1, 1);
+    gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    if (S.look.xray) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(PB.alpha, 0.12); gl.drawArrays(gl.LINES, 0, ties.length / 3); gl.enable(gl.DEPTH_TEST); }
+    gl.uniform1f(PB.alpha, 0.5); gl.drawArrays(gl.LINES, 0, ties.length / 3);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
   for (const [set, px] of [[wire, 0], [ring, 20], [pts, 11]]) {
     if (!set.n) continue;
     const G = px ? PP : PB, shape = px ? gl.POINTS : gl.LINES;
@@ -634,6 +643,37 @@ function card(title, rows, pos, needs, warp) {
   const c = el("button", { textContent: "Close" }); c.addEventListener("click", () => { S.sel = -1; S.ground = null; S.check = ""; $("card").style.display = "none"; changed(); });
   $("card").replaceChildren(el("b", { textContent: title }), el("div", { className: "row" }, b, g, c), ...(warp && !HOSTED ? [warpBox(pos)] : []), ...(needs ? [needs] : []), dl); $("card").style.display = "block";
 }
+const GROUP_WORDS = { ai: "AI group", same: "simultaneous group", far: "far-delete group" };
+function linkedOf(r) {
+  if (!r || !S.map || !r.h) return [];
+  if (S.linked && S.linked.row === r && S.linked.rows === S.rows) return S.linked.list;
+  if (S.hashAt !== S.rows) { S.hashAt = S.rows; S.byHash = new Map(); S.rows.forEach((q, i) => { if (q.h && q.m === undefined && !S.byHash.has(q.h)) S.byHash.set(q.h, i); }); }
+  const out = new Map(), put = (h, k) => { if (h === r.h) return; const o = out.get(h) || { h, kinds: [] }; if (!o.kinds.includes(k)) o.kinds.push(k); out.set(h, o); };
+  for (const l of r.links || []) put(l.h, l.d === "to" ? `${l.k}, this points at it` : `${l.k}, it points at this`);
+  for (const g of r.groups || []) { const q = S.map.groups[g]; for (const h of q.m) put(h, `${GROUP_WORDS[q.k] || q.k}${q.n ? " " + q.n : ""}`); }
+  const list = [...out.values()].map(o => ({ ...o, i: S.byHash.get(o.h) })).filter(o => o.i !== undefined);
+  S.linked = { row: r, rows: S.rows, list };
+  return list;
+}
+function linkLines(F, r) {
+  if (!r || S.sel < 0) return new Float32Array(0);
+  const v = [];
+  for (const o of linkedOf(r)) {
+    const b = S.rows[o.i].p, d = sub(b, r.p), len = Math.hypot(d[0], d[1], d[2]);
+    if (len < 0.01) continue;
+    const mid = add(r.p, d, 0.5), step = Math.max(0.05, Math.hypot(mid[0] - F.e[0], mid[1] - F.e[1], mid[2] - F.e[2]) * 0.012), n = Math.min(400, Math.ceil(len / step));
+    for (let k = 0; k < n; k++) { const a = k * len / n, e = a + len / n * 0.4; v.push(r.p[0] + d[0] * a / len, r.p[1] + d[1] * a / len, r.p[2] + d[2] * a / len, r.p[0] + d[0] * e / len, r.p[1] + d[1] * e / len, r.p[2] + d[2] * e / len); }
+  }
+  return new Float32Array(v);
+}
+function linkedEl(r) {
+  const list = linkedOf(r);
+  if (!list.length) return null;
+  const items = list.map(o => { const q = S.rows[o.i], b = el("button", { textContent: labelOf(q)[0] || q.n, title: "Select this actor" }); b.addEventListener("click", () => select(o.i)); return el("li", {}, b, el("span", { className: "soft", textContent: ` ${o.h}: ${o.kinds.join("; ")}` })); });
+  const box = el("details", { id: "linked" }, el("summary", { textContent: `Linked actors (${list.length})` }), el("ol", {}, ...items));
+  box.open = list.length <= 8;
+  return box;
+}
 function select(i) {
   S.sel = i; S.ground = null; const r = S.rows[i];
   const src = S.map && S.map.named ? S.map.named.src : [], dlab = d => { const x = S.data.find(q => q.id === d); return x ? x.label + (x.setting ? ` (${x.setting})` : "") : d; };
@@ -646,6 +686,7 @@ function select(i) {
     ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""], ["size", enemyBox(r) ? enemyBox(r)[1].map((v, i) => (v - enemyBox(r)[0][i]).toFixed(2)).join(" by ") : ""]], r.p, needsOf(r));
   const lines = stateLines(names); if (lines.length) $("card").querySelector(".row").after(...lines);
   $("card").querySelector(".row").append(...copies(names[0], r.h, r.p));
+  const lk = linkedEl(r); if (lk) $("card").append(lk);
   changed();
 }
 function click(x, y) {

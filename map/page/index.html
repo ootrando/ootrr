@@ -38,7 +38,7 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; border: 1px solid #000; }
 .soft { color: var(--soft); }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
-#warpbox { margin: 6px 0; } #warpbox div:empty { display: none; } #warpbox button:disabled { opacity: .5; cursor: not-allowed; }
+#warpbox { margin: 6px 0; } #warpbox div:empty { display: none; } #warpbox button:disabled, .teleportbtn:disabled { opacity: .5; cursor: not-allowed; }
 #notes { max-height: 150px; overflow-y: auto; } #notes:empty { display: none; }
 #notes div { color: var(--warn); margin: 3px 0; overflow-wrap: anywhere; }
 @media (max-width: 700px) { #app { grid-template-columns: 210px 1fr; } }
@@ -155,7 +155,7 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
   </div></div>
   <div id="view">
     <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
-    <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
+    <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
     <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R goes back to the start view. Click an actor or the ground.</div>
     <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
     <div id="cutbox" title="Hides everything above this height. Tick the box or move the slider to switch it on."><span id="cutv">Height cut: off</span><span id="cuthi" class="soft"></span><input type="range" id="cut" min="0" max="1000" value="1000" orient="vertical" aria-label="Height cut"><span id="cutlo" class="soft"></span><label><input type="checkbox" id="cuton"> on</label></div>

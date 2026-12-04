@@ -42,6 +42,7 @@ pub struct Job {
     pub id: u64,
     pub map: String,
     pub at: V3,
+    pub teleport: bool,
     pub state: State,
     pub line: String,
 }
@@ -99,6 +100,48 @@ pub fn warp_command(python: &str, tools: &P, run: &str, map: &str, at: V3) -> Ve
         v.push(a.to_string());
     }
     v
+}
+
+const TELEPORT_PY: &str = r##"import sys
+sys.path.insert(0, sys.argv[1])
+import goto
+run, name = sys.argv[2], sys.argv[3]
+def wait():
+    return goto.ready.wait_run(run, 60.0, say=lambda m: print(m, flush=True))
+ok, msg = wait()
+if not ok:
+    print("not interactable: " + msg, flush=True)
+    sys.exit(6 if msg == goto.STALLED else 3 if "answering" in msg else 5)
+if len(sys.argv) > 4:
+    ok, msg = goto.switch_age(lambda: goto.status(run), lambda *c: goto.ctl(run, *c), sys.argv[4], wait, say=lambda m: print(m, flush=True))
+    if not ok:
+        print(msg, flush=True)
+        sys.exit(6 if msg == goto.STALLED else 3 if "answering" in msg else 5)
+text = goto.ctl(run, "teleport", name)
+print((text.splitlines() or ["sent"])[-1][:200], flush=True)
+low = text.lower()
+sys.exit(1 if any(w in low for w in ("error", "refused", "unknown", "not answering", "usage:", "not_found", "not found")) else 0)
+"##;
+
+pub fn teleport_command(python: &str, tools: &P, run: &str, map: &str) -> Vec<String> {
+    let panel: PB = goto_of(tools).parent().map(P::to_path_buf).unwrap_or_default();
+    let mut v: Vec<String> = vec![python.to_string(), "-I".to_string(), "-c".to_string(), TELEPORT_PY.to_string(), panel.to_string_lossy().into_owned(), run.to_string(), map.to_string()];
+    if let Some(a) = age(map) {
+        v.push(a.to_string());
+    }
+    v
+}
+
+pub fn meaning_teleport(code: Option<i32>) -> String {
+    match code {
+        Some(0) => "sent: the game took the teleport; whether Link arrived wasn't checked".to_string(),
+        Some(1) => "the game refused the teleport or didn't understand it".to_string(),
+        Some(3) => "the game isn't answering".to_string(),
+        Some(5) => "the game wasn't ready (a menu, a text box or a scene was up)".to_string(),
+        Some(6) => "the game logic stalled".to_string(),
+        Some(n) => format!("the teleport tool ended with code {n}, which it doesn't use"),
+        None => "the teleport tool didn't finish, or couldn't be started".to_string(),
+    }
 }
 
 pub fn meaning(code: Option<i32>) -> String {
@@ -182,13 +225,21 @@ impl Warps {
     }
 
     pub fn begin(&self, map: &str, at: V3) -> Result<u64, String> {
+        self.begin_as(map, at, false)
+    }
+
+    pub fn begin_teleport(&self, map: &str) -> Result<u64, String> {
+        self.begin_as(map, [0.0; 3], true)
+    }
+
+    fn begin_as(&self, map: &str, at: V3, teleport: bool) -> Result<u64, String> {
         let mut b: MutexGuard<Book> = lock(&self.book);
         if b.jobs.iter().any(|j| j.state == State::Running) {
             return Err("a warp is already running".to_string());
         }
         b.next += 1;
         let id: u64 = b.next;
-        b.jobs.push(Job { id, map: map.to_string(), at, state: State::Running, line: String::new() });
+        b.jobs.push(Job { id, map: map.to_string(), at, teleport, state: State::Running, line: String::new() });
         if b.jobs.len() > KEPT {
             b.jobs.remove(0);
         }
@@ -216,7 +267,11 @@ impl Warps {
             State::Running => ("running", None),
             State::Done(c) => ("done", c),
         };
-        let said: String = if j.state == State::Running { String::new() } else { meaning(code) };
+        let said: String = match (&j.state, j.teleport) {
+            (State::Running, _) => String::new(),
+            (_, true) => meaning_teleport(code),
+            (_, false) => meaning(code),
+        };
         Some(
             Json::obj()
                 .with("id", Json::Int(j.id as i64))
@@ -225,6 +280,7 @@ impl Warps {
                 .with("code", code.map(|c| Json::Int(i64::from(c))).unwrap_or(Json::Null))
                 .with("meaning", said.into())
                 .with("line", j.line.as_str().into())
+                .with("teleport", j.teleport.into())
                 .with("map", j.map.as_str().into())
                 .with("at", Json::Arr(j.at.iter().map(|v| Json::Num(*v)).collect())),
         )
@@ -349,6 +405,49 @@ mod tests {
         let c: Vec<String> = warp_command("python", &t, "r", "GanonsTower", [0.0, 0.0, 0.0]);
         assert_eq!(c.len(), 8);
         assert!(!c.iter().chain(&a).chain(&b).any(|x| x == "--face" || x == "--spot"));
+    }
+
+    #[test]
+    fn the_teleport_command_names_the_run_and_the_map_with_no_position_and_the_age_of_a_child_or_adult_map() {
+        let t: PB = PB::from("tools-root");
+        let a: Vec<String> = teleport_command("python", &t, "run-1", "KokiriForest_Child");
+        assert_eq!(&a[..3], ["python", "-I", "-c"]);
+        assert!(a[3].contains("\"teleport\", name"), "{}", a[3]);
+        assert!(P::new(&a[4]).starts_with("tools-root") && P::new(&a[4]).ends_with("panel"), "{a:?}");
+        assert_eq!(&a[5..], ["run-1", "KokiriForest_Child", "child"]);
+        let b: Vec<String> = teleport_command("python", &t, "r", "HyruleField_Adult");
+        assert_eq!(&b[5..], ["r", "HyruleField_Adult", "adult"]);
+        let c: Vec<String> = teleport_command("python", &t, "r", "GanonsTower");
+        assert_eq!(&c[5..], ["r", "GanonsTower"]);
+        assert!(!a.iter().chain(&b).chain(&c).skip(4).any(|x| x.parse::<f64>().is_ok() || x == "--face" || x == "--spot"));
+    }
+
+    #[test]
+    fn a_teleport_is_told_in_its_own_words_and_never_says_arrived() {
+        for c in [Some(0), Some(1), Some(3), Some(5), Some(6), Some(7), None] {
+            assert!(!meaning_teleport(c).starts_with("arrived"), "{c:?}");
+        }
+        assert!(meaning_teleport(Some(0)).starts_with("sent") && meaning_teleport(Some(0)).contains("wasn't checked"));
+        assert!(meaning_teleport(Some(1)).contains("refused"));
+        assert!(meaning_teleport(Some(7)).contains('7'));
+    }
+
+    #[test]
+    fn a_teleport_takes_the_same_single_slot_as_a_warp_and_is_marked_in_its_answer() {
+        let w: Warps = Warps::default();
+        let id: u64 = w.begin_teleport("A_Child").unwrap();
+        assert!(w.busy());
+        assert_eq!(w.begin("B", [0.0; 3]), Err("a warp is already running".to_string()));
+        assert_eq!(w.begin_teleport("B"), Err("a warp is already running".to_string()));
+        let j: Json = w.json(id).unwrap();
+        assert_eq!((j.get("teleport").and_then(Json::as_bool), j.get("meaning").and_then(Json::as_str)), (Some(true), Some("")));
+        w.finish(id, Some(0));
+        assert!(!w.busy());
+        let j: Json = w.json(id).unwrap();
+        assert!(j.get("meaning").and_then(Json::as_str).is_some_and(|m| m.starts_with("sent")));
+        let id2: u64 = w.begin("B", [0.0; 3]).unwrap();
+        w.finish(id2, Some(0));
+        assert_eq!(w.json(id2).unwrap().get("teleport").and_then(Json::as_bool), Some(false));
     }
 
     #[test]

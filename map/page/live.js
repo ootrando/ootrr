@@ -61,7 +61,7 @@ async function poll(first = false) {
   if (!L.on || L.busy) return;
   L.busy = true;
   try {
-    const j = await liveGet($("warpbox") && $("card").style.display !== "none" && !HOSTED ? "/api/live?probe=1" : "/api/live");
+    const j = await liveGet(!HOSTED && S.map && L.now ? "/api/live?probe=1" : $("warpbox") && $("card").style.display !== "none" && !HOSTED ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if (j.live) {
       const before = S.foundChecks ? S.foundChecks.size : -1;
@@ -106,22 +106,61 @@ function warpWhy() {
   if (!S.map || family(S.map.name) !== family(n.map)) return `the game is in ${n.map}, and this is ${S.map ? S.map.name : "no map"}: a warp works only inside the game's own map`;
   return "";
 }
+function teleportWhy() {
+  const n = L.now;
+  if (HOSTED) return "teleporting works from the program's own page, not the hosted one";
+  if (L.off) return "this program was started with --no-live, so it doesn't look for a running game";
+  if (!S.map) return "no map is open";
+  if (!n) return "no running game is connected";
+  if (!n.warp) return "checking whether this game can be teleported...";
+  if (W.running) return "a warp or teleport is running";
+  if (!n.warp.ok) return n.warp.why;
+  return "";
+}
+function teleportShow() {
+  const why = teleportWhy();
+  for (const b of document.querySelectorAll(".teleportbtn")) {
+    b.disabled = !!why;
+    b.title = why || "Sends the running game to the start of this map, with no position";
+    b.style.display = HOSTED ? "none" : "";
+  }
+}
 function warpShow() {
+  teleportShow();
   const box = $("warpbox");
   if (!box) return;
   const why = warpWhy(), key = why + "|" + W.text;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
-  const [b, reason, result] = box.children;
+  const [row, reason, result] = box.children;
+  const b = row.children[0];
   b.disabled = !!why; b.title = why;
   reason.textContent = why; result.textContent = W.text;
+}
+function teleportButton() {
+  const t = el("button", { textContent: "Teleport to map", className: "teleportbtn" });
+  t.addEventListener("click", teleportAsk);
+  return t;
 }
 function warpBox(pos) {
   const b = el("button", { textContent: "Warp here" });
   b.addEventListener("click", () => warpAsk(pos));
-  const box = el("div", { id: "warpbox" }, b, el("div", { className: "soft" }), el("div", { className: "soft" }));
+  const box = el("div", { id: "warpbox" }, el("div", { className: "row" }, b, teleportButton()), el("div", { className: "soft" }), el("div", { className: "soft" }));
   queueMicrotask(warpShow);
   return box;
+}
+async function teleportAsk() {
+  if (teleportWhy()) return;
+  const map = S.map.name;
+  if (!confirm(`Teleport to ${map}?`)) return;
+  W.running = true; W.text = "Asking the program..."; warpShow();
+  try {
+    const j = await post("/api/teleport", { map });
+    W.text = "Teleport started. Waiting for the game...";
+    warpShow();
+    await warpWatch(j.id);
+  } catch (e) { W.text = "Not teleported: " + e.message; }
+  W.running = false; warpShow(); toast(W.text);
 }
 async function warpAsk(pos) {
   if (warpWhy()) return;
@@ -140,9 +179,10 @@ async function warpWatch(id) {
     await new Promise(r => setTimeout(r, 1500));
     const j = await get("/api/warp?id=" + id);
     if (j.state === "running") { W.text = j.line ? `Warping: ${j.line}` : "Warping..."; warpShow(); continue; }
-    W.text = `${j.ok ? "Arrived" : "Not arrived"}: ${j.meaning}${j.line ? ` (${j.line})` : ""}`;
+    W.text = `${j.teleport ? (j.ok ? "Teleport" : "Not teleported") : j.ok ? "Arrived" : "Not arrived"}: ${j.meaning}${j.line ? ` (${j.line})` : ""}`;
     return;
   }
   W.text = "The warp is still running after 5 minutes; the program stopped waiting for it.";
 }
+$("teleport").addEventListener("click", teleportAsk);
 setInterval(poll, 1000);

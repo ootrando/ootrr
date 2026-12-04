@@ -69,6 +69,16 @@ With the viewer connected to a running game, a click on the ground gives the Gro
 - `POST /api/warp` takes `map`, `x`, `y`, `z` and answers a job `id` and the place sent, or a 409 whose `error` is the reason. `GET /api/warp?id=` answers `running`, or `done` with the exit code, its meaning in words and the tool's last line. Only the last 8 jobs are kept. The exit codes: 0 Link was seen at the spot, 1 never reached the map, 2 in the map but not at the spot, 3 the game isn't answering, 4 the load hung, 5 the game never became ready, 6 the game logic stalled. Only 0 is "arrived". Both endpoints are closed to other sites, unlike `/api/live`, and `POST /api/warp` is refused unless its `Origin` header is exactly this program's own address.
 - `/api/live` carries `warp: {ok, why}` while a game is read.
 
+#### Teleport to map
+
+Next to "Warp here" on the Ground card, and in the toolbar whenever a map is open, a "Teleport to map" button sends the running game to the open map with no position, so the game puts Link at the map's default entrance. It asks "Teleport to <map>?" and, on yes, sends only that.
+
+- It is the Mod UI's map-only form: the bridge verb `teleport MAP` alone. `panel/goto.py` can't be run that way (it refuses a map without X Y Z), so the program runs `python -I -c <short script> <panel folder> RUN MAP [child|adult]`. The script imports `goto` from the playtest tools, waits for the game to be interactable, switches the age first when the map name ends in `_Child` or `_Adult`, then calls `goto.ctl(run, "teleport", MAP)`. Nothing in the playtest tools was changed.
+- Every guard of "Warp here" holds: only on the click, `POST /api/teleport` is refused unless its `Origin` header is this program's own address, the game is found by process id and manifest and must be known to be the user's own, one job at a time (a warp and a teleport share the one slot), and the same greyed reasons with the same words. The floor check doesn't apply, because there is no position. The map must be one of the open game. The check that the open map is the game's own map doesn't apply either, since going to another map is the point.
+- `POST /api/teleport` takes `map` and answers a job `id`. The job is read with `GET /api/warp?id=`, which also says `teleport: true`. Its exit codes: 0 the game took the teleport, 1 it refused or didn't understand, 3 not answering, 5 not ready, 6 logic stalled. Only "sent" is said for 0: the bridge verb doesn't wait for Link to arrive, so arrival isn't checked.
+- With a map open and a game connected the page asks `/api/live?probe=1` (at most every 15 seconds on the program's side) so the toolbar button can say why it is greyed. Before, that happened only while a Ground card was open.
+- Tested by unit tests on the command, the meanings, the shared slot and the refusals. The page was not run, and nothing was sent to a game.
+
 ## Command line
 
 `ootrr-map <command>` prints places on the game's maps as one line of JSON, or as lines to read with `--text`: where Link or an enemy fits, where Link stands to use a chest, and which way he looks. Every place is computed from the game's files, walked by nobody. A command judges places. It doesn't find items that are out of bounds, and doesn't say whether the randomizer's logic, or Link, can reach a place.

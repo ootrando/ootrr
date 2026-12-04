@@ -121,6 +121,44 @@ impl Api {
         }
     }
 
+    fn game(&self) -> Hr<(Row, String)> {
+        let no = |m: &str| Fail::new(409, m);
+        let state: Json = self.live()?.state();
+        if state.get("live").and_then(Json::as_bool) != Some(true) {
+            return Err(no("no running game is connected"));
+        }
+        let pid: Option<u32> = state.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
+        let here: &str = state.get("map").and_then(Json::as_str).unwrap_or("");
+        let found: Option<Result<Row, String>> = self.found(pid);
+        if let Some(why) = warp::why_not(true, pid, self.warps.busy(), found.as_ref()) {
+            return Err(no(&why));
+        }
+        let Some(Ok(row)) = found else {
+            return Err(no("no control pipe was found for this game"));
+        };
+        Ok((row, here.to_string()))
+    }
+
+    fn teleport(&self, j: &Json) -> Hr<Json> {
+        let no = |m: &str| Fail::new(409, m);
+        if !(self.desktop && self.look) {
+            return Err(no("this program isn't looking for a running game"));
+        }
+        let tools: &P = self.tools.as_deref().ok_or_else(|| no(warp::NEEDS_TOOLS))?;
+        let map: &str = body::text(j, "map")?;
+        if !warp::plain_name(map) {
+            return Err(Fail::bad("that is not a map name"));
+        }
+        let (row, _): (Row, String) = self.game()?;
+        let known: bool = self.with(|s| Ok(s.lib.defs.iter().any(|d| d.base == map)))?;
+        if !known {
+            return Err(no(&format!("{map} is no map of the open game")));
+        }
+        let id: u64 = self.warps.begin_teleport(map).map_err(|m| no(&m))?;
+        self.warps.start(id, warp::teleport_command("python", tools, &row.run, map));
+        Ok(Json::obj().with("id", Json::Int(id as i64)))
+    }
+
     fn warp(&self, j: &Json) -> Hr<Json> {
         let no = |m: &str| Fail::new(409, m);
         if !(self.desktop && self.look) {
@@ -133,17 +171,8 @@ impl Api {
         if !warp::plain_name(map) {
             return Err(Fail::bad("that is not a map name"));
         }
-        let state: Json = self.live()?.state();
-        if state.get("live").and_then(Json::as_bool) != Some(true) {
-            return Err(no("no running game is connected"));
-        }
-        let pid: Option<u32> = state.get("pid").and_then(Json::as_i64).and_then(|p| u32::try_from(p).ok());
-        let here: &str = state.get("map").and_then(Json::as_str).unwrap_or("");
-        let found: Option<Result<Row, String>> = self.found(pid);
-        if let Some(why) = warp::why_not(true, pid, self.warps.busy(), found.as_ref()) {
-            return Err(no(&why));
-        }
-        if warp::family(here) != warp::family(map) {
+        let (row, here): (Row, String) = self.game()?;
+        if warp::family(&here) != warp::family(map) {
             return Err(no(&format!("the game is in {here}; a warp works inside the game's own map, and this is {map}")));
         }
         let floor: Result<V3, String> = self.with(|s| {
@@ -153,9 +182,6 @@ impl Api {
             Ok(spots::floor_under(&mut s.lib, self.names()?, map, at))
         })?;
         let floor: V3 = floor.map_err(|m| no(&m))?;
-        let Some(Ok(row)) = found else {
-            return Err(no("no control pipe was found for this game"));
-        };
         let id: u64 = self.warps.begin(map, floor).map_err(|m| no(&m))?;
         self.warps.start(id, warp::warp_command("python", tools, &row.run, map, floor));
         Ok(Json::obj().with("id", Json::Int(id as i64)).with("at", Json::Arr(floor.iter().map(|v| Json::Num(*v)).collect())))
@@ -277,7 +303,7 @@ impl Api {
     }
 
     fn post(&self, r: &Req) -> Hr<Answer> {
-        if r.path == "/api/warp" && r.head("origin") != Some(own_origin(r).as_str()) {
+        if (r.path == "/api/warp" || r.path == "/api/teleport") && r.head("origin") != Some(own_origin(r).as_str()) {
             return Err(Fail::deny("a warp is sent from this program's own page only"));
         }
         if !r.head("content-type").is_some_and(|t| t.starts_with("application/json")) {
@@ -293,6 +319,7 @@ impl Api {
                 Answer::json(&Json::obj().with("maps", Json::Int(n as i64)))
             }
             "/api/warp" => Answer::json(&self.warp(&j)?),
+            "/api/teleport" => Answer::json(&self.teleport(&j)?),
             "/api/pick" if self.desktop => Answer::json(&ootrr_web::native_pick::api(false, &j)?),
             "/api/settings" => Answer::json(&seeds::chosen(&j)?.json(self.data()?)?),
             "/api/reach" => {
@@ -483,6 +510,34 @@ mod tests {
             let (st, t): (u16, String) = warp_post(&a, b);
             assert!(st == 400 && t.contains(why), "{b}: {st} {t}");
         }
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    fn teleport_post(a: &Api, origin: Option<&str>, body: &str) -> (u16, String) {
+        let mut h: Vec<(&str, &str)> = vec![("content-type", "application/json")];
+        if let Some(o) = origin {
+            h.push(("origin", o));
+        }
+        let r: Answer = a.answer(&rq("POST", "/api/teleport", &h, body));
+        (r.status, String::from_utf8(r.body).unwrap())
+    }
+
+    #[test]
+    fn a_teleport_is_refused_with_its_reason_before_anything_is_run() {
+        let own: Option<&str> = Some("http://127.0.0.1:47822");
+        assert_eq!(teleport_post(&Api::new(false, false), None, "{}").0, 403);
+        assert_eq!(teleport_post(&Api::new(false, false), Some("https://evil.example"), "{}").0, 403);
+        let (st, t): (u16, String) = teleport_post(&Api::new(false, false), own, "{}");
+        assert!(st == 409 && t.contains("isn't looking for a running game"), "{st} {t}");
+        let (st, t): (u16, String) = teleport_post(&Api::new(true, true), own, "{\"map\":\"A\"}");
+        assert!(st == 409 && t.contains("warp needs the playtest tools folder"), "{st} {t}");
+        let d: PB = tools_dir("teleport");
+        let a: Api = Api::new(true, true).with_tools(Some(d.clone()));
+        for (b, why) in [("{}", "map"), ("{\"map\":\"--age\"}", "not a map name"), ("{\"map\":\"A b\"}", "not a map name")] {
+            let (st, t): (u16, String) = teleport_post(&a, own, b);
+            assert!(st == 400 && t.contains(why), "{b}: {st} {t}");
+        }
+        assert!(!a.warps.busy());
         std::fs::remove_dir_all(&d).unwrap();
     }
 

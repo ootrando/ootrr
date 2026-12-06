@@ -26,11 +26,13 @@ pub const REWARDS: &str = "bridge_rewards";
 pub const MEDALLIONS: &str = "bridge_medallions";
 pub const VALUE: &str = "dungeons";
 pub const MEDALLIONS_VALUE: &str = "medallions";
+pub const OPEN: &str = "open";
 pub const MODULE: &str = "Logic/GanonCastle_Level_Field_00_Prefab_14ba.logic.module.ainb";
 pub const READY_EXP: &str = "Defeat_Ganon_IsAfter_Ready_Exp";
 pub const BRIDGE_EXP: &str = "Defeat_Ganon_IsAfter_Step03_Exp";
 pub const PLAYED: &str = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
 pub const NOTE: &str = "The Rainbow Bridge to Ganon's Castle appears once you hold the set number of Stones and Medallions together, with or without the Light Arrows Cutscene. The bridge's logic module reads a rewritten computed flag (Defeat_Ganon_IsAfter_Step03_Exp) in place of the quest step, and the Light Arrows scene no longer moves the Defeat_Ganon quest back once the bridge is built. Experimental and untested in the game.";
+pub const OPEN_NOTE: &str = "The Rainbow Bridge to Ganon's Castle needs nothing. It appears when you walk up to it as an adult. Experimental and untested in the game.";
 const READ_EXP: &str = "HoldGameDataGetBoolExpSimple";
 const EXP_IN: &str = "GameDataNameBoolExp";
 const STR: usize = 3;
@@ -41,11 +43,12 @@ const STEP01: (&str, &str) = ("Event11", "ChallengeSystemActor.EventExecuteProgr
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Goal> {
     let (key, top, make): (&str, i64, fn(u8) -> Goal) = match s.text(SETTING) {
         Ok("vanilla") => return None,
+        Ok(OPEN) => return Some(Goal::Rewards(0)),
         Ok(VALUE) => (REWARDS, 9, Goal::Rewards),
         Ok(MEDALLIONS_VALUE) => (MEDALLIONS, 6, Goal::Medallions),
         Ok(crate::triforce::BRIDGE_VALUE) => (crate::triforce::BRIDGE_COUNT, crate::triforce::MAX_SETTING, Goal::TriforceBridge),
         Ok(v) => {
-            bad.push(format!("{SETTING} is {v}, which this build cannot apply yet (only vanilla, medallions, dungeons and triforce work)"));
+            bad.push(format!("{SETTING} is {v}, which this build cannot apply yet (only vanilla, open, medallions, dungeons and triforce work)"));
             return None;
         }
         Err(e) => {
@@ -63,6 +66,13 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Goal> {
             bad.push(e.to_string());
             None
         }
+    }
+}
+
+pub fn note(s: &Settings) -> &'static str {
+    match s.text(SETTING) {
+        Ok(OPEN) => OPEN_NOTE,
+        _ => NOTE,
     }
 }
 
@@ -144,4 +154,153 @@ pub fn patch_lacs_step(b: &mut Bf) -> Res<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::medal_gate::REWARD_ITEMS;
+    use crate::settings::Value;
+    use crate::slice::data::Data;
+    use crate::slice::support::{plan, Plan};
+    use crate::world::{Placement, World};
+    use crate::rules::Age;
+    use std::path::PathBuf as PB;
+
+    fn with(pairs: &[(&str, Value)]) -> Settings {
+        let mut s: Settings = Settings::default();
+        for (k, v) in pairs {
+            s.set(k, v.clone()).unwrap();
+        }
+        s
+    }
+
+    fn open() -> Settings {
+        with(&[(SETTING, Value::s(OPEN))])
+    }
+
+    fn zero() -> Settings {
+        with(&[(SETTING, Value::s(VALUE)), (REWARDS, Value::Int(0))])
+    }
+
+    #[test]
+    fn always_open_reads_as_zero_dungeon_rewards_whatever_the_reward_count() {
+        assert_eq!(OPEN, "open");
+        for n in 0..=9 {
+            let s: Settings = with(&[(SETTING, Value::s(OPEN)), (REWARDS, Value::Int(n))]);
+            let mut bad: Vec<String> = Vec::new();
+            assert_eq!(read(&s, &mut bad), Some(Goal::Rewards(0)), "{n}");
+            assert!(bad.is_empty(), "{n}: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_vanilla_bridge_still_reads_as_no_goal() {
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&Settings::default(), &mut bad), None);
+        assert!(bad.is_empty(), "{bad:?}");
+        let p: Plan = plan(&Settings::default()).unwrap();
+        assert_eq!(p.rainbow, None);
+        assert!(!p.notes.iter().any(|n| n == NOTE || n == OPEN_NOTE));
+    }
+
+    #[test]
+    fn the_greyed_bridge_values_are_refused_and_the_refusal_names_open_as_working() {
+        for v in ["stones", "tokens", "hearts", "random"] {
+            let mut bad: Vec<String> = Vec::new();
+            assert_eq!(read(&with(&[(SETTING, Value::s(v))]), &mut bad), None, "{v}");
+            assert_eq!(bad.len(), 1, "{v}: {bad:?}");
+            assert!(bad[0].contains(&format!("{SETTING} is {v}")), "{v}: {}", bad[0]);
+            assert!(bad[0].contains("cannot apply yet"), "{v}: {}", bad[0]);
+            assert!(bad[0].contains(OPEN), "{v}: {}", bad[0]);
+        }
+    }
+
+    #[test]
+    fn always_open_terms_are_only_the_scene_not_played() {
+        let mut bad: Vec<String> = Vec::new();
+        let g: Goal = read(&open(), &mut bad).unwrap();
+        let t: Vec<(i32, String)> = terms(g);
+        assert_eq!(t, terms(Goal::Rewards(0)));
+        assert_eq!(t.len(), 2);
+        assert_eq!(t[0], (0, PLAYED.to_string()));
+        assert!(t[1].1.is_empty() && t[1].0 != 0);
+        assert!(!t.iter().any(|(_, f)| REWARD_ITEMS.contains(&f.as_str())));
+    }
+
+    #[test]
+    fn the_note_follows_the_setting_value_not_the_count() {
+        assert_ne!(OPEN_NOTE, NOTE);
+        assert_eq!(note(&open()), OPEN_NOTE);
+        assert_eq!(note(&zero()), NOTE);
+        assert_eq!(note(&with(&[(SETTING, Value::s(VALUE)), (REWARDS, Value::Int(3))])), NOTE);
+        assert_eq!(note(&with(&[(SETTING, Value::s(MEDALLIONS_VALUE)), (MEDALLIONS, Value::Int(0))])), NOTE);
+    }
+
+    fn ledge(s: &Settings) -> bool {
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &plan(s).unwrap().logic()).unwrap();
+        let mut p: Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+        let junk: crate::logic_items::ItemId = w.item("Rupees (5)").unwrap();
+        let names: [&str; 7] = ["Forest Medallion", "Fire Medallion", "Water Medallion", "Shadow Medallion", "Spirit Medallion", "Light Medallion", "Light Arrows"];
+        let mut n: usize = 0;
+        for l in w.real.clone() {
+            if p.get(l).is_some_and(|i| names.contains(&w.items.names[i].as_str())) {
+                p.put(l, junk);
+                n += 1;
+            }
+        }
+        assert!(n >= names.len(), "{n} replaced");
+        crate::search::explore(&w, &p, &[]).region_reached(w.region("Ganons Castle Ledge").unwrap(), Some(Age::Adult))
+    }
+
+    #[test]
+    fn with_the_bridge_always_open_an_adult_reaches_the_castle_ledge_with_no_medallion_or_light_arrows() {
+        assert!(ledge(&open()));
+        assert!(!ledge(&Settings::default()));
+    }
+
+    fn real() -> Option<PB> {
+        let p: PB = ootrr_game::test_romfs::path();
+        if p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            Some(p)
+        } else {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            None
+        }
+    }
+
+    const FILES: [&str; 3] = [MODULE, crate::chest_slot::LIST, crate::story_skip::ARROWS_FILE];
+
+    fn built(root: &PB, s: &Settings, dir: &str) -> Vec<Option<Vec<u8>>> {
+        let d: Data = Data::load().unwrap();
+        let g: crate::slice::generate::Generated = crate::slice::generate::generate_data(&d, s, "open bridge build", &crate::slice::generate::GenOpts::default()).unwrap();
+        let load: PB = std::env::temp_dir().join(dir);
+        let _ = std::fs::remove_dir_all(&load);
+        let r: Res<crate::slice::edit::Built> = crate::slice::edit::build_for(&g.seed_file, root, &load, "m", crate::modpack::Host::Eden);
+        let b: crate::slice::edit::Built = r.unwrap();
+        let rom: PB = b.root.join("romfs");
+        let out: Vec<Option<Vec<u8>>> = FILES.iter().map(|f| std::fs::read(f.split('/').fold(rom.clone(), |a, x| a.join(x))).ok()).collect();
+        let _ = std::fs::remove_dir_all(&load);
+        out
+    }
+
+    #[test]
+    fn always_open_builds_the_same_bridge_module_formula_and_allsage_flow_as_zero_dungeon_rewards() {
+        let Some(root) = real() else {
+            return;
+        };
+        let o: Vec<Option<Vec<u8>>> = built(&root, &open(), "ootrr-rb-o");
+        let z: Vec<Option<Vec<u8>>> = built(&root, &zero(), "ootrr-rb-z");
+        let v: Vec<Option<Vec<u8>>> = built(&root, &Settings::default(), "ootrr-rb-v");
+        for (i, f) in FILES.iter().enumerate() {
+            assert!(o[i].is_some(), "{f} not written with the bridge open");
+            assert!(o[i] == z[i], "{f} differs between open and zero dungeon rewards");
+        }
+        assert!(v[0].is_none(), "the bridge module is written with the vanilla bridge");
+        let a: Ainb = Ainb::parse(o[0].as_ref().unwrap()).unwrap();
+        let reads: Vec<usize> = a.find_els(READ_EXP);
+        assert_eq!(reads.iter().filter(|&&i| a.in_str(i, EXP_IN) == Some(BRIDGE_EXP)).count(), 1);
+        assert_eq!(reads.iter().filter(|&&i| a.in_str(i, EXP_IN) == Some(READY_EXP)).count(), 0);
+    }
 }

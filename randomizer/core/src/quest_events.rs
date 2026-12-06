@@ -43,3 +43,18 @@ impl Ev {
         format!("You hold {n} {things}.\n\n{}", self.after)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{Settings, Value};
+
+    #[test]
+    fn an_always_open_bridge_has_no_quest_log_entry() {
+        let mut s: Settings = Settings::default();
+        s.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::OPEN)).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        assert_eq!(p.rainbow, Some(Goal::Rewards(0)));
+        assert!(!plan(&p).iter().any(|e| e.key == "Bridge"));
+    }
+}

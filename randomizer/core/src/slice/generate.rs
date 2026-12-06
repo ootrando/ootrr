@@ -361,6 +361,8 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let watch: Watch = Watch::new(o.limit, o.live.clone());
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
+    let settled: Option<crate::ganon_trials::Settled> = crate::ganon_trials::settle(s, seed)?;
+    let s: &Settings = settled.as_ref().map(|t| &t.settings).unwrap_or(s);
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
     let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare(d, s, seed, &forced)?;
     let d: &Data = owned.as_ref().unwrap_or(d);
@@ -670,6 +672,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     for n in gt_notes.iter().chain(stay_notes.iter()) {
         let _ = writeln!(rep, "{n}");
     }
+    if let Some(n) = settled.as_ref().and_then(|t| t.picked) {
+        let _ = writeln!(rep, "{}", crate::ganon_trials::random_note(n));
+    }
     seed_file.giver_test = mark;
     if let Some(l) = gates.as_ref().filter(|_| !o.race) {
         rep.push_str(&crate::entr::text::report(l));
@@ -805,6 +810,21 @@ mod tests {
             }
         }
         assert!(seen.len() > 1);
+    }
+
+    #[test]
+    fn an_always_open_bridge_places_items_as_zero_dungeon_rewards_does() {
+        let d: Data = Data::load().unwrap();
+        let mut open: Settings = Settings::default();
+        open.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::OPEN)).unwrap();
+        let mut zero: Settings = Settings::default();
+        zero.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::VALUE)).unwrap();
+        zero.set(crate::rainbow_bridge::REWARDS, Value::Int(0)).unwrap();
+        let a: Generated = generate_data(&d, &open, "open bridge", &GenOpts::default()).unwrap();
+        let b: Generated = generate_data(&d, &zero, "open bridge", &GenOpts::default()).unwrap();
+        assert!(!a.seed_file.placements.is_empty());
+        assert_eq!(a.seed_file.placements, b.seed_file.placements);
+        assert_eq!(a.seed_file.settings().unwrap().settings.text(crate::rainbow_bridge::SETTING).unwrap(), crate::rainbow_bridge::OPEN);
     }
 
     #[test]
@@ -1660,5 +1680,95 @@ mod tests {
         for old in [": Bow", ": Bomb Bag", ": Slingshot", ": Magic Meter", "(vanilla Bow)", "(vanilla Magic Meter)"] {
             assert!(!t.lines().any(|x| x.ends_with(old) || x.contains(&format!("{old} ("))), "{old}");
         }
+    }
+
+    fn random_trials() -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, Value::Bool(true)).unwrap();
+        s.finish().unwrap()
+    }
+
+    fn set_trials(n: i64) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::SKIP, Value::Bool(false)).unwrap();
+        s.set(crate::ganon_trials::COUNT, Value::Int(n)).unwrap();
+        s.finish().unwrap()
+    }
+
+    fn trials_draw(seed: &str) -> usize {
+        Rng::from_text(&format!("{seed}/ganon trials")).below(7) as usize
+    }
+
+    const RANDOM_LINE: &str = "Ganon's Trials: Random picked";
+
+    #[test]
+    fn a_random_trials_seed_file_holds_the_settled_count_and_places_as_that_set_number() {
+        let d: Data = Data::load().unwrap();
+        let t: &str = "trials 3";
+        assert_eq!(trials_draw(t), 1);
+        let g: Generated = generate_data(&d, &random_trials(), t, &GenOpts::default()).unwrap();
+        let s: Settings = g.seed_file.settings().unwrap().settings;
+        assert!(!s.flag(crate::ganon_trials::RANDOM).unwrap());
+        assert!(!s.flag(crate::ganon_trials::SKIP).unwrap());
+        assert_eq!(s.int(crate::ganon_trials::COUNT).unwrap(), 1);
+        assert!(!crate::ganon_trials::unsettled(&s));
+        let f: Generated = generate_data(&d, &set_trials(1), t, &GenOpts::default()).unwrap();
+        assert!(!f.seed_file.placements.is_empty());
+        assert_eq!(g.seed_file.placements, f.seed_file.placements);
+        assert_eq!(s, f.seed_file.settings().unwrap().settings);
+    }
+
+    #[test]
+    fn a_random_trials_report_names_the_picked_count_at_six_and_below_six() {
+        let d: Data = Data::load().unwrap();
+        assert_eq!(trials_draw("trials 6"), 6);
+        assert_eq!(trials_draw("trials 3"), 1);
+        let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+        let six: Generated = generate_data(&d, &random_trials(), "trials 6", &o).unwrap();
+        assert!(six.report.lines().any(|l| l == crate::ganon_trials::random_note(6)), "{}", six.report);
+        assert!(!six.spoiler.unwrap().contains(RANDOM_LINE));
+        let one: Generated = generate_data(&d, &random_trials(), "trials 3", &o).unwrap();
+        assert!(one.report.lines().any(|l| l == crate::ganon_trials::random_note(1)), "{}", one.report);
+        let note: String = crate::ganon_trials::Trials { required: 1 }.note().unwrap();
+        assert!(one.report.lines().any(|l| l == note), "{}", one.report);
+        assert!(!one.spoiler.unwrap().contains(RANDOM_LINE));
+    }
+
+    #[test]
+    fn random_trials_off_adds_no_random_line_to_report_or_spoiler() {
+        let d: Data = Data::load().unwrap();
+        let o: GenOpts = GenOpts { spoiler: true, ..GenOpts::default() };
+        for s in [Settings::default(), set_trials(1)] {
+            for t in ["trials 6", "trials 3"] {
+                let g: Generated = generate_data(&d, &s, t, &o).unwrap();
+                assert!(!g.report.contains(RANDOM_LINE), "{t}");
+                assert!(!g.spoiler.unwrap().contains(RANDOM_LINE), "{t}");
+            }
+        }
+    }
+
+    #[test]
+    fn random_trials_with_the_same_seed_text_gives_the_same_seed_file() {
+        let d: Data = Data::load().unwrap();
+        let a: Generated = generate_data(&d, &random_trials(), "trials 3", &GenOpts::default()).unwrap();
+        let b: Generated = generate_data(&d, &random_trials(), "trials 3", &GenOpts::default()).unwrap();
+        assert_eq!(a.seed_file.to_text(), b.seed_file.to_text());
+        assert_eq!(a.seed_file.settings().unwrap().settings.int(crate::ganon_trials::COUNT).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_race_seed_settles_random_trials_from_its_rolled_seed_text() {
+        let d: Data = Data::load().unwrap();
+        let t: &str = "trials 3";
+        let r: String = crate::race::rolled(t);
+        assert_eq!(trials_draw(t), 1);
+        assert_eq!(trials_draw(&r), 6);
+        let o: GenOpts = GenOpts { race: true, ..GenOpts::default() };
+        let g: Generated = generate_data(&d, &random_trials(), t, &o).unwrap();
+        assert_eq!(g.seed_file.seed, r);
+        let s: Settings = g.seed_file.settings().unwrap().settings;
+        assert!(!s.flag(crate::ganon_trials::RANDOM).unwrap());
+        assert_eq!(s.int(crate::ganon_trials::COUNT).unwrap(), 6);
+        assert!(g.report.lines().any(|l| l == crate::ganon_trials::random_note(6)), "{}", g.report);
     }
 }

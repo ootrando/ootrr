@@ -429,7 +429,7 @@ impl Gates {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::bfevfl::{Flow, Kind};
     use crate::settings::Value;
@@ -911,7 +911,7 @@ mod tests {
         assert_eq!(exp.unwrap().as_arr().unwrap().len(), 2, "the Epona formula stays the game's own");
     }
 
-    const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
+    pub(crate) const NIGHTLY_DEFAULT: &str = "OOTRR1-EYAQCJYBAEZQCAKOAEBGSAIAQ4AQCAFTPI";
     const WATERFALL_NOTE_WORDS: &str = "waterfall in front of Zora's Domain starts open";
 
     fn dry_river(n: &str) -> bool {

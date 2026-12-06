@@ -252,6 +252,9 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     let s: Settings = loaded.settings;
+    if crate::ganon_trials::unsettled(&s) {
+        return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
+    }
     let Prep { w, vanilla, pk, gates, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
@@ -466,6 +469,21 @@ mod tests {
         for (x, e) in own.exits.iter().zip(w.get("exits").unwrap().as_arr().unwrap()) {
             assert_eq!(own.regions[x.to].name, at("regions", e.get("to").unwrap().as_i64().unwrap()), "{}", x.name);
         }
+    }
+
+    #[test]
+    fn a_patch_whose_settings_still_say_random_trials_is_refused() {
+        use crate::slice::generate::{generate_data, GenOpts};
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(true)).unwrap();
+        let g: crate::slice::generate::Generated = generate_data(&d, &s, super::super::export::SEED, &GenOpts::default()).unwrap();
+        let settled: Settings = g.seed_file.settings().unwrap().settings;
+        assert!(!crate::ganon_trials::unsettled(&settled));
+        let e: String = check(&d, &solo(&s, &g)).err().unwrap().to_string();
+        assert_eq!(e, crate::ganon_trials::NO_AP);
+        let c: Checked = check(&d, &solo(&settled, &g)).unwrap();
+        assert_eq!(c.seed.placements, g.seed_file.placements);
     }
 
     #[test]

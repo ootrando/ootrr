@@ -67,7 +67,7 @@ fn bridge() -> Vec<Setting> {
         Setting::choice(24, "bridge", "goal", "Rainbow Bridge", "vanilla")
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
-            .opt("open", "Always open", "The bridge is there from the start.")
+            .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult. Untested in game.")
             .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
     )
     .opt("random", "Random", "A random requirement other than tokens is chosen.")
@@ -512,6 +512,11 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(30, crate::ganon_trials::SKIP, "goal", "Skip Ganon's Trials", false)
             .tip("The barrier in Ganon's Castle starts dispelled, so the tower is open without clearing any of the six trials. The trial rooms stay open and their chests and pots can still be checked. Experimental, untested in the game."),
+    );
+    s.push(
+        Setting::toggle(crate::ganon_trials::RANDOM_NUM, crate::ganon_trials::RANDOM, "goal", "Random Ganon's Trials count", false)
+            .tip("The seed picks how many of the six trials you need to clear, from 0 to 6. The seed's report shows the number. Untested in game.")
+            .when_off(crate::ganon_trials::SKIP),
     );
     s.push(
         Setting::toggle(crate::first_pickups::NUM, crate::first_pickups::SETTING, "world", "Skip first pickup text", false)

@@ -3,12 +3,17 @@ use std::path::Path as P;
 use crate::bfevfl::{Bf, Kind, Val};
 use crate::error::{Error, Res};
 use crate::romfs::Romfs;
-use crate::settings::Settings;
+use crate::rng::Rng;
+use crate::settings::{Settings, Value};
 use crate::staging::Out;
 use crate::start_defaults::Edit;
 
 pub const SKIP: &str = "skip_ganon_trials";
 pub const COUNT: &str = "trials";
+pub const RANDOM: &str = "trials_random";
+pub const RANDOM_NUM: u16 = 218;
+pub const UNSETTLED: &str = "this seed file still says Random for Ganon's Trials. Generate the seed again before building.";
+pub const NO_AP: &str = "archipelago: Random Ganon's Trials is not supported yet, pick Skip or a set number for an Archipelago world";
 pub const NAMES: [&str; 6] = ["Forest", "Fire", "Water", "Shadow", "Spirit", "Light"];
 pub const LOGIC: [&str; 7] = ["0", "1", "2", "3", "4", "5", "6"];
 
@@ -30,6 +35,33 @@ pub const BELOW: u32 = 0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trials {
     pub required: usize,
+}
+
+pub struct Settled {
+    pub settings: Settings,
+    pub picked: Option<usize>,
+}
+
+pub fn unsettled(s: &Settings) -> bool {
+    s.flag(RANDOM).unwrap_or(false)
+}
+
+pub fn random_note(n: usize) -> String {
+    format!("Ganon's Trials: Random picked {n} of 6.")
+}
+
+pub fn settle(s: &Settings, seed: &str) -> Res<Option<Settled>> {
+    if !unsettled(s) {
+        return Ok(None);
+    }
+    let mut out: Settings = s.clone();
+    out.set(RANDOM, Value::Bool(false))?;
+    if s.flag(SKIP)? {
+        return Ok(Some(Settled { settings: out, picked: None }));
+    }
+    let n: usize = Rng::from_text(&format!("{seed}/ganon trials")).below(7) as usize;
+    out.set(COUNT, Value::Int(n as i64))?;
+    Ok(Some(Settled { settings: out, picked: Some(n) }))
 }
 
 impl Default for Trials {
@@ -217,5 +249,206 @@ mod tests {
         assert_eq!(cases.len(), 1);
         assert_eq!(cases[0].val, 1);
         assert!(flow_bytes(&out).is_err());
+    }
+
+    #[test]
+    fn the_random_trials_setting_is_an_off_goal_toggle_numbered_218() {
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        assert_eq!(RANDOM, "trials_random");
+        assert_eq!(RANDOM_NUM, 218);
+        let s: &crate::settings::Setting = sch.get(RANDOM).unwrap();
+        assert_eq!(s.num, 218);
+        assert_eq!(s.kind, crate::settings::Kind::Toggle);
+        assert_eq!(s.default, Value::Bool(false));
+        assert_eq!(s.group, "goal");
+        assert_eq!(sch.by_num(218).unwrap().id, RANDOM);
+        assert!(s.tip.ends_with("Untested in game."), "{}", s.tip);
+        assert_eq!(sch.problems(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_default_settings_string_is_unchanged_and_random_off_encodes_the_same() {
+        let d: Settings = Settings::default();
+        assert!(!d.flag(RANDOM).unwrap());
+        let t: String = d.encode().unwrap();
+        assert_eq!(t, crate::open_world::tests::NIGHTLY_DEFAULT);
+        let mut s: Settings = Settings::default();
+        s.set(RANDOM, Value::Bool(false)).unwrap();
+        let s: Settings = s.finish().unwrap();
+        assert_eq!(s.encode().unwrap(), t);
+    }
+
+    #[test]
+    fn random_with_a_set_number_round_trips_through_the_settings_string() {
+        let mut s: Settings = Settings::default();
+        s.set(SKIP, Value::Bool(false)).unwrap();
+        s.set(RANDOM, Value::Bool(true)).unwrap();
+        let s: Settings = s.finish().unwrap();
+        assert!(s.flag(RANDOM).unwrap());
+        let t: String = s.encode().unwrap();
+        let l: crate::settings::Loaded = Settings::decode(&t).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        assert_eq!(l.settings, s);
+        assert!(l.settings.flag(RANDOM).unwrap());
+        assert!(!l.settings.flag(SKIP).unwrap());
+        assert_eq!(l.settings.encode().unwrap(), t);
+    }
+
+    #[test]
+    fn skip_turns_random_off_when_normalized() {
+        let mut s: Settings = Settings::default();
+        s.set(SKIP, Value::Bool(true)).unwrap();
+        s.set(RANDOM, Value::Bool(true)).unwrap();
+        let mut n: Settings = s.clone();
+        n.normalize();
+        assert!(n.flag(SKIP).unwrap());
+        assert!(!n.flag(RANDOM).unwrap());
+        assert!(!n.is_enabled(RANDOM));
+        let f: Settings = s.finish().unwrap();
+        assert!(!f.flag(RANDOM).unwrap());
+    }
+
+    #[test]
+    fn the_random_toggle_depends_only_on_skip_off_and_the_count_only_on_skip_off() {
+        let sch: &crate::settings::Schema = crate::settings::schema();
+        assert_eq!(sch.problems(), Vec::<String>::new());
+        let skip_off: Vec<(&str, crate::settings::Cond)> = vec![(SKIP, crate::settings::Cond::Is(Value::Bool(false)))];
+        let r: Vec<(&str, crate::settings::Cond)> = sch.get(RANDOM).unwrap().deps.iter().map(|d| (d.on.as_str(), d.cond.clone())).collect();
+        assert_eq!(r, skip_off);
+        let c: Vec<(&str, crate::settings::Cond)> = sch.get(COUNT).unwrap().deps.iter().map(|d| (d.on.as_str(), d.cond.clone())).collect();
+        assert_eq!(c, skip_off);
+    }
+
+    #[test]
+    fn random_keeps_the_set_count_when_normalized_and_read_gives_it() {
+        let mut s: Settings = Settings::default();
+        s.set(SKIP, Value::Bool(false)).unwrap();
+        s.set(COUNT, Value::Int(3)).unwrap();
+        s.set(RANDOM, Value::Bool(true)).unwrap();
+        let s: Settings = s.finish().unwrap();
+        assert!(s.flag(RANDOM).unwrap());
+        assert_eq!(s.int(COUNT).unwrap(), 3);
+        let mut bad: Vec<String> = Vec::new();
+        let t: Trials = read(&s, &mut bad);
+        assert!(bad.is_empty(), "{bad:?}");
+        assert_eq!(t.required, 3);
+    }
+
+    #[test]
+    fn an_old_string_with_three_trials_decodes_to_three_trials_and_no_random() {
+        let t: &str = "OOTRR1-D4AQMJQBAETQCAJTAEAU4AICNEAQBBYBAEAOSAA";
+        let l: crate::settings::Loaded = Settings::decode(t).unwrap();
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
+        let s: Settings = l.settings;
+        assert!(!s.flag(SKIP).unwrap());
+        assert_eq!(s.int(COUNT).unwrap(), 3);
+        assert!(!s.flag(RANDOM).unwrap());
+        assert!(s.is_enabled(COUNT));
+        assert_eq!(s.encode().unwrap(), t);
+    }
+
+    fn random_on() -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(SKIP, Value::Bool(false)).unwrap();
+        s.set(COUNT, Value::Int(3)).unwrap();
+        s.set(RANDOM, Value::Bool(true)).unwrap();
+        s.set("shuffle_chests", Value::s("all")).unwrap();
+        s.finish().unwrap()
+    }
+
+    fn draw(seed: &str) -> usize {
+        crate::rng::Rng::from_text(&format!("{seed}/ganon trials")).below(7) as usize
+    }
+
+    #[test]
+    fn random_off_settles_to_nothing_for_any_seed_text() {
+        let d: Settings = Settings::default();
+        assert!(!unsettled(&d));
+        for t in ["", "a", "trials 3", "trials 6", "race:0123"] {
+            assert!(settle(&d, t).unwrap().is_none(), "{t}");
+        }
+        let mut s: Settings = Settings::default();
+        s.set(COUNT, Value::Int(2)).unwrap();
+        let s: Settings = s.finish().unwrap();
+        assert!(!unsettled(&s));
+        assert!(settle(&s, "x").unwrap().is_none());
+    }
+
+    #[test]
+    fn random_on_is_unsettled_and_settles_to_the_drawn_count_changing_only_the_trials_settings() {
+        let s: Settings = random_on();
+        assert!(unsettled(&s));
+        for (t, n) in [("trials 6", 6usize), ("trials 3", 1usize)] {
+            assert_eq!(draw(t), n, "{t}");
+            let r: Settled = settle(&s, t).unwrap().unwrap();
+            assert_eq!(r.picked, Some(n), "{t}");
+            assert!(!r.settings.flag(RANDOM).unwrap(), "{t}");
+            assert!(!r.settings.flag(SKIP).unwrap(), "{t}");
+            assert_eq!(r.settings.int(COUNT).unwrap(), n as i64, "{t}");
+            assert!(!unsettled(&r.settings), "{t}");
+            let mut want: Settings = s.clone();
+            want.set(RANDOM, Value::Bool(false)).unwrap();
+            want.set(COUNT, Value::Int(n as i64)).unwrap();
+            assert_eq!(r.settings, want, "{t}");
+            assert_eq!(r.settings.text("shuffle_chests").unwrap(), "all", "{t}");
+        }
+    }
+
+    #[test]
+    fn skip_wins_over_an_unnormalized_random_and_picks_nothing() {
+        let mut s: Settings = Settings::default();
+        s.set(SKIP, Value::Bool(true)).unwrap();
+        s.set(RANDOM, Value::Bool(true)).unwrap();
+        assert!(unsettled(&s));
+        let r: Settled = settle(&s, "trials 3").unwrap().unwrap();
+        assert_eq!(r.picked, None);
+        assert!(!r.settings.flag(RANDOM).unwrap());
+        assert!(r.settings.flag(SKIP).unwrap());
+        let mut want: Settings = s.clone();
+        want.set(RANDOM, Value::Bool(false)).unwrap();
+        assert_eq!(r.settings, want);
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&r.settings, &mut bad).required, 0);
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn the_random_note_names_the_picked_count_of_six() {
+        for n in 0..=6usize {
+            assert_eq!(random_note(n), format!("Ganon's Trials: Random picked {n} of 6."));
+        }
+        assert_eq!(random_note(6), "Ganon's Trials: Random picked 6 of 6.");
+        assert_eq!(random_note(0), "Ganon's Trials: Random picked 0 of 6.");
+    }
+
+    #[test]
+    fn the_same_seed_text_settles_the_same_and_seed_texts_0_to_199_cover_0_to_6() {
+        let s: Settings = random_on();
+        let a: Settled = settle(&s, "same").unwrap().unwrap();
+        let b: Settled = settle(&s, "same").unwrap().unwrap();
+        assert_eq!(a.picked, b.picked);
+        assert_eq!(a.settings, b.settings);
+        let mut seen: std::collections::BTreeSet<usize> = std::collections::BTreeSet::new();
+        for i in 0..200 {
+            let t: String = i.to_string();
+            let r: Settled = settle(&s, &t).unwrap().unwrap();
+            let n: usize = r.picked.unwrap();
+            assert_eq!(n, draw(&t), "{t}");
+            assert_eq!(r.settings.int(COUNT).unwrap(), n as i64, "{t}");
+            seen.insert(n);
+        }
+        assert_eq!(seen.into_iter().collect::<Vec<usize>>(), (0..=6).collect::<Vec<usize>>());
+    }
+
+    #[test]
+    fn an_unsettled_random_reads_the_held_count_with_no_error() {
+        let mut s: Settings = Settings::default();
+        s.set(RANDOM, Value::Bool(true)).unwrap();
+        let s: Settings = s.finish().unwrap();
+        assert!(unsettled(&s));
+        let mut bad: Vec<String> = Vec::new();
+        assert_eq!(read(&s, &mut bad), Trials { required: 6 });
+        assert!(bad.is_empty(), "{bad:?}");
+        assert!(crate::slice::support::plan(&s).is_ok());
     }
 }

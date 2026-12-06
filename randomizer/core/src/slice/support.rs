@@ -539,7 +539,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(h.note());
     }
     if rainbow.is_some() {
-        notes.push(crate::rainbow_bridge::NOTE.to_string());
+        notes.push(crate::rainbow_bridge::note(s).to_string());
     }
     notes.extend(door.notes());
     notes.push(crate::bombchu_open::NOTE.to_string());
@@ -717,13 +717,35 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set("shuffle_scrubs", Value::s("low")).unwrap();
         s.set("shuffle_smallkeys", Value::s("remove")).unwrap();
-        s.set("bridge", Value::s("open")).unwrap();
+        s.set("bridge", Value::s("stones")).unwrap();
         s.set("starting_hearts", Value::Int(5)).unwrap();
         let e: String = plan(&s).err().unwrap().to_string();
         assert!(e.contains("shuffle_scrubs is low"));
         assert!(e.contains("shuffle_smallkeys is remove"));
-        assert!(e.contains("bridge is open"));
+        assert!(e.contains("bridge is stones"));
         assert!(!e.contains("starting_hearts"));
+    }
+
+    #[test]
+    fn the_bridge_note_is_the_open_note_only_for_the_open_value() {
+        let mut s: Settings = Settings::default();
+        s.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::OPEN)).unwrap();
+        let p: Plan = plan(&s).unwrap();
+        assert!(p.notes.iter().any(|n| n == crate::rainbow_bridge::OPEN_NOTE));
+        assert!(!p.notes.iter().any(|n| n == crate::rainbow_bridge::NOTE));
+        let cases: [(&str, &str, i64); 3] = [
+            (crate::rainbow_bridge::VALUE, crate::rainbow_bridge::REWARDS, 3),
+            (crate::rainbow_bridge::VALUE, crate::rainbow_bridge::REWARDS, 0),
+            (crate::rainbow_bridge::MEDALLIONS_VALUE, crate::rainbow_bridge::MEDALLIONS, 0),
+        ];
+        for (v, k, n) in cases {
+            let mut t: Settings = Settings::default();
+            t.set(crate::rainbow_bridge::SETTING, Value::s(v)).unwrap();
+            t.set(k, Value::Int(n)).unwrap();
+            let q: Plan = plan(&t).unwrap();
+            assert!(q.notes.iter().any(|x| x == crate::rainbow_bridge::NOTE), "{v} {n}");
+            assert!(!q.notes.iter().any(|x| x == crate::rainbow_bridge::OPEN_NOTE), "{v} {n}");
+        }
     }
 
     #[test]

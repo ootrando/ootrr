@@ -45,7 +45,7 @@ pub enum Kind {
     Pick,
     Check,
     Steps(i64, i64),
-    Number(i64, i64, bool),
+    Number(i64, i64, bool, &'static str),
 }
 
 pub struct Opt {
@@ -134,7 +134,7 @@ const RAINBOW_BRIDGE: View = View {
     kind: Kind::Pick,
     opts: &[
         yes("Vanilla", "vanilla"),
-        broken("Always open", "open"),
+        yes("Always open", "open"),
         broken("Stones", "stones"),
         yes("Medallions", "medallions"),
         yes("Dungeon rewards", "dungeons"),
@@ -231,16 +231,16 @@ const CARPENTERS: View = View {
 const TRIALS: View = View {
     id: "skip_ganon_trials",
     label: "Ganon's Trials",
-    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.",
+    tip: "Skip - No trials.\n\nSet Number - Clear the set number of trials, any of the six.\n\nRandom - The seed picks a number from 0 to 6. The seed's report shows it. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Skip", "true"), yes("Set Number", "false")],
+    opts: &[also("Skip", "true", "trials_random=false"), also("Set Number", "false", "trials_random=false"), also("Random", "false", "trials_random=true")],
 };
 
 const TRIAL_COUNT: View = View {
     id: "trials",
     label: "Ganon's Trials Count",
     tip: "How many of Ganon's six trials you need to clear.",
-    kind: Kind::Number(0, 6, true),
+    kind: Kind::Number(0, 6, true, "!trials_random"),
     opts: &[],
 };
 
@@ -254,7 +254,7 @@ const DUNGEON_ENTRANCES: View = View {
 
 const WIN_CONDITION_TIP: &str = "What finishes the game.\n\nDefeat Ganon - Beat Ganon.\n\nAnywhere - Find the Triforce.\n\nTrigger - Reach the set number of Stones, Medallions, rewards, cleared dungeons, Skulltula tokens or Triforce Pieces.";
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult. Untested in game.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.\n\nGreg - Find Greg the Green Rupee.";
 
 
 const MAPS: View = View {
@@ -442,6 +442,7 @@ const AREA_ACCESS: PortSection = port(
                     Entry::Hidden("bridge_hearts"),
                     Entry::View(&TRIALS),
                     Entry::View(&TRIAL_COUNT),
+                    Entry::Hidden("trials_random"),
                 ],
             );
 
@@ -524,7 +525,7 @@ const SCRUB_FIXED: View = View {
     id: "scrub_price_fixed",
     label: "Scrubs Fixed Price",
     tip: "What every shuffled scrub costs when Scrubs Prices is Fixed.",
-    kind: Kind::Number(0, 99, true),
+    kind: Kind::Number(0, 99, true, ""),
     opts: &[],
 };
 
@@ -547,7 +548,7 @@ const MERCHANT_FIXED: View = View {
     id: "merchant_price_fixed",
     label: "Merchant Fixed Price",
     tip: "What every shuffled merchant charges when Merchant Prices is Fixed.",
-    kind: Kind::Number(0, 99, true),
+    kind: Kind::Number(0, 99, true, ""),
     opts: &[],
 };
 
@@ -570,7 +571,7 @@ const FAIRY_FIXED: View = View {
     id: "fairy_price_fixed",
     label: "Great Fairy Fixed Price",
     tip: "What every Great Fairy asks when Great Fairy Prices is Fixed.",
-    kind: Kind::Number(0, 99, true),
+    kind: Kind::Number(0, 99, true, ""),
     opts: &[],
 };
 
@@ -920,7 +921,7 @@ fn view_json(v: &View) -> Json {
         Kind::Pick => j.with("kind", "pick".into()),
         Kind::Check => j.with("kind", "check".into()),
         Kind::Steps(min, max) => j.with("kind", "steps".into()).with("min", min.into()).with("max", max.into()),
-        Kind::Number(min, max, live) => j.with("kind", "number".into()).with("min", min.into()).with("max", max.into()).with("live", live.into()),
+        Kind::Number(min, max, live, needs) => j.with("kind", "number".into()).with("min", min.into()).with("max", max.into()).with("live", live.into()).with("needs", needs.into()),
     }
 }
 
@@ -945,6 +946,16 @@ fn page_json(id: &str, label: &str, heading: &str, secs: Vec<Json>) -> Json {
 mod tests {
     use super::super::schema;
     use super::*;
+
+    #[test]
+    fn the_rainbow_bridge_always_open_choice_is_live_and_stones_and_tokens_are_not() {
+        let o: &Opt = RAINBOW_BRIDGE.opts.iter().find(|o| o.label == "Always open").unwrap();
+        assert!(o.live);
+        assert_eq!(o.ours, "open");
+        for l in ["Stones", "Tokens"] {
+            assert!(!RAINBOW_BRIDGE.opts.iter().find(|o| o.label == l).unwrap().live, "{l}");
+        }
+    }
 
     #[test]
     fn every_setting_has_exactly_one_place_in_the_menu() {
@@ -1085,7 +1096,7 @@ mod tests {
     fn every_other_view_has_an_empty_also_on_every_option() {
         let vs: Vec<&View> = rust_views();
         assert!(vs.len() > 5, "{}", vs.len());
-        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a") {
+        for v in vs.iter().filter(|v| v.id != "shuffle_scrubs_a" && v.id != "skip_ganon_trials") {
             for o in v.opts {
                 assert_eq!(o.also, "", "{} {}", v.id, o.label);
             }
@@ -1097,7 +1108,7 @@ mod tests {
         for (id, v) in jv.iter() {
             for (label, _, also, _, _) in opt_rows(v) {
                 seen += 1;
-                if id != "shuffle_scrubs_a" {
+                if id != "shuffle_scrubs_a" && id != "skip_ganon_trials" {
                     assert_eq!(also, "", "{id} {label}");
                 }
             }
@@ -1150,5 +1161,81 @@ mod tests {
             }
         }
         assert_eq!((shown, hid), (0, 1));
+    }
+
+    #[test]
+    fn ganons_trials_offers_skip_set_number_and_random_and_random_turns_on_the_random_toggle() {
+        let got: Vec<(&str, &str, &str, bool, &str)> = TRIALS.opts.iter().map(|o| (o.label, o.ours, o.also, o.live, o.needs)).collect();
+        let want: Vec<(&str, &str, &str, bool, &str)> = vec![
+            ("Skip", "true", "trials_random=false", true, ""),
+            ("Set Number", "false", "trials_random=false", true, ""),
+            ("Random", "false", "trials_random=true", true, ""),
+        ];
+        assert_eq!(got, want);
+        let j: Json = menu_json(schema());
+        let vs: Vec<(String, Json)> = json_views(&j);
+        let hits: Vec<&(String, Json)> = vs.iter().filter(|(id, _)| id == "skip_ganon_trials").collect();
+        assert_eq!(hits.len(), 1);
+        let rows: Vec<(String, String, String, bool, String)> = opt_rows(&hits[0].1);
+        let want_json: Vec<(String, String, String, bool, String)> = want.iter().map(|(a, b, c, d, e)| (a.to_string(), b.to_string(), c.to_string(), *d, e.to_string())).collect();
+        assert_eq!(rows, want_json);
+        let lines: Vec<&str> = TRIALS.tip.split("\n\n").collect();
+        assert_eq!(lines.len(), TRIALS.opts.len());
+        for (l, o) in lines.iter().zip(TRIALS.opts) {
+            assert!(l.starts_with(&format!("{} - ", o.label)), "{l}");
+        }
+        assert!(TRIALS.tip.ends_with("Untested in game."), "{}", TRIALS.tip);
+    }
+
+    #[test]
+    fn the_random_trials_setting_is_hidden_in_the_section_of_the_trials_count() {
+        assert_eq!(problems(schema()), Vec::<String>::new());
+        let hidden: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::Hidden("trials_random"))).count();
+        let count: usize = AREA_ACCESS.entries.iter().filter(|e| matches!(e, Entry::View(v) if v.id == "trials")).count();
+        assert_eq!((hidden, count), (1, 1));
+        let j: Json = menu_json(schema());
+        let mut shown: usize = 0;
+        let mut hid: usize = 0;
+        let mut beside: usize = 0;
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                let ids: Vec<Json> = s.get("ids").and_then(|x| x.as_arr()).unwrap().to_vec();
+                let hs: Vec<Json> = s.get("hidden").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+                shown += ids.iter().filter(|x| x.as_str() == Some("trials_random")).count();
+                let h: usize = hs.iter().filter(|x| x.as_str() == Some("trials_random")).count();
+                hid += h;
+                if h > 0 && ids.iter().any(|x| x.as_str() == Some("trials")) {
+                    beside += 1;
+                }
+            }
+        }
+        assert_eq!((shown, hid, beside), (0, 1, 1));
+    }
+
+    #[test]
+    fn the_trials_count_view_needs_random_off_and_every_other_number_view_needs_nothing() {
+        let Kind::Number(min, max, _, n) = TRIAL_COUNT.kind else { panic!("trials is not a number view") };
+        assert_eq!((TRIAL_COUNT.id, min, max, n), ("trials", 0, 6, "!trials_random"));
+        let mut others: usize = 0;
+        for v in rust_views().into_iter().filter(|v| v.id != "trials") {
+            if let Kind::Number(_, _, _, n) = v.kind {
+                assert_eq!(n, "", "{}", v.id);
+                others += 1;
+            }
+        }
+        assert!(others >= 1, "{others}");
+        let j: Json = menu_json(schema());
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for (id, v) in json_views(&j) {
+            if v.get("kind").and_then(|x| x.as_str()) == Some("number") {
+                seen.push((id.clone(), v.get("needs").and_then(|x| x.as_str()).unwrap_or_else(|| panic!("{id} has no needs")).to_string()));
+            }
+        }
+        let trials: Vec<&(String, String)> = seen.iter().filter(|(id, _)| id == "trials").collect();
+        assert_eq!(trials, vec![&("trials".to_string(), "!trials_random".to_string())]);
+        for (id, n) in seen.iter().filter(|(id, _)| id != "trials") {
+            assert_eq!(n, "", "{id}");
+        }
+        assert!(seen.len() >= 2, "{seen:?}");
     }
 }

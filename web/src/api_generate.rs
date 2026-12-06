@@ -4,7 +4,7 @@ use std::sync::OnceLock as Once;
 use ootrr_core::json::Json;
 use ootrr_core::progression_places::page::{self as pg, PagePlaces as PP};
 use ootrr_core::progression_places::{self as pp, Opts};
-use ootrr_core::settings::Loaded;
+use ootrr_core::settings::{Loaded, Settings};
 use ootrr_core::slice::data::Data;
 use ootrr_core::slice::plando::Entry;
 use ootrr_core::slice::support::plan;
@@ -50,7 +50,7 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
         out.put("warnings", Json::strs(l.warnings.iter().map(|x| x.as_str())));
         out.put("ok", true.into());
         out.put("report", g.report.replace(&g.seed_file.seed, &rf.seed).into());
-        out.put("notes", Json::strs(notes(&l).iter().map(|x| x.as_str())));
+        out.put("notes", Json::strs(notes(&g.seed_file.settings()?.settings).iter().map(|x| x.as_str())));
         out.put("file_name", format!("ootrr-race-{}.ootrr", slug(&seed)).into());
         out.put("seed_text", rf.to_text().into());
         out.put("spoiler", spoiler(&g, false)?);
@@ -63,7 +63,7 @@ pub fn run_in(gens: &Gens, b: &Json) -> Hr<Json> {
     out.put("warnings", w);
     out.put("ok", true.into());
     out.put("report", g.report.as_str().into());
-    out.put("notes", Json::strs(notes(&l).iter().map(|x| x.as_str())));
+    out.put("notes", Json::strs(notes(&g.seed_file.settings()?.settings).iter().map(|x| x.as_str())));
     out.put("file_name", format!("ootrr-{}.ootrr", slug(&seed)).into());
     out.put("seed_text", g.seed_file.to_text().into());
     out.put("spoiler", spoiler(&g, want_spoiler)?);
@@ -80,8 +80,8 @@ pub fn cancel(gens: &Gens, b: &Json) -> Hr<Json> {
     Ok(Json::obj().with("cancelled", gens.cancel(t).into()))
 }
 
-fn notes(l: &Loaded) -> Vec<String> {
-    match plan(&l.settings) {
+fn notes(s: &Settings) -> Vec<String> {
+    match plan(s) {
         Ok(p) => p.notes.into_iter().filter(|n| !n.starts_with("Not applied")).collect(),
         Err(_) => Vec::new(),
     }

@@ -303,10 +303,13 @@ function steps_row(s, v, val) {
 
 function number_row(s, v) {
   const r = make_row(state.schema, { ...s, label: v.label, tip: v.tip, min: v.min, max: v.max }, ctx, { keep: true });
-  if (v.live) return r;
+  if (v.live && !v.needs) return r;
   const sync = r.sync;
   r.sync = (eff, ok) => {
-    sync(eff, ok);
+    const met = !v.needs || needs_met(v.needs, eff);
+    sync(eff, ok && met);
+    if (ok && !met) r.el.querySelector(".why").textContent = "";
+    if (v.live) return;
     r.el.querySelectorAll("input, button").forEach((x) => (x.disabled = true));
     r.el.classList.add("off");
   };

@@ -407,6 +407,9 @@ fn probes(w: &World, free: &[LocId], fixed: &Placement, pool: &[ItemId], n: usiz
 }
 
 pub fn export_with(d0: &Data, s: &Settings, preset: &str, seed: &str, n: usize) -> Res<(Json, Json)> {
+    if crate::ganon_trials::unsettled(s) {
+        return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
+    }
     let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, base } = prepare(d0, s, seed, &[])?;
     // Another world cannot send a Triforce Piece yet: it has no mailbox record.
     if p.triforce.is_some() {
@@ -813,6 +816,28 @@ mod tests {
         assert!(!local(&ks, "Small Key (Forest Temple)"));
         let def: Json = export(&d, &preset("default"), "default").unwrap();
         assert!(local(&def, "Small Key (Forest Temple)"));
+    }
+
+    fn trials(random: bool) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::ganon_trials::RANDOM, crate::settings::Value::Bool(random)).unwrap();
+        s
+    }
+
+    #[test]
+    fn random_ganon_trials_is_refused_for_an_archipelago_world() {
+        let d: Data = Data::load().unwrap();
+        let e: String = export_with(&d, &trials(true), "custom", SEED, 4).err().unwrap().to_string();
+        assert_eq!(e, crate::ganon_trials::NO_AP);
+    }
+
+    #[test]
+    fn ganon_trials_without_random_exports_as_before() {
+        let d: Data = Data::load().unwrap();
+        let off: Json = export(&d, &trials(false), "custom").unwrap();
+        let def: Json = export(&d, &Settings::default(), "custom").unwrap();
+        assert_eq!(off, def);
+        assert!(!arr(&off, "free").is_empty());
     }
 
     #[test]

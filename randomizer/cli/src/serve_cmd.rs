@@ -45,7 +45,7 @@ pub fn run(a: &[String]) -> Res<()> {
     println!("OOTRR is running at {url}");
     println!("Keep this window open. Press Ctrl+C to stop.");
     if o.dev {
-        println!("Developer mode: every build goes to the developer mod folder on the Configuration page and deletes the other seeds there.");
+        println!("Developer mode: \"Install directly to a folder\" is always on, and old seed zips in the install folder are deleted.");
     }
     if o.lan {
         println!();

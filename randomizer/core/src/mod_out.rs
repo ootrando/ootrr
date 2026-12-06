@@ -93,7 +93,7 @@ pub fn is_seed_dir(dir: &P) -> bool {
 pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) -> Res<PB> {
     let version: &str = env!("CARGO_PKG_VERSION");
     let mut details: String = format!(
-        "{SEED_DETAILS} {}, built with OOTRR {version}. Ensure that this mod is positioned last in the load order (X/X, the bottom of the Mods list), so its files win over your other mods.",
+        "{SEED_DETAILS} {}, built with OOTRR {version}. It loads last on Longshot 4.0 and newer, so its files win over your other mods. On an older Longshot, keep it at the bottom of the Mods list.",
         seed.seed
     );
     if !merged.mods.is_empty() {
@@ -103,7 +103,7 @@ pub fn write_mod_toml(root: &P, name: &str, seed: &SeedFile, merged: &Merged) ->
         ));
     }
     let mut text: String = format!(
-        "id = {}\nname = {}\nversion = {}\ndescription = {}\n",
+        "id = {}\nname = {}\nversion = {}\ndescription = {}\norder = \"last\"\n",
         toml_str(&mod_id(name)),
         toml_str(&fit(name, 128)),
         toml_str(&plain_version(version)),

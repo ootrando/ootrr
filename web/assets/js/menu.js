@@ -3,7 +3,7 @@ import { post } from "./api.js";
 import { state, touch, on_change } from "./store.js";
 import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
-import { FIELDS, field_el, gen_line, gen_missing, page_fields } from "./config.js";
+import { FIELDS, field_el, gen_line, gen_missing, install_on, page_fields } from "./config.js";
 import { build_index, search, grouped } from "./search.js";
 import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "./run.js";
 import { panel as plando_panel } from "./plando.js";
@@ -643,14 +643,14 @@ function draw_top() {
   if (reset) reset.disabled = n === 0;
   const miss = gen_missing();
   top.gen.disabled = Boolean(miss) || busy();
-  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : "Generate a seed and download the mod as a zip";
+  top.gen.title = miss ? `Fill in ${miss} on the Configuration page first.` : busy() ? "Generating" : install_on() ? "Generate a seed and build it into the install folder" : "Generate a seed and download the mod as a zip";
   refresh_str();
   gen_draw();
 }
 
 export function start_menu() {
   pages = state.schema.menu || [];
-  index = build_index(state.schema, pages, FIELDS.filter((f) => !f.dev || (state.info && state.info.dev)));
+  index = build_index(state.schema, pages, FIELDS);
   set_pages(pages);
   topbar();
   sidebar();

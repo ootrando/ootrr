@@ -47,6 +47,7 @@ pub struct Plan {
     pub delete_others: bool,
     pub merge: PB,
     pub zip_only: bool,
+    pub install: bool,
 }
 
 pub const SPOILER_FILE: &str = "Spoiler.txt";
@@ -122,6 +123,7 @@ pub struct Place {
     pub with_update: bool,
     pub delete_others: bool,
     pub zip_only: bool,
+    pub install: bool,
 }
 
 fn out_dir() -> Hr<PB> {
@@ -187,7 +189,7 @@ pub fn plan(b: &Json) -> Hr<Plan> {
         Some(t) if t.len() > SPOILER_MAX => return Err(refuse("Spoiler: the spoiler log is too large.")),
         Some(t) => Some(t.to_string()),
     };
-    Ok(Plan { seed, race, load: pl.load, name: pl.name, target: pl.target, host: pl.host, cos, spoiler, source: pl.source, with_update: pl.with_update, delete_others: pl.delete_others, merge, zip_only: pl.zip_only })
+    Ok(Plan { seed, race, load: pl.load, name: pl.name, target: pl.target, host: pl.host, cos, spoiler, source: pl.source, with_update: pl.with_update, delete_others: pl.delete_others, merge, zip_only: pl.zip_only, install: pl.install })
 }
 
 /// The cosmetic choices of a build request: music, sound effects, colours and the title line.
@@ -250,10 +252,11 @@ pub fn place_with(b: &Json, seed: Option<&str>) -> Hr<Place> {
         Some(s) => Host::parse(s).ok_or_else(|| refuse("Host: use eden, hookshot, longshot or nx2navi."))?,
     };
     let dev: bool = crate::dev::on();
-    let zip_only: bool = !dev && body::opt_text(b, "mod_dir")?.is_none_or(|s| s.trim().is_empty());
-    let md: PB = if dev {
-        let d: PB = pathsafe::abs(body::opt_text(b, "mod_dir")?.filter(|s| !s.trim().is_empty()).ok_or_else(|| refuse("Developer mod folder: pick the folder every build goes to."))?)?;
-        fs::create_dir_all(&d).map_err(|_| refuse("Developer mod folder: could not create it."))?;
+    let install: bool = b.get("install").and_then(|x| x.as_bool()) == Some(true);
+    let zip_only: bool = !install && body::opt_text(b, "mod_dir")?.is_none_or(|s| s.trim().is_empty());
+    let md: PB = if install {
+        let d: PB = pathsafe::abs(body::opt_text(b, "mod_dir")?.filter(|s| !s.trim().is_empty()).ok_or_else(|| refuse("Install folder: pick the folder every build goes to."))?)?;
+        fs::create_dir_all(&d).map_err(|_| refuse("Install folder: could not create it."))?;
         d
     } else if zip_only {
         out_dir()?
@@ -283,9 +286,9 @@ pub fn place_with(b: &Json, seed: Option<&str>) -> Hr<Place> {
             return Err(refuse("Mod folder: it may not be inside the game folder. Hookshot, Longshot and NX2navi use the game's mods folder."));
         }
     }
-    let target: PB = if host.no_title() { md.join(name) } else { md.join(TITLE_ID).join(name) };
-    let delete_others: bool = dev || (!zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true));
-    Ok(Place { load: md, name: name.to_string(), target, host, source, with_update, delete_others, zip_only })
+    let target: PB = if install || host.no_title() { md.join(name) } else { md.join(TITLE_ID).join(name) };
+    let delete_others: bool = !zip_only && b.get("delete_others").and_then(|x| x.as_bool()) == Some(true);
+    Ok(Place { load: md, name: name.to_string(), target, host, source, with_update, delete_others, zip_only, install })
 }
 
 pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
@@ -426,18 +429,18 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                     }
                 }
                 c.ok(95);
-                if crate::dev::on() {
+                if p.install {
                     c.begin("Add the seed to the Longshot profile");
-                    let zips: usize = crate::dev::clear_zips(&built.root);
+                    let zips: usize = if crate::dev::on() { crate::dev::clear_zips(&built.root) } else { 0 };
                     if zips > 0 {
                         built.report.push_str(&format!("Developer mode: deleted {zips} old seed zips.
 "));
                     }
-                    match crate::dev::register(&built.root) {
+                    match crate::dev::register(&built.root, !p.delete_others) {
                         Ok(Some(line)) => built.report.push_str(&line),
-                        Ok(None) => built.report.push_str("Developer mode: no Longshot profile.json next to the mod folder, so no profile was changed.
+                        Ok(None) => built.report.push_str("No Longshot profile.json next to the install folder, so no profile was changed.
 "),
-                        Err(e) => built.report.push_str(&format!("Developer mode: the Longshot profile could not be updated: {e}
+                        Err(e) => built.report.push_str(&format!("The Longshot profile could not be updated: {e}
 ")),
                     }
                 } else if !cfg!(target_os = "wasi") {

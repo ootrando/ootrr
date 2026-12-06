@@ -78,7 +78,7 @@
             "Fire Temple Big Lava Room Pot 2": "True",
             "Fire Temple Big Lava Room Pot 3": "True",
             # Song of Time makes the block that leads up to the tile room door.
-            "Fire Temple GS Song of Time Room": "is_adult and can_play(Song_of_Time)"
+            "Fire Temple GS Song of Time Room": "(is_adult and can_play(Song_of_Time)) and armed_any"
         },
         "exits": {
             # Two locked doors in a row, with nothing between them.
@@ -95,7 +95,7 @@
             # Push the block onto the lava geyser and ride it to 2F. There, hit the
             # crystal switch with the sword, push the block and climb the grate.
             # No locked door, no Goron's Bracelet block.
-            "Fire Temple Boulder Maze Lower": "True"
+            "Fire Temple Boulder Maze Lower": "armed_any"
         }
     },
     {
@@ -173,7 +173,7 @@
             # switch there takes down a fire wall. The playthrough throws a bomb
             # flower at it.
             "Fire Temple Upper": "
-                fire_keys(8) and (Bombs or Progressive_Strength_Upgrade)"
+                (fire_keys(8) and (Bombs or Progressive_Strength_Upgrade)) and armed_melee"
         }
     },
     {

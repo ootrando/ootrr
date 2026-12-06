@@ -18,8 +18,8 @@
         "region_name": "Shadow Temple Beginning",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple Map Chest": "True",
-            "Shadow Temple Hover Boots Chest": "True",
+            "Shadow Temple Map Chest": "armed_melee",
+            "Shadow Temple Hover Boots Chest": "armed_melee",
             "Shadow Temple Whispering Walls Front Pot 1": "True",
             "Shadow Temple Whispering Walls Front Pot 2": "True",
             "Shadow Temple Whispering Walls Left Pot 1": "True",
@@ -39,7 +39,7 @@
         "region_name": "Shadow Temple First Beamos",
         "dungeon": "Shadow Temple",
         "locations": {
-            "Shadow Temple Compass Chest": "True",
+            "Shadow Temple Compass Chest": "armed_any",
             "Shadow Temple Early Silver Rupee Chest": "(Silver_Rupee_Shadow_Temple_Scythe_Shortcut, 5)",
             "Shadow Temple Scythe Shortcut Silver Rupee Center Left": "True",
             "Shadow Temple Scythe Shortcut Silver Rupee Ledge": "True",

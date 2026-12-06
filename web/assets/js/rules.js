@@ -154,3 +154,16 @@ export function search_text(s) {
   const cs = (s.choices || []).map((c) => `${c.label} ${c.tip || ""}`).join(" ");
   return `${s.label} ${s.tip} ${s.id} ${cs}`.toLowerCase();
 }
+
+function need_one(n, eff) {
+  if (n.startsWith("!")) return eff[n.slice(1)] !== true;
+  const ne = n.indexOf("!=");
+  if (ne >= 0) return eff[n.slice(0, ne)] !== n.slice(ne + 2);
+  const eq = n.indexOf("=");
+  if (eq >= 0) return eff[n.slice(0, eq)] === n.slice(eq + 1);
+  return eff[n] === true;
+}
+
+export function needs_met(n, eff) {
+  return n.split("|").some((x) => need_one(x, eff));
+}

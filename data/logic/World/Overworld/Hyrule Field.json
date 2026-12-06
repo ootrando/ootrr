@@ -9,9 +9,9 @@
             # On a lone tree in the open field east of the ranch. Child bonk, like the ranch tree.
             "HF GS Lone Tree East of LLR": "is_child and can_bonk",
             "HF South Poe Chest": "is_adult",
-            # The remake has no tektite grotto item: this is a locked chest in the cliff rocks
-            # 45 units east of the cow grotto hole, opened as an adult (tester run, 0.8.2).
-            "HF Rocks Near Cow Grotto Chest": "is_adult",
+            # The locked chest in the rocks east of the cow grotto hole. In the randomizer a child
+            # opens it with no adult visit first.
+            "HF Rocks Near Cow Grotto Chest": "is_child",
             "HF Ocarina of Time Item": "is_child and (door_of_time_escape == 'moat' or story_stones) and Ocarina",
             "Song from Ocarina of Time": "is_child and (door_of_time_escape == 'moat' or story_stones) and Ocarina",
             "Big Poe Kill": "can_ride_epona and Bow and has_bottle and Hookshot",

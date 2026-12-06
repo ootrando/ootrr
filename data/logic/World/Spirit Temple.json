@@ -259,7 +259,7 @@
                 logic_lens_spirit or can_use(Lens_of_Truth)",
             "Spirit Temple Hallway Right Invisible Chest": "
                 logic_lens_spirit or can_use(Lens_of_Truth)",
-            "Spirit Temple Mirror Shield Chest": "True"
+            "Spirit Temple Mirror Shield Chest": "armed_melee"
         }
     },
     {

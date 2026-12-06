@@ -36,7 +36,7 @@
         "region_name": "Dodongos Cavern Lower Right Side",
         "dungeon": "Dodongos Cavern",
         "locations": {
-            "Dodongos Cavern Lower Lizalfos Chest": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword",
+            "Dodongos Cavern Lower Lizalfos Chest": "adult_attack or child_only(Sticks) or child_only(Slingshot) or Bombs or child_only(Kokiri_Sword)",
             "Dodongos Cavern Right Side Pot 1": "True",
             "Dodongos Cavern Right Side Pot 2": "True",
             "Dodongos Cavern Right Side Pot 3": "True",
@@ -51,12 +51,12 @@
             "Dodongos Cavern Last Block Pot 4": "True",
             "Fairy Pot": "has_bottle",
             "Dodongos Cavern GS Side Room Near Lower Lizalfos": "
-                is_adult or Bombs or Sticks or Slingshot or Boomerang or Kokiri_Sword",
+                adult_attack or Bombs or child_only(Sticks) or child_only(Slingshot) or child_only(Boomerang) or child_only(Kokiri_Sword)",
             "Dodongos Cavern GS Scarecrow": "can_use(Scarecrow)"
         },
         "exits": {
             # Past the Lower Lizalfos, whose doors open when the fight is won.
-            "Dodongos Cavern Torch Room": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword"
+            "Dodongos Cavern Torch Room": "adult_attack or child_only(Sticks) or child_only(Slingshot) or Bombs or child_only(Kokiri_Sword)"
         }
     },
     {
@@ -134,11 +134,11 @@
         "region_name": "Dodongos Cavern Upper Lizalfos",
         "dungeon": "Dodongos Cavern",
         "locations": {
-            "Dodongos Cavern Upper Lizalfos Chest": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword"
+            "Dodongos Cavern Upper Lizalfos Chest": "adult_attack or child_only(Sticks) or child_only(Slingshot) or Bombs or child_only(Kokiri_Sword)"
         },
         "exits": {
             "Dodongos Cavern Before Upper Lizalfos": "True",
-            "Dodongos Cavern Far Bridge": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword"
+            "Dodongos Cavern Far Bridge": "adult_attack or child_only(Sticks) or child_only(Slingshot) or Bombs or child_only(Kokiri_Sword)"
         }
     },
     {

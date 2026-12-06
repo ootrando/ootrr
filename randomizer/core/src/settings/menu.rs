@@ -98,9 +98,9 @@ const NO_LOGIC: View = View {
 const STARTING_AGE: View = View {
     id: "starting_age",
     label: "Starting Age",
-    tip: "Start as child or adult. Adult starts with the Master Sword.\n\nSome settings force child.",
+    tip: "Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Play it at the altar, then use the Master Sword pedestal to become a child. You start with the Song of Time and an Ocarina when they are not shuffled. Adult cannot be used with Closed - Vanilla. Random can. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Child", "child"), broken("Adult", "adult"), broken("Random", "random")],
+    opts: &[yes("Child", "child"), needs("Adult", "adult", "door_of_time_condition!=vanilla"), yes("Random", "random")],
 };
 
 const BIG_POE: View = View {
@@ -173,7 +173,7 @@ const GANON_BK: View = View {
 const FOREST: View = View {
     id: "open_forest",
     label: "Kokiri Forest",
-    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.",
+    tip: "Open - The forest exit and the Deku Tree are open.\n\nClosed - They open with the story.\n\nSkip Zelda Meeting needs Open.\n\nOn an adult start, Kokiri Forest is open. Untested in game.",
     kind: Kind::Pick,
     // Skip Zelda Meeting needs the forest open (settings/list.rs), so the closed choice locks out.
     opts: &[yes("Open", "open"), needs("Closed", "closed", "!skip_child_zelda")],
@@ -190,11 +190,11 @@ const GV_BRIDGE: View = View {
 const DOOR_OF_TIME: View = View {
     id: "door_of_time_condition",
     label: "Door of Time",
-    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.",
+    tip: "What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\nOn an adult start, Closed - Classic needs the three Spiritual Stones when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Closed - Vanilla cannot be used with Starting Age Adult. Untested in game.",
     kind: Kind::Pick,
     opts: &[
-        yes("Closed - Vanilla", "vanilla"),
-        yes("Closed - Classic", "stones"),
+        needs("Closed - Vanilla", "vanilla", "starting_age!=adult"),
+        needs("Closed - Classic", "stones", "starting_age!=adult|shuffle_dungeon_rewards!=vanilla"),
         yes("Closed - Song Only", "song"),
         yes("Open", "open"),
     ],
@@ -307,9 +307,11 @@ const BOSS_KEYS: View = View {
 const DUNGEON_REWARDS: View = View {
     id: "shuffle_dungeon_rewards",
     label: "Dungeon Rewards",
-    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.",
+    tip: "Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item.
+
+On an adult start, Door of Time Closed - Classic needs Dungeon Rewards shuffled, so you can find the Stones as an adult. Otherwise the closed choices need only the Song of Time. Untested in game.",
     kind: Kind::Pick,
-    opts: &[yes("Vanilla", "vanilla"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
+    opts: &[needs("Vanilla", "vanilla", "starting_age!=adult|door_of_time_condition!=stones"), yes("End of dungeons", "dungeons"), yes("Anywhere", "anywhere")],
 };
 
 const GERUDO_KEYS: View = View {
@@ -358,6 +360,12 @@ pub const WARNINGS: &[(&str, &str)] = &[("experimental", UNSTABLE), ("difficulty
 pub const UNSTABLE: &str = "These settings have known unexpected behavior that could lead to many seeds being unbeatable and other minor bugs.";
 
 pub const HIDDEN: &[&str] = &[];
+
+pub const NOTES: &[(&str, &str)] = &[
+    ("starting_age", "Adult cannot be used with Door of Time Closed - Vanilla."),
+    ("door_of_time_condition", "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled."),
+    ("shuffle_dungeon_rewards", "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic."),
+];
 
 const LOGIC: PortSection = port(
                 "Logic",
@@ -915,7 +923,10 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
 fn view_json(v: &View) -> Json {
     let opts: Vec<Json> =
         v.opts.iter().map(|o| Json::obj().with("label", o.label.into()).with("ours", o.ours.into()).with("live", o.live.into()).with("needs", o.needs.into()).with("also", o.also.into())).collect();
-    let j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
+    let mut j: Json = Json::obj().with("label", v.label.into()).with("tip", v.tip.into()).with("opts", Json::Arr(opts));
+    if let Some((_, n)) = NOTES.iter().find(|(id, _)| *id == v.id) {
+        j = j.with("note", (*n).into());
+    }
     match v.kind {
         Kind::Pick => j.with("kind", "pick".into()),
         Kind::Check => j.with("kind", "check".into()),
@@ -1046,6 +1057,21 @@ mod tests {
         out
     }
 
+    fn views(j: &Json) -> Vec<(String, Json)> {
+        json_views(j)
+    }
+
+    fn view(id: &str) -> Json {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let hits: Vec<Json> = all.into_iter().filter(|(k, _)| k == id).map(|(_, v)| v).collect();
+        assert_eq!(hits.len(), 1, "{id}");
+        hits.into_iter().next().unwrap()
+    }
+
+    fn opts(v: &Json) -> Vec<(String, bool, String)> {
+        opt_rows(v).into_iter().map(|(_, o, _, l, n)| (o, l, n)).collect()
+    }
+
     fn opt_rows(v: &Json) -> Vec<(String, String, String, bool, String)> {
         v.get("opts")
             .and_then(|x| x.as_arr())
@@ -1061,6 +1087,146 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    fn row(ours: &str, live: bool, needs: &str) -> (String, bool, String) {
+        (ours.to_string(), live, needs.to_string())
+    }
+
+    #[test]
+    fn starting_age_greys_only_adult_against_closed_vanilla() {
+        let got: Vec<(String, bool, String)> = opts(&view("starting_age"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("child", true, ""),
+            row("adult", true, "door_of_time_condition!=vanilla"),
+            row("random", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn closed_vanilla_greys_against_an_adult_start_and_closed_classic_against_adult_with_vanilla_rewards() {
+        let got: Vec<(String, bool, String)> = opts(&view("door_of_time_condition"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("vanilla", true, "starting_age!=adult"),
+            row("stones", true, "starting_age!=adult|shuffle_dungeon_rewards!=vanilla"),
+            row("song", true, ""),
+            row("open", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn dungeon_rewards_vanilla_greys_against_an_adult_start_with_closed_classic() {
+        let got: Vec<(String, bool, String)> = opts(&view("shuffle_dungeon_rewards"));
+        let want: Vec<(String, bool, String)> = vec![
+            row("vanilla", true, "starting_age!=adult|door_of_time_condition!=stones"),
+            row("dungeons", true, ""),
+            row("anywhere", true, ""),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn the_starting_age_door_and_dungeon_rewards_notes_name_their_locks() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let notes: Vec<(String, String)> =
+            all.iter().filter_map(|(id, v)| v.get("note").map(|n| (id.clone(), n.as_str().unwrap().to_string()))).collect();
+        let want: Vec<(String, String)> = vec![
+            ("starting_age".to_string(), "Adult cannot be used with Door of Time Closed - Vanilla.".to_string()),
+            (
+                "door_of_time_condition".to_string(),
+                "Closed - Vanilla cannot be used with Starting Age Adult. Closed - Classic on an adult start needs Dungeon Rewards shuffled.".to_string(),
+            ),
+            (
+                "shuffle_dungeon_rewards".to_string(),
+                "Vanilla cannot be used with Starting Age Adult and Door of Time Closed - Classic.".to_string(),
+            ),
+        ];
+        let mut got: Vec<(String, String)> = notes;
+        let mut exp: Vec<(String, String)> = want;
+        got.sort();
+        exp.sort();
+        assert_eq!(got, exp);
+    }
+
+    #[test]
+    fn notes_name_only_views_that_exist() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        let ids: Vec<&str> = NOTES.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids.len(), 3);
+        for id in ids {
+            assert!(all.iter().any(|(k, _)| k == id), "{id}");
+        }
+    }
+
+    fn tip(id: &str) -> String {
+        view(id).get("tip").and_then(|x| x.as_str()).unwrap().to_string()
+    }
+
+    fn says_the_adult_start_door_rule(id: &str, t: &str) {
+        assert!(t.contains("Closed - Classic"), "{id}: {t}");
+        assert!(t.contains("Dungeon Rewards"), "{id}: {t}");
+        assert!(t.contains("shuffled"), "{id}: {t}");
+        assert!(t.contains("only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains("whatever closed choice"), "{id}: {t}");
+        assert!(!t.contains("a closed door needs only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{id}: {t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+    }
+
+    #[test]
+    fn the_starting_age_door_and_dungeon_rewards_tips_explain_closed_classic_on_an_adult_start() {
+        let age: String = tip("starting_age");
+        says_the_adult_start_door_rule("starting_age", &age);
+        assert!(
+            age.starts_with("Child - Start as a child in Kokiri Forest.\n\nAdult - Start as an adult in the Temple of Time with the Master Sword. Rauru's reward is yours from the start.\n\nRandom - The seed picks child or adult.\n\n"),
+            "{age}"
+        );
+        assert!(age.contains("Adult cannot be used with Closed - Vanilla."), "{age}");
+        assert!(age.contains("On an adult start, Kokiri Forest is open."), "{age}");
+        assert!(age.ends_with("Untested in game."), "{age}");
+        let door: String = tip("door_of_time_condition");
+        says_the_adult_start_door_rule("door_of_time_condition", &door);
+        assert!(
+            door.starts_with("What opens the Door of Time. For the Closed choices, play the Song of Time at the altar once you meet the requirement.\n\nClosed - Vanilla - Clear Dodongo's Cavern and Jabu-Jabu's Belly.\n\nClosed - Classic - Hold all three Spiritual Stones.\n\nClosed - Song Only - Just play the Song of Time.\n\nOpen - The door is already open.\n\n"),
+            "{door}"
+        );
+        assert!(door.contains("Closed - Vanilla cannot be used with Starting Age Adult."), "{door}");
+        assert!(door.ends_with("Untested in game."), "{door}");
+        let rew: String = tip("shuffle_dungeon_rewards");
+        says_the_adult_start_door_rule("shuffle_dungeon_rewards", &rew);
+        assert!(
+            rew.starts_with("Where the Spiritual Stones and Medallions are.\n\nVanilla - Each boss and Rauru give their usual one.\n\nEnd of dungeons - Shuffled among the bosses and Rauru.\n\nAnywhere - Anywhere, and the bosses and Rauru can give any item."),
+            "{rew}"
+        );
+    }
+
+    #[test]
+    fn the_kokiri_forest_tip_says_an_adult_start_opens_the_forest() {
+        let tip: String = view("open_forest").get("tip").and_then(|x| x.as_str()).unwrap().to_string();
+        assert!(tip.ends_with("On an adult start, Kokiri Forest is open. Untested in game."), "{tip}");
+    }
+
+    #[test]
+    fn no_view_tip_or_note_has_a_semicolon_or_an_em_dash() {
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        assert!(all.len() > 2);
+        for (id, v) in &all {
+            for k in ["tip", "note"] {
+                let t: &str = v.get(k).and_then(|x| x.as_str()).unwrap_or("");
+                assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id} {k}: {t}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_starting_age_view_tip_says_master_sword_shuffle_leaves_an_adult_start_with_no_sword() {
+        let t: String = tip("starting_age");
+        assert!(t.contains("Master Sword Shuffle"), "{t}");
+        assert!(t.to_lowercase().contains("no sword"), "{t}");
+        assert!(t.ends_with("Untested in game."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 
     #[test]

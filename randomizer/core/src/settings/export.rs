@@ -167,10 +167,11 @@ mod tests {
             "bridge_medallions",
             "gerudo_fortress",
             "logic_rules",
+            "starting_age",
         ] {
             assert!(!marked.contains(&id), "{id}");
         }
-        assert_eq!(marked.len(), 9);
+        assert_eq!(marked.len(), 8);
         for s in all {
             if let Some(u) = s.get("unsupported") {
                 assert_eq!(u.as_bool(), Some(true));
@@ -186,5 +187,16 @@ mod tests {
         assert_eq!(st.get("deps").unwrap().to_string(), r#"[{"on":"bridge","is":"stones"}]"#);
         let tr: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("trials")).unwrap();
         assert_eq!(tr.get("deps").unwrap().to_string(), r#"[{"on":"skip_ganon_trials","is":false}]"#);
+    }
+
+    #[test]
+    fn the_forest_row_depends_on_a_start_that_is_not_adult_and_shows_open_when_off() {
+        let j: Json = schema_json(schema(), &[]);
+        let all: &[Json] = j.get("settings").and_then(|x| x.as_arr()).unwrap();
+        let f: &Json = all.iter().find(|s| s.get("id").and_then(|x| x.as_str()) == Some("open_forest")).unwrap();
+        assert_eq!(f.get("deps").unwrap().to_string(), r#"[{"on":"starting_age","not":"adult"}]"#);
+        assert_eq!(f.get("disabled").and_then(|x| x.as_str()), Some("open"));
+        let p: Vec<String> = schema().problems();
+        assert!(p.is_empty(), "{p:?}");
     }
 }

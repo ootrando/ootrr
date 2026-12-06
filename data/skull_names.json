@@ -52,9 +52,9 @@
 {"hash":"10127391959410674946","name":"Spirit Temple GS Hall After Sun Block Room","grade":"release","why":"above a hallway door, the tracker agrees"}
 ],
 "rules": [
-{"name":"Deku Tree GS Basement Gate","rule":"can_use_projectile or can_use(Dins_Fire) or (logic_deku_basement_gs and (is_adult or Sticks or Kokiri_Sword))","why":"the skulltula sits behind bars, so a ranged kill is asked for, the same rule as the vines one"},
+{"name":"Deku Tree GS Basement Gate","rule":"can_use_projectile or can_use(Dins_Fire) or (logic_deku_basement_gs and (adult_melee or child_only(Sticks) or child_only(Kokiri_Sword)))","why":"the skulltula sits behind bars, so a ranged kill is asked for, the same rule as the vines one"},
 {"name":"ZR GS Near Raised Grottos","rule":"can_use(Hookshot) and here(can_plant_bean) and can_get_night_gs","why":"this river spot is likely reached by a bean ride, and this logic has no way to plant beans yet, so the spot is out of logic"},
-{"name":"GF GS Top Floor","rule":"is_adult and Gerudo_Membership_Card and can_get_night_gs","why":"the spot may sit behind the fortress gate"},
+{"name":"GF GS Top Floor","rule":"(is_adult and Gerudo_Membership_Card and can_get_night_gs) and armed_any","why":"the spot may sit behind the fortress gate"},
 {"name":"Shadow Temple GS Falling Spikes Room","rule":"Longshot","why":"the spot may be out of Hookshot range"}
 ]
 }

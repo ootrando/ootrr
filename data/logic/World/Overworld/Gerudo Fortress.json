@@ -117,7 +117,7 @@
         "scene": "Gerudo Fortress",
         "hint": "GERUDO_FORTRESS",
         "locations": {
-            "GF GS Top Floor": "is_adult and can_get_night_gs"
+            "GF GS Top Floor": "(is_adult and can_get_night_gs) and armed_any"
         }
     },
     {
@@ -166,7 +166,7 @@
         "scene": "Hideout 1 Torch Jail",
         "hint": "THIEVES_HIDEOUT",
         "events": {
-            "Hideout 1 Torch Jail Gerudo": "is_adult or Kokiri_Sword",
+            "Hideout 1 Torch Jail Gerudo": "adult_sword or child_only(Kokiri_Sword)",
             "Hideout 1 Torch Jail Carpenter": "
                 'Hideout 1 Torch Jail Gerudo' and
                 ((gerudo_fortress == 'normal' and (Small_Key_Thieves_Hideout, 4)) or
@@ -193,7 +193,7 @@
         "hint": "THIEVES_HIDEOUT",
         "savewarp": "Gerudo Fortress -> Hideout 1 Torch Jail",
         "events": {
-            "Hideout 2 Torches Jail Gerudo": "is_adult or Kokiri_Sword",
+            "Hideout 2 Torches Jail Gerudo": "adult_sword or child_only(Kokiri_Sword)",
             "Hideout 2 Torches Jail Carpenter": "
                 'Hideout 2 Torches Jail Gerudo' and
                 gerudo_fortress == 'normal' and (Small_Key_Thieves_Hideout, 4)"
@@ -223,7 +223,7 @@
         "hint": "THIEVES_HIDEOUT",
         "savewarp": "Gerudo Fortress -> Hideout 1 Torch Jail",
         "events": {
-            "Hideout 3 Torches Jail Gerudo": "is_adult or Kokiri_Sword",
+            "Hideout 3 Torches Jail Gerudo": "adult_sword or child_only(Kokiri_Sword)",
             "Hideout 3 Torches Jail Carpenter": "
                 'Hideout 3 Torches Jail Gerudo' and
                 gerudo_fortress == 'normal' and (Small_Key_Thieves_Hideout, 4)"
@@ -244,7 +244,7 @@
         "hint": "THIEVES_HIDEOUT",
         "savewarp": "Gerudo Fortress -> Hideout 1 Torch Jail",
         "events": {
-            "Hideout 4 Torches Jail Gerudo": "is_adult or Kokiri_Sword",
+            "Hideout 4 Torches Jail Gerudo": "adult_sword or child_only(Kokiri_Sword)",
             "Hideout 4 Torches Jail Carpenter": "
                 'Hideout 4 Torches Jail Gerudo' and
                 gerudo_fortress == 'normal' and (Small_Key_Thieves_Hideout, 4)"

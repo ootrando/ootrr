@@ -58,6 +58,14 @@ pub fn rules(ts: &[Target], placed: &BM<String, String>, tbl: &Table) -> Vec<Opt
         .collect()
 }
 
+pub fn start_given(ts: &[Target], over: &mut [Option<Rule>]) {
+    for (t, r) in ts.iter().zip(over.iter_mut()) {
+        if r.is_none() && t.ootr.as_deref() == Some(ootrr_core::story_skip::RAURU_LOC) {
+            *r = Some(own_rule(t, npc_flags::of(ootrr_core::story_skip::RAURU_LOC).unwrap_or(&[])));
+        }
+    }
+}
+
 pub fn rewired(over: &[Option<Rule>]) -> usize {
     over.iter().filter(|r| r.is_some()).count()
 }
@@ -195,5 +203,67 @@ mod tests {
         assert_eq!(r.how, How::None);
         assert_eq!(eval(&r, &peek("HavePlayedGetEvent.Item_Melody_ForestMinuet")), Hit::Unknown);
         assert!(p.len() == 1);
+    }
+
+    const RAURU: &str = "ToT Reward from Rauru";
+    const SAGE: &str = "HavePlayedEvent.Dm_SageRoom_0005";
+
+    fn rauru_at(ts: &[Target]) -> usize {
+        ts.iter().position(|t| t.kind == "gift" && t.ootr.as_deref() == Some(RAURU)).unwrap()
+    }
+
+    #[test]
+    fn a_placed_rauru_row_follows_the_sage_room_scene_flag_whatever_it_holds() {
+        let p: BM<String, String> = placed(&[(RAURU, "Light Medallion")]);
+        assert_eq!(hit(RAURU, &p, SAGE), Hit::On);
+        assert_eq!(hit(RAURU, &p, "HavePlayedGetEvent.Item_Medal_Light"), Hit::Off);
+        let q: BM<String, String> = placed(&[(RAURU, "Hookshot")]);
+        assert_eq!(hit(RAURU, &q, SAGE), Hit::On);
+        assert_eq!(hit(RAURU, &q, "HavePlayedGetEvent.Item_Hookshot"), Hit::Off);
+    }
+
+    #[test]
+    fn a_child_seed_without_rauru_gives_his_row_no_seed_rule() {
+        let ts: &[Target] = all().unwrap();
+        let o: Vec<Option<Rule>> = rules(ts, &placed(&[("Song from Impa", "Minuet of Forest")]), &load::load().unwrap());
+        assert!(o[rauru_at(ts)].is_none());
+    }
+
+    #[test]
+    fn start_given_fills_an_empty_rauru_row_with_the_scene_flag_and_nothing_else() {
+        let ts: &[Target] = all().unwrap();
+        let tbl: Table = load::load().unwrap();
+        let before: Vec<Option<Rule>> = rules(ts, &placed(&[("Song from Impa", "Minuet of Forest")]), &tbl);
+        let mut o: Vec<Option<Rule>> = before.clone();
+        start_given(ts, &mut o);
+        let i: usize = rauru_at(ts);
+        assert!(o[i].is_some());
+        let r: &Rule = o[i].as_ref().unwrap();
+        assert_eq!(eval(r, &peek(SAGE)), Hit::On);
+        assert_eq!(eval(r, &peek("HavePlayedGetEvent.Item_Medal_Light")), Hit::Off);
+        assert_eq!(rewired(&o), 2);
+        assert!(before[i].is_none());
+        let mut rest: Vec<Option<Rule>> = o.clone();
+        rest[i] = None;
+        assert_eq!(rest, before);
+    }
+
+    #[test]
+    fn start_given_fills_rauru_on_a_seed_with_no_placements() {
+        let ts: &[Target] = all().unwrap();
+        let mut o: Vec<Option<Rule>> = rules(ts, &placed(&[]), &load::load().unwrap());
+        start_given(ts, &mut o);
+        assert_eq!(rewired(&o), 1);
+        assert_eq!(eval(o[rauru_at(ts)].as_ref().unwrap(), &peek(SAGE)), Hit::On);
+    }
+
+    #[test]
+    fn start_given_leaves_a_rauru_row_the_seed_already_set() {
+        let ts: &[Target] = all().unwrap();
+        let before: Vec<Option<Rule>> = rules(ts, &placed(&[(RAURU, "Hookshot"), ("Song from Impa", "Minuet of Forest")]), &load::load().unwrap());
+        assert!(before[rauru_at(ts)].is_some());
+        let mut o: Vec<Option<Rule>> = before.clone();
+        start_given(ts, &mut o);
+        assert_eq!(o, before);
     }
 }

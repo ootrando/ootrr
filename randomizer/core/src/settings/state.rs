@@ -232,4 +232,41 @@ mod tests {
         v.remove("mode");
         assert!(s.validate(&v).is_err());
     }
+
+    fn forest(age: &str, f: &str) -> Vals {
+        let mut v: Vals = crate::settings::schema().defaults();
+        v.insert("starting_age".into(), Value::s(age));
+        v.insert("open_forest".into(), Value::s(f));
+        v
+    }
+
+    #[test]
+    fn an_adult_start_normalizes_a_closed_forest_to_open_and_disables_it() {
+        let s: &Schema = crate::settings::schema();
+        let mut v: Vals = forest("adult", "closed");
+        s.normalize(&mut v);
+        assert_eq!(v["open_forest"], Value::s("open"));
+        assert!(!s.enabled(s.get("open_forest").unwrap(), &v));
+    }
+
+    #[test]
+    fn a_child_or_random_start_keeps_a_closed_forest() {
+        let s: &Schema = crate::settings::schema();
+        for age in ["child", "random"] {
+            let mut v: Vals = forest(age, "closed");
+            s.normalize(&mut v);
+            assert_eq!(v["open_forest"], Value::s("closed"), "{age}");
+            assert!(s.enabled(s.get("open_forest").unwrap(), &v), "{age}");
+        }
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_forest_keeps_the_zelda_skip_on() {
+        let s: &Schema = crate::settings::schema();
+        let mut v: Vals = forest("adult", "closed");
+        v.insert(crate::open_world::zelda::SKIP.into(), Value::Bool(true));
+        s.normalize(&mut v);
+        assert_eq!(v["open_forest"], Value::s("open"));
+        assert_eq!(v[crate::open_world::zelda::SKIP], Value::Bool(true));
+    }
 }

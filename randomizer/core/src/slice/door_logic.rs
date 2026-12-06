@@ -129,4 +129,128 @@ mod tests {
             assert!(reached(&w, &p, &["Kokiri Sword"], boss), "{boss}");
         }
     }
+
+    const ADULT: [(&str, &str); 3] = [("starting_age", "adult"), ("skip_reward_from_rauru", "free"), ("open_door_of_time", "sot")];
+    const PLAIN: [&str; 2] = ["Ocarina", "Song of Time"];
+    const STONES: [&str; 3] = ["Kokiri Emerald", "Goron Ruby", "Zora Sapphire"];
+    const PEDESTAL: &str = "Master Sword Pedestal";
+    const GIFT: &str = "HF Ocarina of Time Item";
+
+    fn at(w: &World, p: &Placement, more: &[&str], region: &str, age: Age) -> bool {
+        let extra: Vec<ItemId> = more.iter().map(|n| w.item(n).unwrap()).collect();
+        explore(w, p, &extra).region_reached(w.region(region).unwrap(), Some(age))
+    }
+
+    #[test]
+    fn an_adult_start_with_the_song_door_reaches_only_the_rauru_reward_with_nothing_held() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        assert!(at(&w, &p, &[], "Temple of Time", Age::Adult));
+        assert!(!at(&w, &p, &[], "KF Links House", Age::Child));
+        assert!(reached(&w, &p, &[], "ToT Reward from Rauru"));
+        assert!(!reached(&w, &p, &[], PEDESTAL));
+        assert!(!reached(&w, &p, &[], "Sheik at Temple"));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_song_door_needs_both_the_ocarina_and_the_song_for_the_pedestal() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        assert!(!reached(&w, &p, &["Ocarina"], PEDESTAL));
+        assert!(!reached(&w, &p, &["Song of Time"], PEDESTAL));
+        assert!(reached(&w, &p, &PLAIN, PEDESTAL));
+        assert!(at(&w, &p, &PLAIN, "KF Links House", Age::Child));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_song_door_lets_the_child_earn_the_ocarina_of_time() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        assert!(reached(&w, &p, &PLAIN, GIFT));
+    }
+
+    #[test]
+    fn the_adjusted_classic_door_opens_without_stones_and_the_ocarina_of_time_waits_for_all_three() {
+        let d: Data = Data::load().unwrap();
+        let mut over: Vec<(&str, &str)> = ADULT.to_vec();
+        over.push(("door_of_time_condition", "stones"));
+        let w: World = world_with(&d, &over).unwrap();
+        let gone: Vec<&str> = PLAIN.iter().chain(STONES.iter()).copied().collect();
+        let p: Placement = stripped(&w, &d, &gone);
+        let two: Vec<&str> = PLAIN.iter().chain(STONES[..2].iter()).copied().collect();
+        assert!(reached(&w, &p, &PLAIN, PEDESTAL));
+        assert!(!reached(&w, &p, &two, GIFT));
+        assert!(reached(&w, &p, &gone, GIFT));
+    }
+
+    #[test]
+    fn the_unadjusted_vanilla_door_keeps_an_adult_start_from_the_pedestal_with_every_item() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &[("starting_age", "adult"), ("skip_reward_from_rauru", "free"), ("open_door_of_time", "req")]).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        let tt: ItemId = w.item("Time Travel").unwrap();
+        let all: Vec<ItemId> = (0..w.items.len()).filter(|i| w.items.adv[*i] && !w.items.event[*i] && *i != tt).collect();
+        let extra: Vec<ItemId> = all.iter().flat_map(|i| [*i; 3]).collect();
+        assert!(all.len() > 50);
+        assert!(!explore(&w, &p, &extra).loc_access(w.loc(PEDESTAL).unwrap()));
+    }
+
+    #[test]
+    fn a_child_start_with_the_song_door_matches_the_adult_row() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &[("open_door_of_time", "sot")]).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        assert!(reached(&w, &p, &PLAIN, PEDESTAL));
+        assert!(at(&w, &p, &PLAIN, "Temple of Time", Age::Adult));
+    }
+
+    const SARIA: &str = "LW Gift from Saria";
+    const LW_BRIDGE: &str = "LW Bridge From Forest";
+    const OPEN_ADULT: [(&str, &str); 3] = [("starting_age", "adult"), ("skip_reward_from_rauru", "free"), ("open_door_of_time", "open")];
+
+    #[test]
+    fn an_adult_start_with_the_song_door_reaches_the_lost_woods_bridge_but_not_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &PLAIN);
+        assert!(at(&w, &p, &[], LW_BRIDGE, Age::Adult));
+        assert!(!reached(&w, &p, &[], SARIA));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_open_door_lets_the_child_earn_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &OPEN_ADULT).unwrap();
+        let p: Placement = crate::slice::fill::vanilla_place(&w, &d).unwrap();
+        assert!(reached(&w, &p, &[], SARIA));
+        assert!(at(&w, &p, &[], LW_BRIDGE, Age::Child));
+    }
+
+    #[test]
+    fn an_adult_start_with_the_open_door_and_a_closed_forest_needs_the_kokiri_sword_for_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &OPEN_ADULT).unwrap();
+        let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
+        assert!(!reached(&w, &p, &[], SARIA));
+    }
+
+    #[test]
+    fn a_child_start_with_an_open_forest_earns_the_gift_from_saria_without_the_kokiri_sword() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &[("open_forest", "open")]).unwrap();
+        let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
+        assert!(reached(&w, &p, &[], SARIA));
+    }
+
+    #[test]
+    fn a_child_start_with_a_closed_forest_needs_the_kokiri_sword_for_the_gift_from_saria() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
+        assert!(!reached(&w, &p, &[], SARIA));
+        assert!(reached(&w, &p, &["Kokiri Sword"], SARIA));
+    }
 }

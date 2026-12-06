@@ -5,10 +5,10 @@
         "dungeon": "Deku Tree",
         "locations": {
             "Deku Tree Map Chest": "True",
-            "Deku Baba Sticks": "is_adult or Kokiri_Sword or Boomerang or Slingshot",
+            "Deku Baba Sticks": "adult_sword or child_only(Kokiri_Sword) or child_only(Boomerang) or child_only(Slingshot)",
             "Deku Baba Nuts": "
-                is_adult or Slingshot or Sticks or
-                Bombs or Kokiri_Sword or can_use(Dins_Fire)"
+                adult_attack or child_only(Slingshot) or child_only(Sticks) or
+                Bombs or child_only(Kokiri_Sword) or can_use(Dins_Fire)"
         },
         "exits": {
             "KF Outside Deku Tree": "True",
@@ -28,7 +28,7 @@
             # The eye switch in this room drops the ladder up to the third floor.
             # A damaging item is wanted for the big skulltula at the Compass Room door.
             "Deku Tree Compass Room": "
-                (can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)"
+                (can_use(Slingshot) or can_use(Boomerang)) and (adult_attack or can_child_attack)"
         }
     },
     {
@@ -39,7 +39,7 @@
             "Deku Tree Compass Chest": "True",
             "Deku Tree Compass Room Side Chest": "True",
             "Deku Tree GS Compass Room": "
-                (can_use(Slingshot) or can_use(Boomerang)) and (is_adult or can_child_attack)"
+                (can_use(Slingshot) or can_use(Boomerang)) and (adult_attack or can_child_attack)"
         },
         "exits": {
             "Deku Tree Lobby": "True"
@@ -50,10 +50,10 @@
         "dungeon": "Deku Tree",
         "locations": {
             "Deku Tree Basement Chest": "True",
-            "Deku Tree GS Basement Gate": "is_adult or can_child_attack or (can_use(Slingshot) and can_use(Boomerang))",
+            "Deku Tree GS Basement Gate": "adult_attack or can_child_attack or (can_use(Slingshot) and can_use(Boomerang))",
             "Deku Tree GS Basement Vines": "
                 can_use_projectile or
-                (logic_deku_basement_gs and (is_adult or Sticks or Kokiri_Sword))"
+                (logic_deku_basement_gs and (adult_melee or child_only(Sticks) or child_only(Kokiri_Sword)))"
         },
         "exits": {
             # The web before the eye switch room gives way to fire or explosives.

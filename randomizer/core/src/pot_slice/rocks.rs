@@ -53,7 +53,7 @@ pub fn rule_of(k: Kind, age: &str) -> String {
         _ => "",
     };
     match (k, who) {
-        (Kind::Grass, "is_adult") => who.to_string(),
+        (Kind::Grass, "is_adult") => "adult_cut".to_string(),
         (Kind::Grass, "") => "can_cut_shrubs".to_string(),
         (Kind::Grass, w) => format!("{w} and can_cut_shrubs"),
         (_, "") => "True".to_string(),
@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(rule_of(Kind::Rock, "adult"), "is_adult");
         assert_eq!(rule_of(Kind::Rock, "both"), "True");
         assert_eq!(rule_of(Kind::Grass, "child"), "is_child and can_cut_shrubs");
-        assert_eq!(rule_of(Kind::Grass, "adult"), "is_adult");
+        assert_eq!(rule_of(Kind::Grass, "adult"), "adult_cut");
         assert_eq!(rule_of(Kind::Grass, "both"), "can_cut_shrubs");
     }
 

@@ -31,7 +31,7 @@
         "dungeon": "Ganons Castle",
         "locations": {
             "Ganons Castle Forest Trial Chest": "
-                is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire)"
+                adult_attack or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)"
         },
         "exits": {
             "Ganons Castle Forest Trial Wind Room": "
@@ -71,9 +71,9 @@
         "locations": {
             "Ganons Castle Water Trial Left Chest": "True",
             "Ganons Castle Water Trial Right Chest": "True",
-            "Blue Fire": "has_bottle and (is_adult or Sticks or Kokiri_Sword or Bombs)",
-            "Ganons Castle Water Trial Fairy Pot Drop": " can_melt_red_ice and (is_adult or Bombs or can_use(Dins_Fire))",
-            "Fairy Pot": "can_melt_red_ice and (is_adult or Bombs or can_use(Dins_Fire))"
+            "Blue Fire": "has_bottle and (adult_attack or child_only(Sticks) or child_only(Kokiri_Sword) or Bombs)",
+            "Ganons Castle Water Trial Fairy Pot Drop": " can_melt_red_ice and (adult_attack or Bombs or can_use(Dins_Fire))",
+            "Fairy Pot": "can_melt_red_ice and (adult_attack or Bombs or can_use(Dins_Fire))"
         },
         "exits": {
             "Ganons Castle Water Trial Ending": "can_melt_red_ice and can_use(Megaton_Hammer)"

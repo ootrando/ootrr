@@ -90,7 +90,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Phantom Ganon": "
-                can_use(Hookshot) or can_use(Bow) or (can_use(Slingshot) and Kokiri_Sword)"
+                (can_use(Hookshot) and has_adult_sword) or (can_use(Bow) and has_adult_sword) or (can_use(Slingshot) and Kokiri_Sword)"
         },
         "locations": {
             "Forest Temple Phantom Ganon Heart": "'Defeat Phantom Ganon'",
@@ -139,7 +139,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Morpha": "
-                can_use(Hookshot) or (logic_water_morpha and (is_adult or Kokiri_Sword))",
+                (can_use(Hookshot) and has_adult_sword) or (logic_water_morpha and (adult_sword or child_only(Kokiri_Sword)))",
             "Water Temple Clear": "'Defeat Morpha'"
         },
         "locations": {
@@ -165,7 +165,7 @@
         "is_boss_room": true,
         "events": {
             "Defeat Bongo Bongo": "
-                (Kokiri_Sword or is_adult) and
+                (child_only(Kokiri_Sword) or adult_sword) and
                 (can_use(Hookshot) or can_use(Bow) or can_use(Slingshot) or logic_shadow_bongo) and
                 (can_use(Lens_of_Truth) or logic_lens_bongo)"
         },
@@ -191,7 +191,7 @@
         "scene": "Spirit Temple Boss",
         "is_boss_room": true,
         "events": {
-            "Defeat Twinrova": "can_use(Mirror_Shield)"
+            "Defeat Twinrova": "(can_use(Mirror_Shield)) and armed_sword"
         },
         "locations": {
             "Spirit Temple Twinrova Heart": "'Defeat Twinrova'",
@@ -216,15 +216,15 @@
         "is_boss_room": true,
         "events": {
             # Used for the "path to the tower" goal
-            "Ganons Tower Access": "is_adult"
+            "Ganons Tower Access": "(is_adult) and armed_melee"
         },
         "locations": {
-            "Ganons Tower Boss Key Chest": "is_adult or Kokiri_Sword"
+            "Ganons Tower Boss Key Chest": "adult_melee or child_only(Kokiri_Sword)"
         },
         "exits": {
             "Ganons Castle Main": "True",
             "Ganons Castle Tower Below Boss": "
-                (is_adult or Kokiri_Sword) and
+                (adult_melee or child_only(Kokiri_Sword)) and
                 (Boss_Key_Ganons_Castle or (shuffle_pots != 'off'))",
             "Farores Wind Warp": "can_use(Farores_Wind)"
         }

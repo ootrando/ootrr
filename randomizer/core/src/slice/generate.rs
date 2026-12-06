@@ -361,8 +361,14 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
     let watch: Watch = Watch::new(o.limit, o.live.clone());
     let gt: Option<crate::giver_test::Mode> = o.giver.as_ref().map(|a| crate::giver_test::Mode::new(d, s, a)).transpose()?;
     let s: &Settings = gt.as_ref().map(|m| &m.settings).unwrap_or(s);
+    let settled: Settings = crate::start_age::settle(s, seed)?;
+    let s: &Settings = &settled;
     let forced: Vec<Entry> = o.plando.iter().cloned().chain(gt.iter().flat_map(|m| m.entries())).collect();
     let Prep { p, mut lay, owned, w, vanilla, pk, gates, mut base } = prepare(d, s, seed, &forced)?;
+    let door: bool = crate::start_age::needs_door(p.age, &p.door);
+    if door && !crate::start_age::crosses(&w, &base, &pk.free)? {
+        return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
+    }
     let d: &Data = owned.as_ref().unwrap_or(d);
     let seen: Vec<Cell<u8>> = vec![Cell::new(0); w.items.len() * w.locs.len()];
     let ok = |it: ItemId, l: LocId| {
@@ -386,6 +392,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
             && !(p.silver && crate::slice::silver::is_spot(&w.locs[*l].name))
             // The Light Arrows Cutscene holds Ganon's Boss Key in this mode; its Light Arrows join the pool.
             && !(p.keys.ganon == Keep::Lacs && w.locs[*l].name == crate::lacs_key::LOC)
+            && !(crate::start_age::needs_door(p.age, &p.door) && w.locs[*l].name == crate::start_age::SARIA)
         {
             return Err(E::Msg(format!(
                 "the vanilla item {} of {} is not allowed there under these settings",
@@ -410,6 +417,9 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         if !ok(*i, *l) {
             return Err(E::Msg(format!("plando: {} cannot be placed at {} under these settings", w.items.names[*i], w.locs[*l].name)));
         }
+    }
+    if door && !plan.is_empty() && !crate::start_age::holds(&w, &base, &pk.free, &plan)? {
+        return Err(E::Msg(crate::start_age::stranded(&p.door, true).to_string()));
     }
     let hand: usize = plan.len();
     let mut plan: Vec<(LocId, ItemId)> = plan;
@@ -477,7 +487,7 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
         loop {
             let quick: bool = p.songs == Songs::Anywhere && redo + 1 < crate::slice::song_spots::TRIES;
             let (tries, switch): (u32, u32) = if quick { (o.tries.min(crate::slice::song_spots::QUICK_TRIES), o.switch.min(crate::slice::song_spots::QUICK_SWITCH)) } else { (o.tries, o.switch) };
-            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none(), r, reach, switch, &watch) {
+            let g: Placement = match fill_ordered(&w, &base, &pk.free, ok, order, &mut rng, tries, &fixed, p.strict_layouts().is_empty() && gates.is_none() && !door, r, reach, switch, &watch) {
                 Ok(g) => g,
                 // A run out of time (or cancelled) stops here with that message, not a retry's.
                 Err(_) if quick && watch.check().is_ok() => {
@@ -489,17 +499,26 @@ pub fn generate_data(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Res<Gen
                 }
                 Err(e) => return Err(crate::slice::advice::explain(&p, e)),
             };
+            let mut stranded: bool = false;
             if gt.is_some() || crate::slice::tier_order::fits(d, &w, &g, &pk.free)? {
-                return Ok(g);
-            }
-            if fix {
+                if !door || crate::start_age::arrives(&w, &g)? {
+                    return Ok(g);
+                }
+                stranded = true;
+            } else if fix {
                 let mut fr: Rng = Rng::from_text(&format!("{seed} tier repair {n}"));
                 let c: crate::slice::tier_fix::Ctx = crate::slice::tier_fix::Ctx { d, w: &w, free: &pk.free, keep: &keep, ok };
                 if let Some(x) = crate::slice::tier_fix::repair(&c, &g, &mut fr)? {
-                    return Ok(x);
+                    if !door || crate::start_age::arrives(&w, &x)? {
+                        return Ok(x);
+                    }
+                    stranded = true;
                 }
             }
             n += 1;
+            if n >= TIER_TRIES && stranded {
+                return Err(E::Msg(crate::start_age::stranded(&p.door, !o.plando.is_empty()).to_string()));
+            }
             if n >= TIER_TRIES {
                 let hint: &str = if o.plando.is_empty() {
                     "these settings leave too little room, try another seed text or fewer shuffled pickup spots"
@@ -722,7 +741,7 @@ pub fn generate(s: &Settings, seed: &str) -> Res<Generated> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::settings::Value;
     use crate::slice::data::{CATALOG_JSON, ITEMS_JSON, REMAKE_JSON, VANILLA_JSON};
@@ -1659,6 +1678,611 @@ mod tests {
         }
         for old in [": Bow", ": Bomb Bag", ": Slingshot", ": Magic Meter", "(vanilla Bow)", "(vanilla Magic Meter)"] {
             assert!(!t.lines().any(|x| x.ends_with(old) || x.contains(&format!("{old} ("))), "{old}");
+        }
+    }
+
+    fn aged(age: &str, pairs: &[(&str, &str)]) -> Settings {
+        let mut s: Settings = Settings::default();
+        s.set(crate::start_age::SETTING, Value::s(age)).unwrap();
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        for (k, v) in pairs {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        s
+    }
+
+    fn age_of(g: &Generated) -> String {
+        g.seed_file.settings().unwrap().settings.text(crate::start_age::SETTING).unwrap().to_string()
+    }
+
+    #[test]
+    fn an_adult_start_generates_seeds_that_keep_the_adult_age_and_are_beatable_as_an_adult() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[]);
+        let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{e}"));
+        assert!(p.logic().contains(&("starting_age", "adult")));
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert_eq!(age_of(&g), "adult", "{seed}");
+            assert!(rebuilt(&d, &p, &g.seed_file.placements), "{seed} is not beatable as an adult");
+        }
+    }
+
+    #[test]
+    fn rauru_check_on_an_adult_start_only_holds_items_a_new_game_can_give() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[("open_forest", "open"), ("shuffle_chests", "all"), ("shuffle_dungeon_rewards", "anywhere"), ("shuffle_smallkeys", "keysanity"), ("shuffle_bosskeys", "keysanity")]);
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let rauru: &str = crate::story_skip::RAURU_LOC;
+            let item: String = g.seed_file.placements.get(rauru).cloned().or_else(|| d.vanilla_of(rauru).map(|v| v.to_string())).unwrap();
+            let i: &crate::slice::data::Item = d.item(&item).unwrap_or_else(|| panic!("{seed}: {item} is not an item"));
+            assert!(crate::slice::edit::given_at_start(i), "{seed}: {rauru} holds {item}");
+        }
+    }
+
+    #[test]
+    fn a_random_start_settles_to_child_or_adult_in_the_seed_file_and_generates_the_same_again() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("random", &[]);
+        let a: Generated = generate_data(&d, &s, "x", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let age: String = age_of(&a);
+        assert!(age == "child" || age == "adult", "{age}");
+        let b: Generated = generate_data(&d, &s, "x", &GenOpts::default()).unwrap();
+        assert_eq!(a.seed_file.to_text(), b.seed_file.to_text());
+    }
+
+    fn stored(g: &Generated) -> Settings {
+        g.seed_file.settings().unwrap().settings
+    }
+
+    #[test]
+    fn an_adult_start_with_a_closed_vanilla_door_generates_as_song_only() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::VANILLA)]);
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert_eq!(age_of(&g), "adult", "{seed}");
+            let p: Plan = plan(&stored(&g)).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert!(p.door.only, "{seed}: {:?}", p.door);
+        }
+    }
+
+    fn rolls(s: &Settings, n: usize) -> Vec<(String, String)> {
+        let mut child: Vec<(String, String)> = Vec::new();
+        let mut adult: Vec<(String, String)> = Vec::new();
+        let mut i: usize = 0;
+        while child.len() < n / 2 || adult.len() < n / 2 {
+            let seed: String = format!("roll {i}");
+            let age: String = crate::start_age::settle(s, &seed).unwrap().text(crate::start_age::SETTING).unwrap().to_string();
+            let side: &mut Vec<(String, String)> = if age == "child" { &mut child } else { &mut adult };
+            if side.len() < n / 2 {
+                side.push((seed, age));
+            }
+            i += 1;
+        }
+        child.into_iter().chain(adult).collect()
+    }
+
+    #[test]
+    fn a_random_start_with_a_closed_vanilla_or_classic_door_generates_for_both_rolls() {
+        let d: Data = Data::load().unwrap();
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES] {
+            let s: Settings = aged("random", &[(crate::door_gate::SETTING, door)]);
+            let mut ages: Vec<String> = Vec::new();
+            for (seed, want) in rolls(&s, 8) {
+                let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{door} {seed}: {e}"));
+                let st: Settings = stored(&g);
+                assert_eq!(age_of(&g), want, "{door} {seed}");
+                assert_eq!(st.text(crate::door_gate::SETTING).unwrap(), door, "{door} {seed}");
+                if want == "adult" {
+                    let p: Plan = plan(&st).unwrap_or_else(|e| panic!("{door} {seed}: {e}"));
+                    assert!(p.door.only, "{door} {seed}: {:?}", p.door);
+                    let again: Generated = generate_data(&d, &st, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{door} {seed} again: {e}"));
+                    assert_eq!(again.seed_file.to_text(), g.seed_file.to_text(), "{door} {seed}");
+                }
+                ages.push(want);
+            }
+            assert!(ages.iter().any(|a| a == "child") && ages.iter().any(|a| a == "adult"), "{door}: {ages:?}");
+        }
+    }
+
+    fn closed(age: &str, door: &str, pairs: &[(&str, &str)], ocarinas: bool) -> Settings {
+        let mut s: Settings = aged(age, &[(crate::door_gate::SETTING, door)]);
+        for (k, v) in pairs {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        s.set(crate::slice::pick::OCARINAS, Value::Bool(ocarinas)).unwrap();
+        s
+    }
+
+    pub(crate) fn text_digest(t: &str) -> u64 {
+        let mut h: u64 = 0xCBF2_9CE4_8422_2325;
+        for b in t.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01B3);
+        }
+        h
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_never_finds_the_door_items_at_sarias_gift() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = closed("adult", crate::door_gate::SONG_ONLY, &[("shuffle_songs", "anywhere")], true);
+        let p: Plan = plan(&s).unwrap();
+        assert!(p.ocarinas && p.rewards.on && p.songs == Songs::Anywhere);
+        for n in 0..8 {
+            let seed: String = format!("saria {n}");
+            let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let at: Option<&String> = g.seed_file.placements.get(crate::start_age::SARIA);
+            assert!(at.is_some(), "{seed}: {} is not shuffled", crate::start_age::SARIA);
+            let item: &str = at.unwrap();
+            assert!(item != "Ocarina" && item != "Song of Time", "{seed}: {} holds {item}", crate::start_age::SARIA);
+        }
+    }
+
+    #[test]
+    fn a_child_with_ocarinas_shuffled_makes_the_same_seed_files_as_before() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = closed("child", crate::door_gate::VANILLA, &[], true);
+        let want: [(&str, u64); 3] = [("a", 0x7874_19a7_50f5_461f), ("b", 0x179d_1e01_602e_5719), ("c", 0x8dd9_85a1_356a_975f)];
+        let mut got: Vec<(&str, u64)> = Vec::new();
+        for (seed, _) in want {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            got.push((seed, text_digest(&g.seed_file.to_text())));
+        }
+        assert_eq!(got, want.to_vec());
+    }
+
+    #[test]
+    fn a_door_item_given_at_the_start_leaves_junk_on_its_vanilla_spot() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = closed("adult", crate::door_gate::SONG_ONLY, &[], false);
+        let pr: Prep = prepare(&d, &s, "a", &[]).unwrap();
+        let junk: ItemId = pr.w.item(crate::start_items::pool::JUNK).unwrap();
+        for spot in ["Song from Ocarina of Time", crate::start_age::SARIA] {
+            let l: LocId = pr.w.loc(spot).unwrap();
+            assert_eq!(pr.base.get(l), Some(junk), "{spot} holds {:?}", pr.base.get(l).map(|i| pr.w.items.names[i].clone()));
+        }
+    }
+
+    fn adult_checks(d: &Data, g: &Generated, tag: &str) -> (World, Placement) {
+        let (w, pl): (World, Placement) = crate::slice::starts::rebuild(d, &g.seed_file).unwrap_or_else(|e| panic!("{tag}: {e}"));
+        let ped: LocId = w.loc("Master Sword Pedestal").unwrap();
+        let home: crate::world::RegionId = w.region("KF Links House").unwrap();
+        let sr: crate::search::Search = crate::search::explore(&w, &pl, &[]);
+        assert!(sr.loc_access(ped), "{tag}: the pedestal is not reached");
+        assert!(sr.region_reached(home, Some(crate::rules::Age::Child)), "{tag}: KF Links House is not reached as a child");
+        assert!(sr.won(), "{tag}: the goal is not won");
+        for (l, i) in HELD {
+            let at: LocId = w.loc(l).unwrap_or_else(|| panic!("{tag}: no location {l}"));
+            let got: Option<&str> = pl.get(at).map(|x| w.items.names[x].as_str());
+            assert_eq!(got, Some(i), "{tag}: {l}");
+        }
+        (w, pl)
+    }
+
+    #[test]
+    fn an_adult_behind_a_song_or_classic_door_generates_and_reaches_the_child_half() {
+        let d: Data = Data::load().unwrap();
+        for door in [crate::door_gate::SONG_ONLY, crate::door_gate::STONES] {
+            let s: Settings = aged("adult", &[(crate::door_gate::SETTING, door)]);
+            for seed in ["a", "b", "c"] {
+                let tag: String = format!("{door} {seed}");
+                let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{tag}: {e}"));
+                assert_eq!(age_of(&g), "adult", "{tag}");
+                adult_checks(&d, &g, &tag);
+            }
+        }
+    }
+
+    #[test]
+    fn an_adult_with_an_open_door_and_a_closed_forest_reaches_sarias_gift_and_the_forest_bridge_as_a_child() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut n: usize = 0;
+        for songs in ["off", "anywhere"] {
+            for chests in [None, Some("off")] {
+                let mut pairs: Vec<(&str, &str)> = vec![("shuffle_songs", songs)];
+                if let Some(c) = chests {
+                    pairs.push(("shuffle_chests", c));
+                }
+                let mut s: Settings = aged("adult", &pairs);
+                s.set(crate::slice::pick::OCARINAS, Value::Bool(false)).unwrap();
+                for seed in ["gift a", "gift b"] {
+                    n += 1;
+                    let tag: String = format!("songs {songs} chests {chests:?} seed {seed}");
+                    let g: Generated = match generate_data(&d, &s, seed, &GenOpts::default()) {
+                        Ok(g) => g,
+                        Err(e) => {
+                            bad.push(format!("{tag}: generate: {e}"));
+                            continue;
+                        }
+                    };
+                    let (w, pl): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap_or_else(|e| panic!("{tag}: {e}"));
+                    let gift: LocId = w.loc("LW Gift from Saria").unwrap();
+                    let bridge: crate::world::RegionId = w.region("LW Bridge From Forest").unwrap();
+                    let sr: crate::search::Search = crate::search::explore(&w, &pl, &[]);
+                    if !sr.loc_access(gift) {
+                        bad.push(format!("{tag}: LW Gift from Saria is not reached"));
+                    }
+                    if !sr.region_reached(bridge, Some(crate::rules::Age::Child)) {
+                        bad.push(format!("{tag}: LW Bridge From Forest is not reached as a child"));
+                    }
+                }
+            }
+        }
+        assert_eq!(n, 8);
+        assert!(bad.is_empty(), "{} failed:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    #[test]
+    fn an_adult_with_songs_and_chests_shuffled_finds_the_song_of_time_before_the_pedestal() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::SONG_ONLY), ("shuffle_songs", "anywhere"), ("shuffle_chests", "all"), ("open_forest", "open")]);
+        for seed in ["a", "b", "c"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let (w, mut pl): (World, Placement) = adult_checks(&d, &g, seed);
+            let sot: &String = g.seed_file.placements.iter().find(|(_, i)| *i == "Song of Time").map(|(l, _)| l).unwrap_or_else(|| panic!("{seed}: the Song of Time is not placed"));
+            let ped: LocId = w.loc("Master Sword Pedestal").unwrap();
+            pl.item[ped] = None;
+            let sr: crate::search::Search = crate::search::explore(&w, &pl, &[]);
+            assert!(sr.loc_access(w.loc(sot).unwrap()), "{seed}: the Song of Time at {sot} needs Time Travel");
+        }
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_makes_the_same_seed_file_twice() {
+        let d: Data = Data::load().unwrap();
+        for door in [crate::door_gate::STONES, crate::door_gate::SONG_ONLY] {
+            let s: Settings = aged("adult", &[(crate::door_gate::SETTING, door)]);
+            let a: Generated = generate_data(&d, &s, "a", &GenOpts::default()).unwrap_or_else(|e| panic!("{door}: {e}"));
+            let b: Generated = generate_data(&d, &s, "a", &GenOpts::default()).unwrap();
+            assert_eq!(a.seed_file.to_text(), b.seed_file.to_text(), "{door}");
+        }
+    }
+
+    #[test]
+    fn a_random_start_places_items_like_the_settled_age_set_by_hand() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("random", &[]);
+        let r: Generated = generate_data(&d, &s, "x", &GenOpts::default()).unwrap_or_else(|e| panic!("{e}"));
+        let age: String = age_of(&r);
+        let by_hand: Settings = aged(&age, &[]);
+        let h: Generated = generate_data(&d, &by_hand, "x", &GenOpts::default()).unwrap_or_else(|e| panic!("{age}: {e}"));
+        assert_eq!(age_of(&h), age);
+        assert_eq!(r.seed_file.placements, h.seed_file.placements, "{age}");
+    }
+
+    fn adult_rolls(s: &Settings, tag: &str, n: usize) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut i: usize = 0;
+        while out.len() < n {
+            let seed: String = format!("{tag} {i}");
+            if crate::start_age::settle(s, &seed).unwrap().text(crate::start_age::SETTING).unwrap() == "adult" {
+                out.push(seed);
+            }
+            i += 1;
+        }
+        out
+    }
+
+    fn both_checks(d: &Data, s: &Settings, seed: &str, o: &GenOpts) -> Result<(), String> {
+        let settled: Settings = crate::start_age::settle(s, seed).map_err(|e| format!("settle: {e}"))?;
+        let mut bad: Vec<String> = Vec::new();
+        let g: Generated = generate_data(d, s, seed, o).map_err(|e| format!("generate: {e}"))?;
+        if age_of(&g) != "adult" {
+            bad.push(format!("stored age is {}", age_of(&g)));
+        }
+        let (w, pl): (World, Placement) = crate::slice::starts::rebuild(d, &g.seed_file).map_err(|e| format!("rebuild: {e}"))?;
+        let ped: LocId = w.loc(crate::start_age::PEDESTAL).ok_or("no pedestal")?;
+        if !crate::search::explore(&w, &pl, &[]).loc_access(ped) {
+            bad.push("a search of the final placement does not reach the pedestal".to_string());
+        }
+        match crate::start_age::arrives(&w, &pl) {
+            Ok(true) => {}
+            Ok(false) => bad.push("arrives is false".to_string()),
+            Err(e) => bad.push(format!("arrives: {e}")),
+        }
+        let pr: Prep = prepare(d, &settled, seed, &[]).map_err(|e| format!("prepare: {e}"))?;
+        match crate::start_age::crosses(&pr.w, &pr.base, &pr.pk.free) {
+            Ok(true) => {}
+            Ok(false) => bad.push("crosses is false".to_string()),
+            Err(e) => bad.push(format!("crosses: {e}")),
+        }
+        if bad.is_empty() { Ok(()) } else { Err(bad.join(", ")) }
+    }
+
+    fn earlier_adult_cases() -> Vec<(String, Settings, String)> {
+        let mut out: Vec<(String, Settings, String)> = Vec::new();
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES, crate::door_gate::SONG_ONLY] {
+            let s: Settings = aged("adult", &[(crate::door_gate::SETTING, door)]);
+            for seed in ["a", "b", "c"] {
+                out.push((format!("adult {door}"), s.clone(), seed.to_string()));
+            }
+        }
+        let s: Settings = aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::SONG_ONLY), ("shuffle_songs", "anywhere"), ("shuffle_chests", "all"), ("open_forest", "open")]);
+        for seed in ["a", "b", "c"] {
+            out.push(("adult song, songs anywhere, chests all, forest open".to_string(), s.clone(), seed.to_string()));
+        }
+        let s: Settings = closed("adult", crate::door_gate::SONG_ONLY, &[("shuffle_songs", "anywhere")], true);
+        for n in 0..8 {
+            out.push(("adult song, songs anywhere, ocarinas shuffled".to_string(), s.clone(), format!("saria {n}")));
+        }
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES] {
+            let s: Settings = aged("random", &[(crate::door_gate::SETTING, door)]);
+            for (seed, age) in rolls(&s, 8) {
+                if age == "adult" {
+                    out.push((format!("random {door}"), s.clone(), seed));
+                }
+            }
+        }
+        out
+    }
+
+    fn earlier_adult_seeds(part: usize) {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for (i, (tag, s, seed)) in earlier_adult_cases().into_iter().enumerate() {
+            if i % 4 != part {
+                continue;
+            }
+            if let Err(e) = both_checks(&d, &s, &seed, &GenOpts::default()) {
+                bad.push(format!("{tag} seed {seed:?}: {e}"));
+            }
+        }
+        assert!(bad.is_empty(), "{} failed:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    parts!(
+        earlier_adult_seeds,
+        every_earlier_adult_seed_passes_both_reach_checks_part_0 = 0,
+        every_earlier_adult_seed_passes_both_reach_checks_part_1 = 1,
+        every_earlier_adult_seed_passes_both_reach_checks_part_2 = 2,
+        every_earlier_adult_seed_passes_both_reach_checks_part_3 = 3,
+    );
+
+    #[test]
+    fn a_plando_song_of_time_on_its_child_only_spot_strands_an_adult_start() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::SONG_ONLY), ("shuffle_songs", "anywhere")]);
+        let o: GenOpts = plan_of(&["Song from Ocarina of Time=Song of Time"]);
+        let r: Res<Generated> = generate_data(&d, &s, "a", &o);
+        match r {
+            Ok(g) => panic!("generated, the Song of Time is at {:?}", g.seed_file.placements.get("Song from Ocarina of Time")),
+            Err(e) => assert_eq!(e.to_string(), crate::start_age::STRANDED),
+        }
+    }
+
+    fn sot_shuffled_adult() -> Settings {
+        closed("adult", crate::door_gate::SONG_ONLY, &[("shuffle_songs", "anywhere"), ("shuffle_chests", "all")], false)
+    }
+
+    #[test]
+    fn two_plando_entries_for_a_one_copy_item_behind_a_closed_door_fail_with_the_open_door_error_not_stranded() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = sot_shuffled_adult();
+        let pr: Prep = prepare(&d, &s, "a", &[]).unwrap();
+        let spot: LocId = pr.w.loc("Song from Ocarina of Time").unwrap();
+        assert!(pr.pk.free.contains(&spot));
+        assert_eq!(pr.base.get(spot), pr.w.item("Song of Time"));
+        let o: GenOpts = plan_of(&["KF Midos Top Left Chest=Boomerang", "Song from Ocarina of Time=Boomerang"]);
+        let e: String = generate_data(&d, &s, "a", &o).err().expect("generated with two copies of the Boomerang").to_string();
+        let mut open: Settings = s.clone();
+        open.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+        let x: String = generate_data(&d, &open, "a", &o).err().expect("generated with the door open and two copies of the Boomerang").to_string();
+        assert_ne!(e, crate::start_age::STRANDED);
+        assert_eq!(e, x);
+    }
+
+    #[test]
+    fn holds_is_true_for_a_reachable_song_of_time_and_false_for_one_on_its_child_only_spot() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = sot_shuffled_adult();
+        let pr: Prep = prepare(&d, &s, "a", &[]).unwrap();
+        let sot: ItemId = pr.w.item("Song of Time").unwrap();
+        let reach: LocId = pr.w.loc("KF Midos Top Left Chest").unwrap();
+        let child: LocId = pr.w.loc("Song from Ocarina of Time").unwrap();
+        assert!(pr.pk.free.contains(&reach) && pr.pk.free.contains(&child));
+        assert!(crate::start_age::holds(&pr.w, &pr.base, &pr.pk.free, &[(reach, sot)]).unwrap());
+        assert!(!crate::start_age::holds(&pr.w, &pr.base, &pr.pk.free, &[(child, sot)]).unwrap());
+    }
+
+    #[test]
+    fn an_adult_behind_a_closed_door_with_songs_shuffled_and_chests_off_and_vanilla_keys_generates() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for door in [crate::door_gate::VANILLA, crate::door_gate::STONES, crate::door_gate::SONG_ONLY] {
+            for songs in ["own", "anywhere"] {
+                let s: Settings = aged("adult", &[(crate::door_gate::SETTING, door), ("shuffle_songs", songs), ("shuffle_chests", "off"), ("shuffle_smallkeys", "vanilla")]);
+                for seed in ["a", "b"] {
+                    if let Err(e) = generate_data(&d, &s, seed, &GenOpts::default()) {
+                        bad.push(format!("{door} songs {songs} seed {seed}: {e}"));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} failed:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    fn pin_cases() -> Vec<(&'static str, Settings)> {
+        let mut out: Vec<(&'static str, Settings)> = Vec::new();
+        let mut s: Settings = aged("child", &[]);
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::VANILLA)).unwrap();
+        out.push(("child vanilla", s));
+        let mut s: Settings = aged("child", &[("shuffle_songs", "own"), ("shuffle_chests", "off"), ("shuffle_smallkeys", "vanilla")]);
+        s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::VANILLA)).unwrap();
+        out.push(("child vanilla, songs own, chests off, keys vanilla", s));
+        out.push(("adult open", aged("adult", &[])));
+        out.push(("adult open, songs anywhere, chests off, keys vanilla", aged("adult", &[("shuffle_songs", "anywhere"), ("shuffle_chests", "off"), ("shuffle_smallkeys", "vanilla")])));
+        out.push(("adult song only", aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::SONG_ONLY)])));
+        out.push(("adult classic, rewards vanilla", aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::STONES), ("shuffle_dungeon_rewards", "vanilla")])));
+        out.push(("adult closed vanilla", aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::VANILLA)])));
+        out.push(("adult classic, rewards off, dungeon rewards anywhere", aged("adult", &[(crate::door_gate::SETTING, crate::door_gate::STONES), ("shuffle_rewards", "off"), ("shuffle_dungeon_rewards", "anywhere")])));
+        out
+    }
+
+    #[test]
+    fn child_open_door_and_closed_door_adult_seeds_make_the_same_seed_files_as_before() {
+        let d: Data = Data::load().unwrap();
+        let want: Vec<(&str, &str, u64)> = vec![
+            ("child vanilla", "a", 0x0c59_649f_ba5a_44c3),
+            ("child vanilla", "b", 0x81d0_75a6_9347_782a),
+            ("child vanilla", "c", 0x4be4_3dd2_301c_a0c2),
+            ("child vanilla, songs own, chests off, keys vanilla", "a", 0xeab0_f2d3_dcd5_956c),
+            ("child vanilla, songs own, chests off, keys vanilla", "b", 0xba8d_79a9_33a0_62b8),
+            ("child vanilla, songs own, chests off, keys vanilla", "c", 0x5165_9dfc_97da_f198),
+            ("adult open", "a", 0x0cad_3d2b_bc45_fc19),
+            ("adult open", "b", 0x8be9_8b4d_7974_45cd),
+            ("adult open", "c", 0xe78b_7904_6ec1_7d2b),
+            ("adult open, songs anywhere, chests off, keys vanilla", "a", 0x5624_9434_3312_b27b),
+            ("adult open, songs anywhere, chests off, keys vanilla", "b", 0x893c_b517_3cf3_00eb),
+            ("adult open, songs anywhere, chests off, keys vanilla", "c", 0x50a2_0537_a01c_26b7),
+            ("adult song only", "a", 0x8c38_f4c5_14ae_5589),
+            ("adult song only", "b", 0x4498_d15b_00d4_46d4),
+            ("adult song only", "c", 0xebf7_f273_ea19_2eb7),
+            ("adult classic, rewards vanilla", "a", 0xd0eb_a59c_2a2c_e4db),
+            ("adult classic, rewards vanilla", "b", 0x60b6_f959_5991_ae1a),
+            ("adult classic, rewards vanilla", "c", 0xd24d_5e1b_38fe_dd6d),
+            ("adult closed vanilla", "a", 0x65ef_e799_d5b9_26f9),
+            ("adult closed vanilla", "b", 0xdb9b_5b9e_b37b_abc9),
+            ("adult closed vanilla", "c", 0xcd62_a645_34c5_5a78),
+            ("adult classic, rewards off, dungeon rewards anywhere", "a", 0x068c_6774_9c4b_fb39),
+            ("adult classic, rewards off, dungeon rewards anywhere", "b", 0xb98d_5ae8_37b3_004e),
+            ("adult classic, rewards off, dungeon rewards anywhere", "c", 0xbe4f_90a8_15a7_d30d),
+        ];
+        let mut got: Vec<(&str, &str, u64)> = Vec::new();
+        for (tag, s) in pin_cases() {
+            for seed in ["a", "b", "c"] {
+                let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{tag} {seed}: {e}"));
+                got.push((tag, seed, text_digest(&g.seed_file.to_text())));
+            }
+        }
+        assert_eq!(got, want);
+    }
+
+    const MATRIX_PARTS: usize = 12;
+
+    fn matrix_cells() -> Vec<(String, Settings, Vec<String>)> {
+        let mut out: Vec<(String, Settings, Vec<String>)> = Vec::new();
+        let doors: [(&str, &str, &str, bool); 4] = [
+            ("random adult roll, vanilla", "random", crate::door_gate::VANILLA, true),
+            ("adult stones", "adult", crate::door_gate::STONES, true),
+            ("adult stones, song off", "adult", crate::door_gate::STONES, false),
+            ("adult song", "adult", crate::door_gate::SONG_ONLY, true),
+        ];
+        for (dtag, age, door, song) in doors {
+            for songs in ["off", "own", "anywhere"] {
+                for rewards in ["vanilla", "anywhere", "dungeons"] {
+                    for chests in ["off", "all"] {
+                        for keys in [None, Some("vanilla")] {
+                            let mut pairs: Vec<(&str, &str)> = vec![(crate::door_gate::SETTING, door), ("shuffle_songs", songs), ("shuffle_dungeon_rewards", rewards), ("shuffle_chests", chests)];
+                            if let Some(k) = keys {
+                                pairs.push(("shuffle_smallkeys", k));
+                            }
+                            let mut s: Settings = aged(age, &pairs);
+                            s.set(crate::door_gate::SONG, Value::Bool(song)).unwrap();
+                            let tag: String = format!("{dtag}, door_of_time_song={song}, {pairs:?}");
+                            let seeds: Vec<String> = if age == "random" { adult_rolls(&s, &format!("matrix {}", out.len()), 2) } else { vec![format!("matrix {} a", out.len()), format!("matrix {} b", out.len())] };
+                            out.push((tag, s, seeds));
+                        }
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn matrix(part: usize) {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let mut n: usize = 0;
+        for (i, (tag, s, seeds)) in matrix_cells().into_iter().enumerate() {
+            if i % MATRIX_PARTS != part {
+                continue;
+            }
+            for seed in seeds {
+                n += 1;
+                let code: String = s.encode().unwrap_or_else(|e| format!("(no settings string: {e})"));
+                if let Err(e) = both_checks(&d, &s, &seed, &GenOpts::default()) {
+                    bad.push(format!("cell {i} [{tag}] settings {code} seed {seed:?}: {e}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{} of {n} failed:\n{}", bad.len(), bad.join("\n"));
+    }
+
+    parts!(
+        matrix,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_0 = 0,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_1 = 1,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_2 = 2,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_3 = 3,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_4 = 4,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_5 = 5,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_6 = 6,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_7 = 7,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_8 = 8,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_9 = 9,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_10 = 10,
+        every_adult_matrix_seed_generates_and_reaches_the_pedestal_part_11 = 11,
+    );
+
+    const STONES: [&str; 3] = ["Kokiri Emerald", "Goron Ruby", "Zora Sapphire"];
+
+    fn classic_anywhere(age: &str) -> Settings {
+        aged(age, &[(crate::door_gate::SETTING, crate::door_gate::STONES), ("shuffle_dungeon_rewards", "anywhere")])
+    }
+
+    #[test]
+    fn an_adult_classic_seed_with_the_stones_anywhere_misses_the_pedestal_without_each_stone() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = classic_anywhere("adult");
+        for seed in ["a", "b"] {
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert_eq!(age_of(&g), "adult", "{seed}");
+            let (w, pl): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            let ped: LocId = w.loc(crate::start_age::PEDESTAL).unwrap();
+            assert!(crate::search::explore(&w, &pl, &[]).loc_access(ped), "{seed}: the full placement does not reach the pedestal");
+            for stone in STONES {
+                let it: ItemId = w.item(stone).unwrap_or_else(|| panic!("no item {stone}"));
+                let at: Vec<LocId> = w.real.iter().copied().filter(|l| pl.get(*l) == Some(it)).collect();
+                assert_eq!(at.len(), 1, "{seed}: {stone} is placed at {at:?}");
+                let mut gone: Placement = pl.clone();
+                gone.item[at[0]] = None;
+                assert!(!crate::search::explore(&w, &gone, &[]).loc_access(ped), "{seed}: the pedestal is reached without {stone} at {}", w.locs[at[0]].name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_plando_zora_sapphire_on_barinade_strands_an_adult_classic_start() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = classic_anywhere("adult");
+        let o: GenOpts = plan_of(&["Barinade=Zora Sapphire"]);
+        match generate_data(&d, &s, "a", &o) {
+            Ok(g) => panic!("generated, Barinade holds {:?}", g.seed_file.placements.get("Barinade")),
+            Err(e) => assert_eq!(e.to_string(), crate::start_age::STRANDED_STONES),
+        }
+    }
+
+    #[test]
+    fn a_random_classic_start_with_the_stones_anywhere_keeps_classic_as_an_adult_and_matches_a_child_start_as_a_child() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = classic_anywhere("random");
+        let child: Settings = classic_anywhere("child");
+        for (seed, want) in rolls(&s, 4) {
+            let g: Generated = generate_data(&d, &s, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{seed}: {e}"));
+            assert_eq!(age_of(&g), want, "{seed}");
+            if want == "adult" {
+                let p: Plan = plan(&stored(&g)).unwrap_or_else(|e| panic!("{seed}: {e}"));
+                assert!(!p.door.only, "{seed}: {:?}", p.door);
+                assert_eq!(p.door.need, crate::door_gate::Need::Stones, "{seed}: {:?}", p.door);
+                assert!(p.door.song, "{seed}: {:?}", p.door);
+            } else {
+                let c: Generated = generate_data(&d, &child, &seed, &GenOpts::default()).unwrap_or_else(|e| panic!("child {seed}: {e}"));
+                assert_eq!(g.seed_file.to_text(), c.seed_file.to_text(), "{seed}");
+            }
         }
     }
 }

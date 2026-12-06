@@ -25,6 +25,11 @@ pub const SET_TIME: &str = "EventTrigger_SetTime";
 pub const SOUND_ACTOR: &str = "SoundSystemActor";
 /// The opening's own action that starts the in-game music (OpeningEvent Event4).
 pub const START_BGM: &str = "EventTriggerStartInGameBgm";
+pub const SET_STR: &str = "EventTriggerSetGameDataString64";
+pub const GAME_ACTOR: &str = "GameSystemActor";
+pub const CHANGE: &str = "EventReserveBancChange";
+pub const TAIL: &str = "Event26";
+pub const WARP_PREFIX: &str = "OOTRRAge";
 const TRUE: u32 = 0x8000_0001;
 const FALSE: u32 = 0;
 const NONE: u16 = 0xFFFF;
@@ -250,15 +255,17 @@ pub struct Ops {
     /// Starts the in-game music at the end: the opening stops it and only Link's house door scene
     /// (Dm_Kokiri_0045, skipped at every new game) starts it again.
     pub bgm: bool,
+    pub strs: Vec<(String, String)>,
+    pub warp: Option<(String, String)>,
 }
 
 impl Ops {
     pub fn is_empty(&self) -> bool {
-        self.steps.is_empty() && self.enums.is_empty() && self.ints.is_empty() && self.flags.is_empty() && self.items.is_empty() && self.time.is_none() && !self.bgm
+        self.steps.is_empty() && self.enums.is_empty() && self.ints.is_empty() && self.flags.is_empty() && self.items.is_empty() && self.time.is_none() && !self.bgm && self.strs.is_empty() && self.warp.is_none()
     }
 
     pub fn len(&self) -> usize {
-        self.steps.len() + self.enums.len() + self.ints.len() + self.flags.len() + self.items.len() + usize::from(self.time.is_some()) + usize::from(self.bgm)
+        self.steps.len() + self.enums.len() + self.ints.len() + self.flags.len() + self.items.len() + usize::from(self.time.is_some()) + usize::from(self.bgm) + self.strs.len() + usize::from(self.warp.is_some())
     }
 
     pub fn extend(&mut self, o: Ops) {
@@ -271,6 +278,10 @@ impl Ops {
             self.time = o.time;
         }
         self.bgm |= o.bgm;
+        self.strs.extend(o.strs);
+        if o.warp.is_some() {
+            self.warp = o.warp;
+        }
     }
 }
 
@@ -365,6 +376,8 @@ pub fn kakariko(items: &[String]) -> Ops {
         items: all,
         time: Some(KAKARIKO_TIME),
         bgm: false,
+        strs: Vec::new(),
+        warp: None,
     }
 }
 
@@ -468,12 +481,16 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
     if ops.is_empty() {
         return Ok(0);
     }
-    if f.events.iter().any(|e| e.name.starts_with(PREFIX)) {
+    if f.events.iter().any(|e| e.name.starts_with(PREFIX) || e.name.starts_with(WARP_PREFIX)) {
         return Err(Error::Format("start state: the flow already carries a state patch"));
     }
     let at: usize = anchor(f)?;
     let Kind::Action { next: old, .. } = f.events[at].kind else {
         return Err(Error::Format("start state: the anchor is not an action"));
+    };
+    let tail: Option<u16> = match ops.warp {
+        Some(_) => Some(idx(f.events.iter().position(|e| e.name == TAIL).ok_or_else(|| Error::Msg(format!("start state: {FLOW} has no {TAIL} to land on after the map change")))?)?),
+        None => None,
     };
     let (ca, cx): (u16, u16) = slot(f, CHALLENGE_ACTOR, PROGRESS)?;
     let (da, dx): (u16, u16) = if ops.flags.is_empty() { (0, 0) } else { slot(f, DATA_ACTOR, SET_BOOL)? };
@@ -509,6 +526,13 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
         let items: Vec<(String, Val)> = vec![item("Index", Val::Int(-1)), item("GameDataName", Val::Str(n.clone())), item("Value", flag(*v))];
         chain.push(Kind::Action { next: NONE, actor: da, act: dx, params: Some(Cont { items }) });
     }
+    if !ops.strs.is_empty() {
+        let (ta, tx): (u16, u16) = slot(f, DATA_ACTOR, SET_STR)?;
+        for (n, v) in &ops.strs {
+            let items: Vec<(String, Val)> = vec![item("GameDataName", Val::Str(n.clone())), item("Value", Val::Str(v.clone())), item("Index", Val::Int(-1))];
+            chain.push(Kind::Action { next: NONE, actor: ta, act: tx, params: Some(Cont { items }) });
+        }
+    }
     for a in &ops.items {
         let items: Vec<(String, Val)> = vec![
             item("Actor", Val::Str(a.clone())),
@@ -528,14 +552,32 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
         let items: Vec<(String, Val)> = vec![item("IsFadeIn", flag(false)), item("WithPlayableEvent", flag(false)), item("ResumeDelay", Val::Int(0))];
         chain.push(Kind::Action { next: NONE, actor: ba, act: bx, params: Some(Cont { items }) });
     }
+    if let Some((banc, start)) = &ops.warp {
+        let (ga, gx): (u16, u16) = slot(f, GAME_ACTOR, CHANGE)?;
+        let items: Vec<(String, Val)> = vec![
+            item("FadePattern", Val::Int(1)),
+            item("IsWaitEnd", flag(true)),
+            item("NextPosition", Val::Floats(vec![0.0, 0.0, 0.0])),
+            item("NextStartRot", Val::Floats(vec![0.0, 0.0, 0.0])),
+            item("BootEventName", Val::Str(String::new())),
+            item("IsStartOnEvent", flag(false)),
+            item("NextBanc", Val::Str(banc.clone())),
+            item("NextStartPos", Val::Str(start.clone())),
+            item("EventStarterName", Val::Str(String::new())),
+            item("IsItemWarp", flag(false)),
+        ];
+        chain.push(Kind::Action { next: NONE, actor: ga, act: gx, params: Some(Cont { items }) });
+    }
     let base: usize = f.events.len();
     idx(base + chain.len())?;
     let n: usize = chain.len();
+    let last: u16 = tail.unwrap_or(old);
     for (i, mut k) in chain.into_iter().enumerate() {
         if let Kind::Action { next, .. } = &mut k {
-            *next = if i + 1 < n { idx(base + i + 1)? } else { old };
+            *next = if i + 1 < n { idx(base + i + 1)? } else { last };
         }
-        f.events.push(Event { name: format!("{PREFIX}{}", base + i), kind: k });
+        let prefix: &str = if tail.is_some() && i + 1 == n { WARP_PREFIX } else { PREFIX };
+        f.events.push(Event { name: format!("{prefix}{}", base + i), kind: k });
     }
     if let Kind::Action { next, .. } = &mut f.events[at].kind {
         *next = idx(base)?;
@@ -803,5 +845,157 @@ mod tests {
         assert_eq!(slot(f, "EventSystemActor", SET_BOOL).unwrap(), (0, 1));
         assert_eq!(f.actors[0].actions, vec!["EventWait".to_string(), SET_BOOL.to_string()]);
         assert_eq!(slot(f, POUCH_ACTOR, POUCH).unwrap(), (2, 0));
+    }
+
+    fn with_tail() -> Bf {
+        let mut b: Bf = sample();
+        b.flows[0].events.push(Event { name: TAIL.to_string(), kind: Kind::Action { next: NONE, actor: 0, act: 0, params: None } });
+        b
+    }
+
+    fn action_of(f: &Flow, e: &Event) -> String {
+        let Kind::Action { actor, act, .. } = &e.kind else { panic!("{} is not an action", e.name) };
+        let a: &Actor = &f.actors[*actor as usize];
+        format!("{}.{}", a.name, a.actions[*act as usize])
+    }
+
+    fn param<'a>(e: &'a Event, k: &str) -> Option<&'a Val> {
+        e.kind.params().and_then(|c| c.get(k))
+    }
+
+    fn age(m: &str, s: &str) -> Option<(String, String)> {
+        Some((m.to_string(), s.to_string()))
+    }
+
+    fn warp_ops() -> Ops {
+        Ops {
+            flags: vec![("HavePlayedEvent.Dm_Kokiri_0045".to_string(), true)],
+            strs: vec![("PlayerStatus.EquipWeapon".to_string(), "Weapon_Sword_Master".to_string())],
+            warp: age("Market_Adult", "LightPrelude"),
+            ..Ops::default()
+        }
+    }
+
+    #[test]
+    fn default_ops_stay_empty_and_add_no_events() {
+        let ops: Ops = Ops::default();
+        assert!(ops.is_empty());
+        assert_eq!(ops.len(), 0);
+        let mut b: Bf = with_tail();
+        assert_eq!(patch(&mut b.flows[0], &ops).unwrap(), 0);
+        assert_eq!(b, with_tail());
+    }
+
+    #[test]
+    fn a_string_write_is_counted_and_sits_between_the_flag_writes_and_the_item_gives() {
+        let ops: Ops = Ops {
+            flags: vec![("HavePlayedEvent.Dm_Kokiri_0045".to_string(), true), (GATE_OPEN.to_string(), true)],
+            strs: vec![("PlayerStatus.EquipWeapon".to_string(), "Weapon_Sword_Master".to_string())],
+            items: vec!["Pouch_Amiibo".to_string()],
+            ..Ops::default()
+        };
+        assert!(!ops.is_empty());
+        assert_eq!(ops.len(), 4);
+        let only: Ops = Ops { strs: ops.strs.clone(), ..Ops::default() };
+        assert!(!only.is_empty());
+        assert_eq!(only.len(), 1);
+        let mut b: Bf = sample();
+        let f: &mut Flow = &mut b.flows[0];
+        assert_eq!(patch(f, &ops).unwrap(), 4);
+        let acts: Vec<String> = f.events[3..].iter().map(|e| action_of(f, e)).collect();
+        let want: String = format!("{DATA_ACTOR}.{SET_STR}");
+        let strs: Vec<usize> = (0..acts.len()).filter(|&i| acts[i] == want).collect();
+        assert_eq!(strs.len(), 1, "{acts:?}");
+        let at: usize = strs[0];
+        let flag_at: Vec<usize> = (0..acts.len()).filter(|&i| acts[i] == format!("{DATA_ACTOR}.{SET_BOOL}")).collect();
+        let item_at: Vec<usize> = (0..acts.len()).filter(|&i| acts[i] == format!("{POUCH_ACTOR}.{POUCH}")).collect();
+        assert_eq!(flag_at.len(), 2, "{acts:?}");
+        assert_eq!(item_at.len(), 1, "{acts:?}");
+        assert!(flag_at.iter().all(|&i| i < at), "{acts:?}");
+        assert!(item_at.iter().all(|&i| i > at), "{acts:?}");
+        let e: &Event = &f.events[3 + at];
+        assert!(e.name.starts_with(PREFIX), "{}", e.name);
+        assert_eq!(param(e, "GameDataName"), Some(&Val::Str("PlayerStatus.EquipWeapon".to_string())));
+        assert_eq!(param(e, "Value"), Some(&Val::Str("Weapon_Sword_Master".to_string())));
+        assert_eq!(param(e, "Index"), Some(&Val::Int(-1)));
+    }
+
+    #[test]
+    fn a_warp_ends_the_chain_with_a_map_change_that_goes_on_to_the_tail_event() {
+        let mut b: Bf = with_tail();
+        let f: &mut Flow = &mut b.flows[0];
+        let tail: u16 = 3;
+        assert_eq!(f.events[tail as usize].name, TAIL);
+        patch(f, &warp_ops()).unwrap();
+        let last: usize = f.events.len() - 1;
+        let e: &Event = &f.events[last];
+        assert_eq!(action_of(f, e), format!("{GAME_ACTOR}.{CHANGE}"));
+        assert!(e.name.starts_with(WARP_PREFIX), "{}", e.name);
+        assert!(!e.name.starts_with(PREFIX), "{}", e.name);
+        assert_eq!(next_of(e), tail);
+        assert_ne!(next_of(e), 2);
+        assert_eq!(param(e, "NextBanc"), Some(&Val::Str("Market_Adult".to_string())));
+        assert_eq!(param(e, "NextStartPos"), Some(&Val::Str("LightPrelude".to_string())));
+        assert_eq!(param(e, "FadePattern"), Some(&Val::Int(1)));
+        assert_eq!(param(e, "IsWaitEnd"), Some(&Val::Bool(0x8000_0001)));
+        assert_eq!(param(e, "BootEventName"), Some(&Val::Str(String::new())));
+        assert_eq!(param(e, "IsStartOnEvent"), Some(&Val::Bool(0)));
+        assert_eq!(param(e, "IsItemWarp"), Some(&Val::Bool(0)));
+        assert_eq!(param(e, "EventStarterName"), Some(&Val::Str(String::new())));
+        assert_eq!(param(e, "NextPosition"), Some(&Val::Floats(vec![0.0, 0.0, 0.0])));
+        assert_eq!(param(e, "NextStartRot"), Some(&Val::Floats(vec![0.0, 0.0, 0.0])));
+        let added: &[Event] = &f.events[4..last];
+        assert!(!added.is_empty());
+        assert!(added.iter().all(|x| x.name.starts_with(PREFIX)), "{:?}", added.iter().map(|x| x.name.as_str()).collect::<Vec<&str>>());
+        let mut at: usize = 1;
+        let mut path: Vec<usize> = Vec::new();
+        while at != tail as usize && path.len() <= f.events.len() {
+            at = next_of(&f.events[at]) as usize;
+            path.push(at);
+        }
+        assert_eq!(path.last(), Some(&(tail as usize)));
+        assert_eq!(path[path.len() - 2], last);
+        assert!(path[..path.len() - 2].iter().all(|&i| f.events[i].name.starts_with(PREFIX)), "{path:?}");
+    }
+
+    #[test]
+    fn a_warp_without_the_tail_event_is_refused_by_name() {
+        let mut b: Bf = sample();
+        let e: Error = patch(&mut b.flows[0], &warp_ops()).unwrap_err();
+        assert!(e.to_string().contains(TAIL), "{e}");
+    }
+
+    #[test]
+    fn a_flow_with_a_warp_or_an_age_event_is_refused_a_second_patch() {
+        let mut b: Bf = with_tail();
+        patch(&mut b.flows[0], &warp_ops()).unwrap();
+        let e: Error = patch(&mut b.flows[0], &warp_ops()).unwrap_err();
+        assert!(e.to_string().contains("already carries a state patch"), "{e}");
+        let mut c: Bf = with_tail();
+        c.flows[0].events.push(Event { name: format!("{WARP_PREFIX}4"), kind: Kind::Action { next: 3, actor: 0, act: 0, params: None } });
+        let ops: Ops = Ops { flags: vec![(GATE_OPEN.to_string(), true)], ..Ops::default() };
+        let e: Error = patch(&mut c.flows[0], &ops).unwrap_err();
+        assert!(e.to_string().contains("already carries a state patch"), "{e}");
+    }
+
+    #[test]
+    fn extend_takes_a_set_warp_and_keeps_the_old_one_otherwise() {
+        let mut a: Ops = Ops { warp: age("KokiriForest", "Start"), ..Ops::default() };
+        a.extend(Ops { warp: age("Market_Adult", "LightPrelude"), ..Ops::default() });
+        assert_eq!(a.warp, age("Market_Adult", "LightPrelude"));
+        a.extend(Ops { flags: vec![(GATE_OPEN.to_string(), true)], ..Ops::default() });
+        assert_eq!(a.warp, age("Market_Adult", "LightPrelude"));
+    }
+
+    #[test]
+    fn a_flow_with_strings_and_a_warp_survives_a_round_trip() {
+        let mut b: Bf = with_tail();
+        patch(&mut b.flows[0], &warp_ops()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let acts: Vec<String> = f.events[4..].iter().map(|e| action_of(f, e)).collect();
+        assert!(acts.contains(&format!("{DATA_ACTOR}.{SET_STR}")), "{acts:?}");
+        assert_eq!(acts.last(), Some(&format!("{GAME_ACTOR}.{CHANGE}")), "{acts:?}");
+        let bytes: Vec<u8> = b.write().unwrap();
+        assert_eq!(Bf::parse(&bytes).unwrap(), b);
     }
 }

@@ -96,6 +96,8 @@ pub struct Seeded {
     pub seed: String,
     pub checksum: String,
     pub rewired: usize,
+    pub start_age: Option<&'static str>,
+    pub door: Option<&'static str>,
 }
 
 pub struct Inner {
@@ -332,14 +334,26 @@ impl Tracker {
 
     pub fn set_seed(&self, sf: Option<&SeedFile>) -> Res<Option<Seeded>> {
         let ts: &[Target] = targets::all()?;
-        let over: Vec<Option<Rule>> = match sf {
+        let mut over: Vec<Option<Rule>> = match sf {
             Some(f) => seed::rules(ts, &f.placements, &load::load()?),
             None => Vec::new(),
         };
+        let read: Option<ootrr_core::settings::Loaded> = sf.and_then(|f| f.settings().ok());
+        let start_age: Option<&'static str> = read.as_ref().map(|l| {
+            let mut bad: Vec<String> = Vec::new();
+            match ootrr_core::start_age::read(&l.settings, &mut bad) {
+                ootrr_core::start_age::Age::Adult => "adult",
+                _ => "child",
+            }
+        });
+        let door: Option<&'static str> = read.as_ref().and_then(|l| ootrr_core::slice::support::plan(&l.settings).ok()).and_then(|p| p.door.needs());
+        if start_age == Some("adult") {
+            seed::start_given(ts, &mut over);
+        }
         let mut g: MutexGuard<'_, Inner> = self.lock();
         g.track.rewire(ts, &over);
         g.placed = sf.map(|f| f.placements.clone());
-        g.seeded = sf.map(|f| Seeded { seed: f.seed.clone(), checksum: f.checksum(), rewired: seed::rewired(&over) });
+        g.seeded = sf.map(|f| Seeded { seed: f.seed.clone(), checksum: f.checksum(), rewired: seed::rewired(&over), start_age, door });
         let base: u64 = self.events.seq() + 1;
         if let Some(p) = g.peek.clone() {
             g.track.apply(&p, base);
@@ -629,5 +643,166 @@ mod tests {
         assert_eq!(t.lock().track.marks[ci].s, S::Found);
         t.stop_watch();
         let _ = fs::remove_dir_all(&d);
+    }
+
+    const SAGE: &str = "HavePlayedEvent.Dm_SageRoom_0005";
+
+    fn rauru() -> usize {
+        targets::all().unwrap().iter().position(|x| x.kind == "gift" && x.ootr.as_deref() == Some("ToT Reward from Rauru")).unwrap()
+    }
+
+    fn aged(age: &str) -> ootrr_core::settings::Settings {
+        use ootrr_core::settings::model::Value;
+        let mut s: ootrr_core::settings::Settings = ootrr_core::settings::Settings::default();
+        s.set("starting_age", Value::s(age)).unwrap();
+        s.set("door_of_time_condition", Value::s("open")).unwrap();
+        s
+    }
+
+    fn seed_of(s: &ootrr_core::settings::Settings, rows: &[(&str, &str)]) -> SeedFile {
+        let p: BM<String, String> = rows.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        SeedFile::new("abc", s, "oot-remake:test", p).unwrap()
+    }
+
+    fn with_flag(flag: &str) -> Peek {
+        peek_with(&save_bytes(&[(murmur3_32(flag.as_bytes(), 0), 1)], &[]), &Lim::ANY).unwrap()
+    }
+
+    fn none() -> Peek {
+        peek_with(&save_bytes(&[], &[]), &Lim::ANY).unwrap()
+    }
+
+    #[test]
+    fn an_adult_seed_also_rewires_rauru_and_a_child_seed_does_not() {
+        let rows: [(&str, &str); 2] = [("ZD King Zora Thawed", "Minuet of Forest"), ("Sheik in Forest", "Zeldas Lullaby")];
+        let t: Tracker = Tracker::new(None);
+        let c: Seeded = t.set_seed(Some(&seed_of(&ootrr_core::settings::Settings::default(), &rows))).unwrap().unwrap();
+        assert_eq!(c.rewired, 2);
+        assert_eq!(c.start_age, Some("child"));
+        let a: Seeded = t.set_seed(Some(&seed_of(&aged("adult"), &rows))).unwrap().unwrap();
+        assert_eq!(a.rewired, 3);
+        assert_eq!(a.start_age, Some("adult"));
+    }
+
+    #[test]
+    fn an_adult_seed_on_vanilla_rewards_sees_rauru_by_the_sage_room_flag() {
+        use crate::tracker::rules::{Hit, eval};
+        let t: Tracker = Tracker::new(None);
+        let i: usize = rauru();
+        t.publish("slot_00", &with_flag(SAGE), None, vec!["slot_00".into()]);
+        t.set_seed(Some(&seed_of(&aged("adult"), &[("Song from Impa", "Minuet of Forest")]))).unwrap();
+        let g = t.lock();
+        assert_eq!(eval(&g.track.rules[i], &with_flag(SAGE)), Hit::On);
+        assert_eq!(eval(&g.track.rules[i], &none()), Hit::Off);
+        assert_eq!(g.track.marks[i].s, S::Found);
+    }
+
+    #[test]
+    fn a_child_seed_placing_rauru_follows_the_sage_room_flag_not_the_item() {
+        use crate::tracker::rules::{Hit, eval};
+        let t: Tracker = Tracker::new(None);
+        let i: usize = rauru();
+        t.set_seed(Some(&seed_of(&aged("child"), &[("ToT Reward from Rauru", "Light Medallion")]))).unwrap();
+        let g = t.lock();
+        assert_eq!(eval(&g.track.rules[i], &with_flag(SAGE)), Hit::On);
+        assert_eq!(eval(&g.track.rules[i], &with_flag("HavePlayedGetEvent.Item_Medal_Light")), Hit::Off);
+        assert_eq!(eval(&g.track.rules[i], &none()), Hit::Off);
+    }
+
+    #[test]
+    fn with_no_seed_rauru_keeps_the_rule_from_the_targets_file() {
+        let t: Tracker = Tracker::new(None);
+        let i: usize = rauru();
+        let want: Rule = crate::tracker::rules::rule_of(&targets::all().unwrap()[i]);
+        assert_eq!(t.lock().track.rules[i], want);
+        t.set_seed(Some(&seed_of(&aged("adult"), &[]))).unwrap();
+        assert_ne!(t.lock().track.rules[i], want);
+        t.set_seed(None).unwrap();
+        assert_eq!(t.lock().track.rules[i], want);
+    }
+
+    #[test]
+    fn a_seed_with_an_unreadable_settings_string_still_loads_with_no_age() {
+        let t: Tracker = Tracker::new(None);
+        let mut sf: SeedFile = seed_of(&ootrr_core::settings::Settings::default(), &[("ZD King Zora Thawed", "Minuet of Forest"), ("Sheik in Forest", "Zeldas Lullaby")]);
+        sf.settings_string = "not a settings string".to_string();
+        let s: Seeded = t.set_seed(Some(&sf)).unwrap().unwrap();
+        assert_eq!(s.rewired, 2);
+        assert_eq!(s.start_age, None);
+        assert_eq!(s.seed, "abc");
+    }
+
+    const SONG_ONLY: &str = "Play the Song of Time at the altar.";
+    const VANILLA_SONG: &str = "Clear Dodongo's Cavern and Jabu-Jabu's Belly, then play the Song of Time at the altar.";
+    const STONES_SONG: &str = "Hold the three Spiritual Stones, then play the Song of Time at the altar.";
+
+    fn closed(age: &str, door: &str) -> ootrr_core::settings::Settings {
+        use ootrr_core::settings::model::Value;
+        let mut s: ootrr_core::settings::Settings = ootrr_core::settings::Settings::default();
+        s.set("starting_age", Value::s(age)).unwrap();
+        s.set("door_of_time_condition", Value::s(door)).unwrap();
+        s
+    }
+
+    #[test]
+    fn an_adult_seed_behind_a_closed_door_names_the_song_and_rewires_rauru_like_an_open_door() {
+        let rows: [(&str, &str); 2] = [("ZD King Zora Thawed", "Minuet of Forest"), ("Sheik in Forest", "Zeldas Lullaby")];
+        let i: usize = rauru();
+        let o: Tracker = Tracker::new(None);
+        let open: Seeded = o.set_seed(Some(&seed_of(&aged("adult"), &rows))).unwrap().unwrap();
+        let want: Rule = o.lock().track.rules[i].clone();
+        for door in ["song", "stones", "vanilla"] {
+            let t: Tracker = Tracker::new(None);
+            let s: Seeded = t.set_seed(Some(&seed_of(&closed("adult", door), &rows))).unwrap().unwrap();
+            assert_eq!(s.start_age, Some("adult"), "{door}");
+            assert_eq!(s.door, Some(SONG_ONLY), "{door}");
+            assert_eq!(s.rewired, open.rewired, "{door}");
+            assert_eq!(t.lock().track.rules[i], want, "{door}");
+        }
+    }
+
+    #[test]
+    fn an_adult_seed_behind_a_classic_door_with_the_stones_anywhere_names_the_stones_and_the_song() {
+        use ootrr_core::settings::model::Value;
+        let rows: [(&str, &str); 2] = [("ZD King Zora Thawed", "Minuet of Forest"), ("Sheik in Forest", "Zeldas Lullaby")];
+        for rewards in ["anywhere", "dungeons"] {
+            let mut s: ootrr_core::settings::Settings = closed("adult", "stones");
+            s.set("shuffle_dungeon_rewards", Value::s(rewards)).unwrap();
+            let t: Tracker = Tracker::new(None);
+            let got: Seeded = t.set_seed(Some(&seed_of(&s, &rows))).unwrap().unwrap();
+            assert_eq!(got.start_age, Some("adult"), "{rewards}");
+            assert_eq!(got.door, Some(STONES_SONG), "{rewards}");
+        }
+    }
+
+    #[test]
+    fn a_child_seed_names_the_door_requirement_of_its_condition() {
+        let t: Tracker = Tracker::new(None);
+        let c: Seeded = t.set_seed(Some(&seed_of(&closed("child", "stones"), &[]))).unwrap().unwrap();
+        assert_eq!(c.start_age, Some("child"));
+        assert_eq!(c.door, Some(STONES_SONG));
+        let d: Seeded = t.set_seed(Some(&seed_of(&ootrr_core::settings::Settings::default(), &[]))).unwrap().unwrap();
+        assert_eq!(d.start_age, Some("child"));
+        assert_eq!(d.door, Some(VANILLA_SONG));
+    }
+
+    #[test]
+    fn an_open_door_seed_has_no_door_requirement() {
+        let t: Tracker = Tracker::new(None);
+        let a: Seeded = t.set_seed(Some(&seed_of(&aged("adult"), &[]))).unwrap().unwrap();
+        assert_eq!(a.door, None);
+        let c: Seeded = t.set_seed(Some(&seed_of(&aged("child"), &[]))).unwrap().unwrap();
+        assert_eq!(c.door, None);
+    }
+
+    #[test]
+    fn a_seed_with_an_unreadable_settings_string_has_no_door_requirement() {
+        let t: Tracker = Tracker::new(None);
+        let mut sf: SeedFile = seed_of(&closed("adult", "stones"), &[("ZD King Zora Thawed", "Minuet of Forest")]);
+        sf.settings_string = "not a settings string".to_string();
+        let s: Seeded = t.set_seed(Some(&sf)).unwrap().unwrap();
+        assert_eq!(s.door, None);
+        assert_eq!(s.start_age, None);
+        assert_eq!(s.seed, "abc");
     }
 }

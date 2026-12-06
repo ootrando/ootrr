@@ -188,6 +188,28 @@ mod tests {
     }
 
     #[test]
+    fn a_child_alone_opens_the_hf_rocks_near_cow_grotto_chest() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        let g: Vec<ItemId> = vec![w.item("Progressive Strength Upgrade").unwrap(); 3];
+        let s: Search = explore(&w, &without(&w, &d, &["Time Travel"]), &g);
+        assert!(s.loc_access(w.loc("HF Child Above Drawbridge Wonderitem 1").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Deku Scrub Grotto").unwrap()));
+        assert!(s.loc_access(w.loc("HF Rocks Near Cow Grotto Chest").unwrap()));
+    }
+
+    #[test]
+    fn an_adult_alone_cannot_open_the_hf_rocks_near_cow_grotto_chest() {
+        let d: Data = Data::load().unwrap();
+        let w: World = crate::slice::logic::world_with(&d, &[("starting_age", "adult")]).unwrap();
+        let g: Vec<ItemId> = vec![w.item("Progressive Strength Upgrade").unwrap(); 3];
+        let s: Search = explore(&w, &without(&w, &d, &["Time Travel"]), &g);
+        assert!(s.loc_access(w.loc("HF South Poe Chest").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Deku Scrub Grotto").unwrap()));
+        assert!(!s.loc_access(w.loc("HF Rocks Near Cow Grotto Chest").unwrap()));
+    }
+
+    #[test]
     fn the_seed_item_is_defined_and_every_pinned_seed_chest_holds_it() {
         let d: Data = Data::load().unwrap();
         let it: &crate::slice::data::Item = d.item(SEED).unwrap();

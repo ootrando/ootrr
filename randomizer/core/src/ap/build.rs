@@ -166,6 +166,7 @@ pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Bui
     );
     let away: Away = away(&d, p, &c.seed.placements)?;
     let marks: Vec<String> = away.marks.values().cloned().collect();
+    crate::start_age::child_only(&c.settings)?;
     let given: Vec<String> = super::checks::given(&crate::slice::support::plan(&c.settings)?, &away.marks);
     crate::slice::data::set_away(away);
     let key: String = p.seed_key.clone();
@@ -271,5 +272,19 @@ mod tests {
         assert_eq!((s.locations, s.foreign, s.receive), (2, 1, 1));
         assert_eq!(s.mod_name, "ZZ OOTRR AP Link");
         assert_eq!(s.marker, markers::seed_flag("0123456789ab"));
+    }
+
+    #[test]
+    fn an_adult_or_random_start_is_refused_by_the_archipelago_build() {
+        let tmp: std::path::PathBuf = std::env::temp_dir().join("ootrr-ap-age-test");
+        for age in ["adult", "random"] {
+            let mut s: crate::settings::Settings = crate::settings::Settings::default();
+            s.set(crate::start_age::SETTING, crate::settings::Value::s(age)).unwrap();
+            s.set(crate::door_gate::SETTING, crate::settings::Value::s(crate::door_gate::OPEN)).unwrap();
+            let p: Patch = read(&SMALL.replace("\"settings\":\"x\"", &format!("\"settings\":\"{}\"", s.encode().unwrap()))).unwrap();
+            let r: Res<(Built, Summary)> = build(&p, &tmp.join("no game"), &tmp.join("load"), "m", Host::Eden);
+            let e: String = r.err().unwrap_or_else(|| panic!("{age} was built")).to_string();
+            assert!(e.contains("Archipelago"), "{age}: {e}");
+        }
     }
 }

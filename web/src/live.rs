@@ -15,8 +15,9 @@ use crate::watch::Handle;
 pub const TICK: Duration = Duration::from_millis(100);
 
 pub fn peek_of(s: &Snap) -> Peek {
-    let mut p: Peek = Peek { rows: s.rows.clone(), keys: s.keys.clone(), len: s.rows.len(), place: Place { map: None, child: false, room: None, pos: None } };
+    let mut p: Peek = Peek { rows: s.rows.clone(), keys: s.keys.clone(), len: s.rows.len(), place: Place { map: None, child: false, room: None, pos: None, door: false } };
     p.place.child = p.on(murmur3_32(b"Sequence_IsChildhood", 0));
+    p.place.door = p.on(murmur3_32(ootrr_core::door_gate::OPENED.as_bytes(), 0));
     p
 }
 
@@ -53,4 +54,17 @@ pub fn spawn(me: Arc<Tracker>) -> Res<Handle> {
         }
     })?;
     Ok(Handle::new(stop, join))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_memory_snapshot_with_the_door_of_time_opened_flag_marks_the_door_open() {
+        let d: u32 = murmur3_32(b"Market_Child_TimeTempleDoor_Opened", 0);
+        assert!(peek_of(&Snap::new(vec![(d, 1)], Vec::new())).place.door);
+        assert!(!peek_of(&Snap::new(vec![(d, 0)], Vec::new())).place.door);
+        assert!(!peek_of(&Snap::new(vec![(murmur3_32(b"Sequence_IsChildhood", 0), 1)], Vec::new())).place.door);
+    }
 }

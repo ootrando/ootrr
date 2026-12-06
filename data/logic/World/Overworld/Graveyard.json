@@ -51,7 +51,7 @@
         "locations": {
             "Graveyard Royal Familys Tomb Chest": "has_fire_source",
             "Song from Royal Familys Tomb": "
-                is_adult or Slingshot or Boomerang or Sticks or Bombs or Kokiri_Sword"
+                adult_attack or child_only(Slingshot) or child_only(Boomerang) or child_only(Sticks) or Bombs or child_only(Kokiri_Sword)"
         },
         "exits": {
             "Graveyard": "True"

@@ -156,7 +156,7 @@
         "region_name": "Water Temple Falling Platform Room",
         "dungeon": "Water Temple",
         "exits": {
-            "Water Temple Dark Link Region": "can_use(Hookshot)"
+            "Water Temple Dark Link Region": "(can_use(Hookshot)) and armed_melee"
         }
     },
     {

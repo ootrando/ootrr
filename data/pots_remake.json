@@ -1324,7 +1324,7 @@
    "via": "drop",
    "age": "both",
    "region": "Dodongos Cavern Upper Lizalfos",
-   "rule": "is_adult or Sticks or Slingshot or Bombs or Kokiri_Sword",
+   "rule": "adult_attack or child_only(Sticks) or child_only(Slingshot) or Bombs or child_only(Kokiri_Sword)",
    "refs": [
     {
      "hash": "3215221221211819661",

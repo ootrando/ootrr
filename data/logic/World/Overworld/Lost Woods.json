@@ -50,10 +50,10 @@
             "LW Deku Scrub Near Deku Theater Right": "is_child and can_stun_deku",
             "LW Deku Scrub Near Deku Theater Left": "is_child and can_stun_deku",
             "LW GS Above Theater": "
-                is_adult and
+                (is_adult and
                 (here(can_plant_bean) or
                     (logic_lost_woods_gs_bean and Hookshot and
-                        (Longshot or Bow or has_bombchus or can_use(Dins_Fire))))",
+                        (Longshot or Bow or has_bombchus or can_use(Dins_Fire))))) and armed_any",
             "LW GS Bean Patch Near Theater": "
                 can_plant_bugs and can_child_attack",
             "Butterfly Fairy": "can_use(Sticks) and has_bottle"
@@ -103,7 +103,7 @@
         "exits": {
             "LW Beyond Mido": "True",
             "Sacred Forest Meadow": "
-                is_adult or Slingshot or Sticks or Kokiri_Sword or can_use(Dins_Fire)",
+                adult_attack or child_only(Slingshot) or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Dins_Fire)",
             "SFM Wolfos Grotto": "can_open_bomb_grotto"
         }
     },
@@ -147,7 +147,7 @@
         "scene": "Lost Woods",
         "hint": "LOST_WOODS",
         "locations": {
-            "LW Gift from Saria": "True"
+            "LW Gift from Saria": "is_child"
         },
         "exits": {
             "LW Bridge": "True"

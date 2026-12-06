@@ -116,6 +116,7 @@ pub mod special;
 pub mod start_defaults;
 pub mod start_items;
 pub mod start_reward;
+pub mod start_age;
 pub mod start_state;
 pub mod starter_bags;
 pub mod no_tutorials;

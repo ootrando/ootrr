@@ -43,6 +43,7 @@ mod tests {
     use crate::settings::seed::SeedFile;
     use crate::slice::data::Data;
     use crate::slice::generate::{generate_data, GenOpts, Generated};
+    use crate::slice::generate::tests::text_digest;
 
     fn with(pairs: &[(&str, &str)]) -> Settings {
         let mut s: Settings = Settings::default();
@@ -126,5 +127,88 @@ mod tests {
         let (moved, failed): (usize, usize) = run(&pairs, n, &format!("combo{from}"));
         eprintln!("seeds {n} failed {failed} moved {moved}");
         assert_eq!(failed, 0);
+    }
+
+    fn adult_cases() -> Vec<(String, Settings, String)> {
+        let mut out: Vec<(String, Settings, String)> = Vec::new();
+        for door in [crate::door_gate::STONES, crate::door_gate::SONG_ONLY] {
+            let s: Settings = with(&[(mode::SETTING, "dungeons"), (crate::start_age::SETTING, "adult"), (crate::door_gate::SETTING, door)]);
+            for k in 0..8 {
+                out.push((format!("adult {door}"), s.clone(), format!("door {door} {k}")));
+            }
+        }
+        let s: Settings = with(&[(mode::SETTING, "dungeons"), (crate::start_age::SETTING, "random"), (crate::door_gate::SETTING, crate::door_gate::VANILLA)]);
+        let mut n: usize = 0;
+        let mut k: usize = 0;
+        while n < 8 {
+            let seed: String = format!("door random {k}");
+            if crate::start_age::settle(&s, &seed).unwrap().text(crate::start_age::SETTING).unwrap() == "adult" {
+                out.push(("random vanilla".to_string(), s.clone(), seed));
+                n += 1;
+            }
+            k += 1;
+        }
+        out
+    }
+
+    fn adult_door(part: usize) {
+        let d: Data = Data::load().unwrap();
+        let o: GenOpts = GenOpts::default();
+        let cases: Vec<(String, Settings, String)> = adult_cases();
+        assert_eq!(cases.len(), 24);
+        let mut bad: Vec<String> = Vec::new();
+        for (_, (name, s, seed)) in cases.into_iter().enumerate().filter(|(i, _)| i % 4 == part) {
+            let tag: String = format!("{name} \"{seed}\"");
+            match generate_data(&d, &s, &seed, &o) {
+                Ok(g) => {
+                    let st: Settings = g.seed_file.settings().unwrap().settings;
+                    assert_eq!(st.text(crate::start_age::SETTING).unwrap(), "adult", "{tag}");
+                    let l: Layout = sound(&d, &g);
+                    assert!(l.moved() >= 1, "{tag}: no dungeon entrance moved");
+                    let (w, pl): (World, Placement) = crate::slice::starts::rebuild(&d, &g.seed_file).unwrap();
+                    let ped: LocId = w.loc("Master Sword Pedestal").unwrap();
+                    let home: crate::world::RegionId = w.region("KF Links House").unwrap();
+                    let sr: crate::search::Search = crate::search::explore(&w, &pl, &[]);
+                    assert!(sr.loc_access(ped), "{tag}: the pedestal is not reached");
+                    assert!(sr.region_reached(home, Some(crate::rules::Age::Child)), "{tag}: KF Links House is not reached as a child");
+                    assert!(sr.won(), "{tag}: the goal is not won");
+                }
+                Err(e) => bad.push(format!("{tag}: {e}")),
+            }
+        }
+        assert!(bad.is_empty(), "{} failed:
+{}", bad.len(), bad.join("
+"));
+    }
+
+    parts!(
+        adult_door,
+        shuffled_dungeons_keep_the_door_of_time_for_an_adult_part_1 = 0,
+        shuffled_dungeons_keep_the_door_of_time_for_an_adult_part_2 = 1,
+        shuffled_dungeons_keep_the_door_of_time_for_an_adult_part_3 = 2,
+        shuffled_dungeons_keep_the_door_of_time_for_an_adult_part_4 = 3,
+    );
+
+    #[test]
+    fn a_child_or_an_adult_with_the_door_open_makes_the_same_dungeon_entrance_seeds_as_before() {
+        let d: Data = Data::load().unwrap();
+        let want: [(&str, &str, u64); 6] = [
+            ("child", "a", 0xfa79_b252_e75f_2cc6),
+            ("child", "b", 0x68ad_41cf_7b62_3b42),
+            ("child", "c", 0xccf4_1c10_5ca3_0cd6),
+            ("adult", "a", 0xa3de_f0a4_bd10_4a50),
+            ("adult", "b", 0xa9e4_0672_5bf0_ed11),
+            ("adult", "c", 0xeccd_2648_7eba_a460),
+        ];
+        let mut got: Vec<(&str, &str, u64)> = Vec::new();
+        for (age, seed, _) in want {
+            let mut s: Settings = with(&[(mode::SETTING, "dungeons"), (crate::start_age::SETTING, age)]);
+            if age == "adult" {
+                s.set(crate::door_gate::SETTING, Value::s(crate::door_gate::OPEN)).unwrap();
+            }
+            let g: Generated = generate_data(&d, &s, seed, &GenOpts::default()).unwrap_or_else(|e| panic!("{age} {seed}: {e}"));
+            got.push((age, seed, text_digest(&g.seed_file.to_text())));
+        }
+        assert_eq!(got, want.to_vec());
     }
 }

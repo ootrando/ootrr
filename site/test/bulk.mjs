@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { bulk_set, effective } from "../../web/assets/js/rules.js";
+import { bulk_set, effective, needs_met } from "../../web/assets/js/rules.js";
 
 const tog = (id, deps = [], def = false) => ({ id, kind: "toggle", default: def, deps });
 const schema = {
@@ -34,4 +34,20 @@ assert.deepEqual(r.skipped, []);
 
 r = bulk_set(schema, {}, ["a", "zzz"], true);
 assert.deepEqual(effective(schema, r.vals).a, true);
+const lock = "starting_age!=adult|door_of_time_condition!=stones";
+for (const age of ["child", "adult", "random"]) {
+  for (const door of ["vanilla", "stones", "song", "open"]) {
+    assert.equal(needs_met(lock, { starting_age: age, door_of_time_condition: door }), !(age === "adult" && door === "stones"), `${age} ${door}`);
+  }
+}
+assert.equal(needs_met("door_of_time_condition!=vanilla", { door_of_time_condition: "vanilla" }), false);
+assert.equal(needs_met("door_of_time_condition!=vanilla", { door_of_time_condition: "stones" }), true);
+assert.equal(needs_met("starting_age=adult", { starting_age: "adult" }), true);
+assert.equal(needs_met("starting_age=adult", { starting_age: "child" }), false);
+assert.equal(needs_met("!skip_child_zelda", { skip_child_zelda: true }), false);
+assert.equal(needs_met("!skip_child_zelda", { skip_child_zelda: false }), true);
+assert.equal(needs_met("!skip_child_zelda", {}), true);
+assert.equal(needs_met("plant_beans", { plant_beans: true }), true);
+assert.equal(needs_met("plant_beans", { plant_beans: false }), false);
+assert.equal(needs_met("plant_beans", {}), false);
 console.log("bulk ok");

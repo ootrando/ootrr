@@ -22,6 +22,7 @@ pub struct Place {
     pub child: bool,
     pub room: Option<i32>,
     pub pos: Option<[f32; 3]>,
+    pub door: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -133,6 +134,7 @@ fn place(b: &[u8], p: &Peek) -> Place {
         child: p.on(h("Sequence_IsChildhood")),
         room: p.val(h("DungeonRoom")).map(|v| v as i32),
         pos: p.val(POS_HASH).and_then(|o| vec3_at(b, o as usize)),
+        door: p.on(h(ootrr_core::door_gate::OPENED)),
     }
 }
 
@@ -151,7 +153,7 @@ pub fn peek_with(b: &[u8], lim: &Lim) -> Res<Peek> {
         return Err(fail("save: the key list offset is outside the file"));
     }
     let keys: Vec<u64> = key_list(b, keys_at)?;
-    let mut p: Peek = Peek { rows: sort_rows(rows), keys, len: b.len(), place: Place { map: None, child: false, room: None, pos: None } };
+    let mut p: Peek = Peek { rows: sort_rows(rows), keys, len: b.len(), place: Place { map: None, child: false, room: None, pos: None, door: false } };
     p.place = place(b, &p);
     Ok(p)
 }
@@ -222,5 +224,16 @@ mod tests {
         let b: Vec<u8> = raw(&[(7, Cell::Inline(1)), (7, Cell::Inline(0)), (3, Cell::Inline(2))], &[]);
         let p: Peek = peek_with(&b, &Lim::ANY).unwrap();
         assert_eq!(p.rows, vec![(3, 2), (7, 0)]);
+    }
+
+    #[test]
+    fn the_door_of_time_opened_flag_marks_the_door_open() {
+        let d: u32 = h("Market_Child_TimeTempleDoor_Opened");
+        let on: Peek = peek_with(&raw(&[(d, Cell::Inline(1))], &[]), &Lim::ANY).unwrap();
+        assert!(on.place.door);
+        let off: Peek = peek_with(&raw(&[(d, Cell::Inline(0))], &[]), &Lim::ANY).unwrap();
+        assert!(!off.place.door);
+        let gone: Peek = peek_with(&raw(&[(h("IsGet.Test_A"), Cell::Inline(1))], &[]), &Lim::ANY).unwrap();
+        assert!(!gone.place.door);
     }
 }

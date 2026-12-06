@@ -147,7 +147,7 @@ pub fn world_from(s: Spec) -> Res<World> {
 mod tests {
     use super::*;
     use crate::logic_items::ItemId;
-    use crate::rules::{eval, Age, Ctx};
+    use crate::rules::{eval, Age, Ctx, Rule};
     use crate::search::{explore, Search};
     use crate::slice::fill::vanilla_place;
     use crate::world::{Exit, Placement};
@@ -181,10 +181,14 @@ mod tests {
         s.loc_access(w.loc(name).unwrap())
     }
 
+    fn holds(r: &Rule, c: &Ctx) -> bool {
+        r.always || (!r.never && eval(&r.node, c))
+    }
+
     fn exit_open(s: &Search, w: &World, name: &str, a: Age) -> bool {
         let x: &Exit = w.exits.iter().find(|x| x.name == name).unwrap();
         let c: Ctx = Ctx { cnt: &s.cnt, age: Some(a), tod: 0, region: x.from, q: Some(s) };
-        x.rule.always || (!x.rule.never && eval(&x.rule.node, &c))
+        holds(&x.rule, &c)
     }
 
     #[test]
@@ -576,16 +580,6 @@ mod tests {
         assert_eq!(h.matches("magic_spell").count(), 3);
         let mut raw: Vec<String> = Vec::new();
         let mut rest: String = String::new();
-        fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            for e in std::fs::read_dir(d).unwrap() {
-                let p: PathBuf = e.unwrap().path();
-                if p.is_dir() {
-                    walk(&p, out);
-                } else {
-                    out.push(p);
-                }
-            }
-        }
         let mut files: Vec<PathBuf> = Vec::new();
         walk(&dir.join("World"), &mut files);
         files.sort();
@@ -605,6 +599,404 @@ mod tests {
         assert!(raw.is_empty(), "{raw:?}");
         for g in ["Farores_Wind", "Nayrus_Love", "Lens_of_Truth", "Fire_Arrows", "Ice_Arrows", "Light_Arrows", "Blue_Fire_Arrows"] {
             assert!(!rest.contains(g), "{g}");
+        }
+    }
+
+    const PROBE: &str = "Sword Probe";
+    const SWORD_ON: [(&str, &str); 1] = [(crate::master_sword::SETTING, "true")];
+    const COMBAT: [&str; 11] = [
+        "can_cut_shrubs",
+        "can_stun_deku",
+        "can_mow_the_lawn",
+        "can_finish_boss",
+        "can_jumpslash",
+        "can_kill_stalfos",
+        "can_kill_wolfos",
+        "can_kill_redead",
+        "can_kill_skulltula",
+        "can_kill_iron_knuckle",
+        "can_kill_freezard",
+    ];
+    const PROBED: [&str; 12] = [
+        "can_cut_shrubs",
+        "can_stun_deku",
+        "can_mow_the_lawn",
+        "can_finish_boss",
+        "can_jumpslash",
+        "can_kill_stalfos",
+        "can_kill_wolfos",
+        "can_kill_redead",
+        "can_kill_skulltula",
+        "can_kill_iron_knuckle",
+        "can_kill_freezard",
+        "can_kill_keese",
+    ];
+    const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
+    const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
+    const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
+        (&[], 439),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 574),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 439),
+    ];
+
+    fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {
+        let mut s: Spec = spec(d, over).unwrap();
+        let locs: Vec<(String, Json)> = names.iter().map(|n| (format!("{PROBE} {n}"), Json::Str(n.to_string()))).collect();
+        let r: Json = Json::Obj(vec![("region_name".to_string(), Json::Str(PROBE.to_string())), ("locations".to_string(), Json::Obj(locs))]);
+        s.regions.push(Json::Arr(vec![r]));
+        world_from(s).unwrap()
+    }
+
+    fn passes(w: &World, name: &str, a: Age, items: &[&str]) -> bool {
+        rule_at(w, &format!("{PROBE} {name}"), a, 0, items)
+    }
+
+    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).unwrap() {
+            let p: std::path::PathBuf = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else {
+                out.push(p);
+            }
+        }
+    }
+
+    fn held(w: &World, items: &[&str]) -> Vec<u32> {
+        let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
+        for i in items {
+            cnt[w.item(i).unwrap()] += 1;
+        }
+        cnt
+    }
+
+    fn rule_at(w: &World, name: &str, a: Age, tod: u8, items: &[&str]) -> bool {
+        let cnt: Vec<u32> = held(w, items);
+        let l: &crate::world::Loc = &w.locs[w.loc(name).unwrap()];
+        let c: Ctx = Ctx { cnt: &cnt, age: Some(a), tod, region: l.region, q: None };
+        holds(&l.rule, &c)
+    }
+
+    fn exit_at(w: &World, to: &str, a: Age, items: &[&str]) -> bool {
+        let end: String = format!(" -> {to}");
+        let xs: Vec<&Exit> = w.exits.iter().filter(|x| x.name.ends_with(&end)).collect();
+        assert_eq!(xs.len(), 1, "{to}");
+        let cnt: Vec<u32> = held(w, items);
+        let c: Ctx = Ctx { cnt: &cnt, age: Some(a), tod: 0, region: xs[0].from, q: None };
+        holds(&xs[0].rule, &c)
+    }
+
+    fn note(bad: &mut Vec<String>, what: &str, got: bool, want: bool) {
+        if got != want {
+            bad.push(format!("{what}: got {got}, want {want}"));
+        }
+    }
+
+    fn plus<'a>(base: &[&'a str], more: &[&'a str]) -> Vec<&'a str> {
+        base.iter().chain(more.iter()).copied().collect()
+    }
+
+    fn reach(d: &Data, over: &[(&str, &str)], gone: &[&str], more: &[&str], names: &[&str]) -> (Vec<bool>, bool) {
+        let w: World = world_with(d, over).unwrap();
+        let mut extra: Vec<ItemId> = gauntlets(&w);
+        extra.extend(more.iter().map(|n| w.item(n).unwrap()));
+        let s: Search = explore(&w, &vanilla_without(&w, d, gone), &extra);
+        (names.iter().map(|n| seen(&s, &w, n)).collect(), s.won())
+    }
+
+    fn note_all(bad: &mut Vec<String>, what: &str, names: &[&str], got: &[bool], want: bool) {
+        for (n, g) in names.iter().zip(got) {
+            note(bad, &format!("{what}: {n} reached"), *g, want);
+        }
+    }
+
+    const SWORDS: [&str; 2] = ["Master Sword", "Biggoron Sword"];
+    const SWORD_GATED: [&str; 4] = ["Forest Temple First Stalfos Chest", "Bongo Bongo", "Morpha", "Phantom Ganon"];
+    const WEAPON_GATED: [&str; 4] = ["Forest Temple Bow Chest", "Water Temple Longshot Chest", "Fire Temple Megaton Hammer Chest", "Twinrova"];
+    const SKULLS_ON: [(&str, &str); 2] = [(crate::master_sword::SETTING, "true"), (crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)];
+
+    #[test]
+    fn the_stalfos_chests_need_an_adult_weapon_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let cases: [(Age, &[&str], bool); 6] = [
+            (Age::Adult, &[], false),
+            (Age::Adult, &["Kokiri Sword"], false),
+            (Age::Adult, &["Master Sword"], true),
+            (Age::Adult, &["Biggoron Sword"], true),
+            (Age::Adult, &["Megaton Hammer"], true),
+            (Age::Child, &["Kokiri Sword"], true),
+        ];
+        let mut bad: Vec<String> = Vec::new();
+        for n in ["Forest Temple First Stalfos Chest", "Gerudo Training Ground Stalfos Chest"] {
+            for (i, (a, items, want)) in cases.iter().enumerate() {
+                note(&mut bad, &format!("{n} case {i} {items:?}"), rule_at(&w, n, *a, 0, items), *want);
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn three_bosses_fall_only_to_an_adult_sword_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let kit: [&str; 5] = ["Progressive Hookshot", "Bow", "Lens of Truth", "Magic Meter", "Megaton Hammer"];
+        let mut bad: Vec<String> = Vec::new();
+        for n in ["Defeat Bongo Bongo from Bongo Bongo Boss Room", "Defeat Morpha from Morpha Boss Room", "Defeat Phantom Ganon from Phantom Ganon Boss Room"] {
+            note(&mut bad, &format!("{n} no sword"), rule_at(&w, n, Age::Adult, 0, &kit), false);
+            note(&mut bad, &format!("{n} Biggoron Sword"), rule_at(&w, n, Age::Adult, 0, &plus(&kit, &["Biggoron Sword"])), true);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_sword_fights_stay_shut_without_an_adult_sword_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let (none, _): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &SWORDS, &[], &SWORD_GATED);
+        note_all(&mut bad, "no sword", &SWORD_GATED, &none, false);
+        let (big, won): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &SWORDS, &["Biggoron Sword"], &SWORD_GATED);
+        note_all(&mut bad, "Biggoron Sword", &SWORD_GATED, &big, true);
+        note(&mut bad, "Biggoron Sword: won", won, false);
+        let (master, _): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &SWORDS, &["Master Sword"], &SWORD_GATED);
+        note_all(&mut bad, "Master Sword", &SWORD_GATED, &master, true);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_sword_fights_open_without_an_adult_sword_while_the_master_sword_is_not_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let (got, _): (Vec<bool>, bool) = reach(&d, &[], &SWORDS, &[], &SWORD_GATED);
+        assert_eq!(got, vec![true; 4]);
+    }
+
+    #[test]
+    fn no_logic_line_lets_an_adult_stand_in_for_the_kokiri_sword() {
+        use std::path::{Path, PathBuf};
+        let dir: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        let mut files: Vec<PathBuf> = Vec::new();
+        walk(&dir.join("logic/World"), &mut files);
+        files.sort();
+        files.extend([dir.join("logic/LogicHelpers.json"), dir.join("skull_names.json"), dir.join("pots_remake.json")]);
+        assert!(files.len() > 20);
+        let split: &str = "\"Deku Baba Nuts\": \"is_adult or Slingshot or Sticks or
+    Bombs or Kokiri_Sword or can_use(Dins_Fire)\"";
+        assert_eq!(adult_for_sword(split), vec!["Deku Baba Nuts".to_string()]);
+        let tail: &str = "\"A\": \"Kokiri_Sword or Sticks
+    or
+    is_adult\", \"B\": \"is_adult or Sticks\", \"C\": \"Kokiri_Sword\"";
+        assert_eq!(adult_for_sword(tail), vec!["A".to_string()]);
+        let mut bad: Vec<String> = Vec::new();
+        for f in files {
+            let name: String = f.file_name().unwrap().to_string_lossy().to_string();
+            for k in adult_for_sword(&std::fs::read_to_string(&f).unwrap()) {
+                if !KEPT_HELPERS.contains(&(name.as_str(), k.as_str())) {
+                    bad.push(format!("{name}: {k}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    const KEPT_HELPERS: [(&str, &str); 2] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest")];
+
+    fn adult_for_sword(text: &str) -> Vec<String> {
+        let parts: Vec<&str> = text.split('"').collect();
+        assert_eq!(parts.len() % 2, 1);
+        let mut out: Vec<String> = Vec::new();
+        for i in (3..parts.len()).step_by(2) {
+            let r: String = parts[i].split_whitespace().collect::<Vec<&str>>().join(" ");
+            if r.contains("Kokiri_Sword") && (r.contains("is_adult or") || r.contains("or is_adult")) {
+                out.push(parts[i - 2].to_string());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn six_dungeon_rooms_need_an_adult_weapon_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for n in ["Shadow Temple Hover Boots Chest", "Shadow Temple Map Chest", "Spirit Temple Mirror Shield Chest"] {
+            note(&mut bad, &format!("{n} no weapon"), rule_at(&w, n, Age::Adult, 0, &[]), false);
+            for arm in ["Megaton Hammer", "Biggoron Sword"] {
+                note(&mut bad, &format!("{n} {arm}"), rule_at(&w, n, Age::Adult, 0, &[arm]), true);
+            }
+        }
+        let forest: [&str; 4] = ["Progressive Strength Upgrade", "Small Key (Forest Temple)", "Small Key (Forest Temple)", "Small Key (Forest Temple)"];
+        let water: [&str; 1] = ["Progressive Hookshot"];
+        let mut fire: Vec<&str> = vec!["Small Key (Fire Temple)"; 8];
+        fire.push("Progressive Strength Upgrade");
+        let exits: [(&str, &[&str]); 3] = [("Forest Temple Bow Region", &forest), ("Water Temple Dark Link Region", &water), ("Fire Temple Upper", &fire)];
+        for (to, base) in exits {
+            note(&mut bad, &format!("{to} no weapon"), exit_at(&w, to, Age::Adult, base), false);
+            for arm in ["Megaton Hammer", "Biggoron Sword"] {
+                note(&mut bad, &format!("{to} {arm}"), exit_at(&w, to, Age::Adult, &plus(base, &[arm])), true);
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn twinrova_falls_to_the_biggoron_sword_and_not_to_the_hammer_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let n: &str = "Defeat Twinrova from Twinrova Boss Room";
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, "Megaton Hammer", rule_at(&w, n, Age::Adult, 0, &["Mirror Shield", "Megaton Hammer"]), false);
+        note(&mut bad, "Biggoron Sword", rule_at(&w, n, Age::Adult, 0, &["Mirror Shield", "Biggoron Sword"]), true);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_skulltula_above_impas_house_needs_a_shot_or_a_blast_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let n: &str = "Kak GS Above Impas House";
+        let base: [&str; 2] = ["Ocarina", "Suns Song"];
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, "no weapon", rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &base), false);
+        for arm in ["Bow", "Bomb Bag"] {
+            note(&mut bad, arm, rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &plus(&base, &[arm])), true);
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_shuffled_fortress_top_floor_skulltula_needs_the_bow_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SKULLS_ON).unwrap();
+        let n: &str = "GF GS Top Floor";
+        let mut bad: Vec<String> = Vec::new();
+        note(&mut bad, "card only", rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &["Gerudo Membership Card"]), false);
+        note(&mut bad, "card and Bow", rule_at(&w, n, Age::Adult, crate::rules::DAMPE, &["Gerudo Membership Card", "Bow"]), true);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_weapon_rooms_stay_shut_without_an_adult_sword_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let (none, _): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &SWORDS, &[], &WEAPON_GATED);
+        note_all(&mut bad, "no sword", &WEAPON_GATED, &none, false);
+        let (big, _): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &SWORDS, &["Biggoron Sword"], &WEAPON_GATED);
+        note_all(&mut bad, "Biggoron Sword", &WEAPON_GATED, &big, true);
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
+    fn the_vanilla_world_is_won_while_the_master_sword_is_not_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let (_, won): (Vec<bool>, bool) = reach(&d, &[], &[], &[], &[]);
+        assert!(won);
+    }
+
+    #[test]
+    fn the_vanilla_world_is_won_with_the_master_sword_on_its_pedestal_when_it_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world_with(&d, &SWORD_ON).unwrap();
+        let p: Placement = vanilla_place(&w, &d).unwrap();
+        assert_eq!(p.get(w.loc("ToT Master Sword").unwrap()), w.item("Master Sword"));
+        let (_, won): (Vec<bool>, bool) = reach(&d, &SWORD_ON, &[], &[], &[]);
+        assert!(won);
+    }
+
+    #[test]
+    fn no_rule_depends_on_an_adult_sword_while_the_master_sword_is_not_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = world(&d).unwrap();
+        for n in ["Master Sword", "Biggoron Sword"] {
+            let i: ItemId = w.item(n).unwrap();
+            let locs: Vec<&str> = w.locs.iter().filter(|l| l.rule.deps.contains(&i)).map(|l| l.name.as_str()).collect();
+            let exits: Vec<&str> = w.exits.iter().filter(|x| x.rule.deps.contains(&i)).map(|x| x.name.as_str()).collect();
+            assert!(locs.is_empty(), "{n} {locs:?}");
+            assert!(exits.is_empty(), "{n} {exits:?}");
+        }
+    }
+
+    #[test]
+    fn the_logic_item_count_stays_put_while_the_master_sword_is_not_shuffled() {
+        let d: Data = Data::load().unwrap();
+        for (over, n) in ITEM_COUNTS {
+            let w: World = world_with(&d, over).unwrap();
+            assert_eq!(w.items.names.len(), n, "{over:?}");
+        }
+    }
+
+    #[test]
+    fn an_adult_with_no_items_passes_every_combat_helper_while_the_master_sword_is_not_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = probe_world(&d, &[], &PROBED);
+        for h in COMBAT {
+            assert!(passes(&w, h, Age::Adult, &[]), "{h}");
+        }
+    }
+
+    #[test]
+    fn an_adult_with_no_items_fails_every_combat_helper_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = probe_world(&d, &SWORD_ON, &PROBED);
+        for h in COMBAT {
+            assert!(!passes(&w, h, Age::Adult, &[]), "{h}");
+        }
+    }
+
+    #[test]
+    fn child_gear_does_not_arm_an_adult_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = probe_world(&d, &SWORD_ON, &PROBED);
+        for h in ["can_finish_boss", "can_jumpslash", "can_kill_stalfos", "can_kill_keese", "can_stun_deku"] {
+            assert!(!passes(&w, h, Age::Adult, &CHILD_GEAR), "{h}");
+        }
+    }
+
+    #[test]
+    fn the_master_sword_or_the_biggoron_sword_arms_an_adult_and_the_giants_knife_finishes_no_boss() {
+        let d: Data = Data::load().unwrap();
+        let w: World = probe_world(&d, &SWORD_ON, &PROBED);
+        for sword in ["Master Sword", "Biggoron Sword"] {
+            for h in COMBAT {
+                assert!(passes(&w, h, Age::Adult, &[sword]), "{sword} {h}");
+            }
+        }
+        assert!(!passes(&w, "can_finish_boss", Age::Adult, &["Giants Knife"]));
+    }
+
+    #[test]
+    fn the_hammer_and_the_bow_arm_an_adult_only_for_what_they_can_do_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = probe_world(&d, &SWORD_ON, &PROBED);
+        for h in ["can_jumpslash", "can_kill_stalfos", "can_kill_redead", "can_mow_the_lawn"] {
+            assert!(passes(&w, h, Age::Adult, &["Megaton Hammer"]), "{h}");
+        }
+        assert!(!passes(&w, "can_finish_boss", Age::Adult, &["Megaton Hammer"]));
+        for h in ["can_kill_keese", "can_kill_skulltula"] {
+            assert!(passes(&w, h, Age::Adult, &["Bow"]), "{h}");
+        }
+        assert!(!passes(&w, "can_kill_stalfos", Age::Adult, &["Bow"]));
+    }
+
+    #[test]
+    fn a_child_with_the_kokiri_sword_still_fights_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let w: World = probe_world(&d, &SWORD_ON, &PROBED);
+        for h in ["can_finish_boss", "can_jumpslash", "can_kill_stalfos"] {
+            assert!(passes(&w, h, Age::Child, &["Kokiri Sword"]), "{h}");
+        }
+    }
+
+    #[test]
+    fn the_armed_helpers_follow_the_adult_sword_only_when_the_master_sword_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let off: World = probe_world(&d, &[], &ARMED);
+        let on: World = probe_world(&d, &SWORD_ON, &ARMED);
+        for h in ARMED {
+            assert!(passes(&off, h, Age::Adult, &[]), "off {h}");
+            assert!(!passes(&on, h, Age::Adult, &[]), "on {h}");
+            for sword in ["Master Sword", "Biggoron Sword"] {
+                assert!(passes(&on, h, Age::Adult, &[sword]), "{sword} {h}");
+            }
         }
     }
 }

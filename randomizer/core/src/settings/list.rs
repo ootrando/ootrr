@@ -311,12 +311,14 @@ pub fn build() -> Schema {
         Setting::choice(2, "starting_age", "world", "Starting age", "child")
             .tag(Tag::Core)
             .tip("Which Link you control at the start.")
-            .opt("child", "Child", "Start as Child Link.")
-            .opt("adult", "Adult", "Start as Adult Link with the Master Sword.")
-            .opt("random", "Random", "The seed picks one at random."),
+            .opt("child", "Child", "Start as a child in Kokiri Forest.")
+            .opt("adult", "Adult", "Start as an adult in the Temple of Time with the Master Sword. Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. Cannot be used with Door of Time Closed - Vanilla. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game.")
+            .opt("random", "Random", "The seed picks child or adult. On an adult start, Closed - Classic needs the Stones and the Song of Time when Dungeon Rewards are shuffled. Otherwise the closed choices need only the Song of Time. On an adult start, Kokiri Forest is open. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.push(
         Setting::choice(3, "open_forest", "world", "Kokiri Forest", "closed")
+            .when_not("starting_age", "adult")
+            .disabled_as(super::model::Value::s("open"))
             .tip("Whether the way out of the forest and into the Deku Tree is blocked. Skip Zelda Meeting needs the forest open, since its story state skips the Deku Tree quest past Mido; with Skip Zelda Meeting on, Closed is locked out.")
             .opt("open", "Open", "Nothing blocks the forest or the Deku Tree.")
             .opt("closed", "Closed", "The forest and the Deku Tree stay closed until the story opens them."),
@@ -842,7 +844,7 @@ pub fn build() -> Schema {
     s.extend(difficulty());
     s.push(
         Setting::toggle(crate::master_sword::NUM, crate::master_sword::SETTING, "shuffle", "Master Sword Shuffle", false)
-            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. Untested in game."),
+            .tip("The Master Sword is somewhere in the world. Pulling the pedestal as a child gives a random item and still sends you through time. Adult Link has no sword until he finds it, and only the Master Sword can finish Ganon. With Master Sword Shuffle on, an adult start has no sword until you find it. Untested in game."),
     );
     s.extend(crate::progression_places::settings());
     s.push(Setting::toggle(crate::full_wallet::NUM, crate::full_wallet::SETTING, "world", "Full Wallets", false).tip("Wallets start full, and every wallet upgrade comes full."));
@@ -866,7 +868,77 @@ pub fn build() -> Schema {
 #[cfg(test)]
 mod tests {
     use super::super::schema;
-    use super::Setting;
+    use super::*;
+
+    #[test]
+    fn starting_age_option_tips_explain_closed_classic_on_an_adult_start_and_say_untested() {
+        let s: &Setting = schema().get("starting_age").unwrap();
+        let ids: Vec<&str> = s.choices.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["child", "adult", "random"]);
+        assert_eq!(s.choices[0].tip, "Start as a child in Kokiri Forest.");
+        let adult: &str = s.choices[1].tip.as_str();
+        let random: &str = s.choices[2].tip.as_str();
+        assert!(adult.starts_with("Start as an adult in the Temple of Time with the Master Sword."), "{adult}");
+        assert!(adult.contains("Cannot be used with Door of Time Closed - Vanilla."), "{adult}");
+        assert!(random.starts_with("The seed picks child or adult."), "{random}");
+        for t in [adult, random] {
+            assert!(t.contains("Closed - Classic"), "{t}");
+            assert!(t.contains("Dungeon Rewards"), "{t}");
+            assert!(t.contains("shuffled"), "{t}");
+            assert!(t.contains("only the Song of Time"), "{t}");
+            assert!(!t.contains("a closed Door of Time needs only the Song of Time"), "{t}");
+            assert!(t.contains("On an adult start, Kokiri Forest is open."), "{t}");
+            assert!(t.ends_with("Untested in game."), "{t}");
+            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+        }
+    }
+
+    #[test]
+    fn door_of_time_option_tips_stay_as_they_were() {
+        let s: &Setting = schema().get("door_of_time_condition").unwrap();
+        let tips: Vec<(&str, &str)> = s.choices.iter().map(|c| (c.id.as_str(), c.tip.as_str())).collect();
+        let want: Vec<(&str, &str)> = vec![
+            ("vanilla", "Clear Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("stones", "Hold all three Spiritual Stones, as in the original game. Zelda's escape waits for the Stones too."),
+            ("song", "Only the Song of Time is needed. Zelda's escape stays on Dodongo's Cavern and Jabu-Jabu's Belly."),
+            ("open", "The Door of Time is open from the start."),
+        ];
+        assert_eq!(tips, want);
+    }
+
+    #[test]
+    fn starting_age_and_door_tips_have_no_semicolon_or_em_dash() {
+        for id in ["starting_age", "door_of_time_condition"] {
+            let s: &Setting = schema().get(id).unwrap();
+            let all: Vec<&str> = std::iter::once(s.tip.as_str()).chain(s.choices.iter().map(|c| c.tip.as_str())).collect();
+            assert!(all.len() > 3, "{id}");
+            for t in all {
+                assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+            }
+        }
+    }
+
+    fn says_no_sword_on_an_adult_start(id: &str, t: &str) {
+        assert!(t.contains("Master Sword Shuffle"), "{id}: {t}");
+        assert!(t.to_lowercase().contains("no sword"), "{id}: {t}");
+        assert!(t.ends_with("Untested in game."), "{id}: {t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+    }
+
+    #[test]
+    fn starting_age_adult_and_random_tips_say_master_sword_shuffle_leaves_no_sword() {
+        let s: &Setting = schema().get("starting_age").unwrap();
+        says_no_sword_on_an_adult_start("adult", s.choices[1].tip.as_str());
+        says_no_sword_on_an_adult_start("random", s.choices[2].tip.as_str());
+    }
+
+    #[test]
+    fn master_sword_shuffle_tip_says_an_adult_start_has_no_sword() {
+        let s: &Setting = schema().get(crate::master_sword::SETTING).unwrap();
+        let t: &str = s.tip.as_str();
+        says_no_sword_on_an_adult_start("shuffle_master_sword", t);
+        assert!(t.to_lowercase().contains("adult start"), "{t}");
+    }
 
     #[test]
     fn the_menu_scrub_tip_covers_every_menu_scrub_without_names_or_prices() {

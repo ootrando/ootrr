@@ -46,19 +46,30 @@ fn pouch_of(c: &Chain, who: &str) -> Res<String> {
     c.comps.get(POUCH_REF).and_then(|v| norm(v)).ok_or_else(|| E::Msg(format!("{who} has no pouch file")))
 }
 
+fn name_id(c: &Chain, look: &str) -> String {
+    c.comps
+        .get(NAME_REF)
+        .and_then(|v| v.strip_prefix("?ActorSystem/ActorName/"))
+        .and_then(|v| v.strip_suffix(".engine__actor__ActorName.bgyml"))
+        .unwrap_or(look)
+        .to_string()
+}
+
+/// The actor whose name, caption and get message an item shows. A weapon's pickup shows the
+/// weapon's: Item_Shield_Mirror reads Weapon_Shield_Mirror_Name.
+pub fn identity(look_pack: &[Entry], look: &str) -> Res<String> {
+    let mut p: Pool = Pool::default();
+    p.add_pack(look_pack)?;
+    Ok(name_id(&chain(&p, look)?, look))
+}
+
 pub fn make(look_pack: &[Entry], look: &str, name: &str) -> Res<Fake> {
     let mut p: Pool = Pool::default();
     p.add_pack(look_pack)?;
     let peers: Vec<(String, usize)> = p.files.iter().map(|e| (e.0.clone(), e.1.len())).collect();
     let lc: Chain = chain(&p, look)?;
     let look_pouch: String = pouch_of(&lc, look)?;
-    let id: String = lc
-        .comps
-        .get(NAME_REF)
-        .and_then(|v| v.strip_prefix("?ActorSystem/ActorName/"))
-        .and_then(|v| v.strip_suffix(".engine__actor__ActorName.bgyml"))
-        .unwrap_or(look)
-        .to_string();
+    let id: String = name_id(&lc, look);
     let version: u16 = p.byml(&actor_file(look))?.version;
     let mut comps: Node = Node::Map(Vec::new());
     comps.set(NAME_REF, s(&own_name_ref(name)));

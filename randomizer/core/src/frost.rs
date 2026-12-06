@@ -614,8 +614,15 @@ pub fn shown_names(rf: &mut Romfs, d: &Data, seed: &SeedFile) -> Res<BM<String, 
         let fake: String = fake_name(&actor);
         let t: Vec<crate::msbt::Tok> = match (keys::pack_of(&actor), places.as_ref()) {
             (Some(p), Some(pl)) => keys::name(&m, pl, p, true, &mut Rng::from_text(&format!("{}/{fake}/typo", seed.seed)))?,
-            _ if m.raw(&format!("{actor}_Name")).is_some() => plain_name(&m, &actor, &fake, &seed.seed, true)?,
-            _ => continue,
+            _ => {
+                // The label the build copies the stand-in's name from (`stage`): the look's
+                // name identity, which for a weapon or shield is not the pickup actor itself.
+                let id: String = fake::identity(&sarc::parse(&rf.read_zs(&pack_of(&actor))?)?, &actor)?;
+                if m.raw(&format!("{id}_Name")).is_none() {
+                    continue;
+                }
+                plain_name(&m, &id, &fake, &seed.seed, true)?
+            }
         };
         out.insert(loc.clone(), msbt::to_markup(&t));
     }
@@ -955,6 +962,35 @@ mod tests {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
             None
         }
+    }
+
+    /// The report: the House of Skulltula promised "a Mirror Shield" for a trap that shows as a
+    /// misspelled one. A weapon's or shield's name sits under its weapon actor, not its pickup, so
+    /// the hint found no shown name and fell back to the real item's.
+    #[test]
+    fn a_hint_names_every_trap_look_the_way_its_get_shows_it() {
+        let Some(root) = real() else { return };
+        let d: Data = Data::load().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs("Mals/USen.Product.110.sarc.zs").unwrap()).unwrap();
+        let m: Msbt = msbt::parse(&sarc::get(&es, POUCH_MSG).unwrap().data).unwrap();
+        let mut seed: SeedFile = SeedFile::parse(&generate_data(&d, &Settings::default(), "shown", &GenOpts::default()).unwrap().seed_file.to_text()).unwrap();
+        let looks: Vec<&str> = LOOKS.iter().copied().filter(|l| d.item(l).is_some_and(|i| i.tiers.is_empty() && i.actor.is_some())).collect();
+        assert!(looks.contains(&"Mirror Shield") && looks.contains(&"Kokiri Sword") && looks.contains(&"Biggoron Sword"), "{looks:?}");
+        for l in &looks {
+            seed.cold.insert(format!("spot of {l}"), l.to_string());
+        }
+        let shown: BM<String, String> = shown_names(&mut rf, &d, &seed).unwrap();
+        for l in &looks {
+            let actor: String = d.item(l).and_then(|i| i.actor.clone()).unwrap();
+            let id: String = fake::identity(&sarc::parse(&rf.read_zs(&pack_of(&actor)).unwrap()).unwrap(), &actor).unwrap();
+            let real: String = msbt::to_markup(&m.text(&format!("{id}_Name")).unwrap_or_else(|_| panic!("{l}: no name under {id}")));
+            let got: &String = shown.get(&format!("spot of {l}")).unwrap_or_else(|| panic!("{l} has no shown name"));
+            if typo::old_name(&fake_name(&actor)).is_none() {
+                assert_ne!(*got, real, "{l} is hinted with the real item's name");
+            }
+        }
+        assert_eq!(fake::identity(&sarc::parse(&rf.read_zs(&pack_of("Item_Shield_Mirror")).unwrap()).unwrap(), "Item_Shield_Mirror").unwrap(), "Weapon_Shield_Mirror");
     }
 
     fn wide() -> Settings {

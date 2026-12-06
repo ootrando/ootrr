@@ -73,14 +73,38 @@ pub struct Areas {
     pub fool: Vec<String>,
 }
 
-/// Whether an item is worth going to an area for. An unknown item (another player's) counts.
-pub fn valuable(d: &Data, item: &str) -> bool {
-    d.item(item).is_none_or(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
+/// Item kinds that are not items to find: what a bush, a fairy spot or a shop shelf always gives,
+/// and the logic's own events. They sit at locations of their own, so an area is not worth a
+/// visit, nor on the way of the hero, for holding one.
+pub const FIXTURES: [&str; 3] = ["Drop", "Event", "Shop"];
+
+/// Whether an item is worth going to `place` for: anything the logic can ask for. Hearts and
+/// tokens are not, nor a dungeon's own keys, map and compass while they lie in that dungeon. An
+/// unknown item (another player's) counts.
+pub fn valuable(d: &Data, item: &str, place: &str) -> bool {
+    let Some(i) = d.item(item) else {
+        return true;
+    };
+    let k: &str = i.kind.as_str();
+    if !i.adv || FIXTURES.contains(&k) || MINOR.contains(&item) {
+        return false;
+    }
+    if LOCAL.contains(&k) {
+        return leads(d, item, place);
+    }
+    !SKIP.contains(&k)
 }
 
-fn norm(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+/// The area a dungeon item belongs to: its dungeon, or the place its name gives in brackets.
+fn home(i: &crate::slice::data::Item, name: &str) -> Option<&'static str> {
+    let inner: String = i.dungeon.clone().or_else(|| name.rsplit_once(" (").map(|(_, x)| x.trim_end_matches(')').to_string()))?;
+    if inner == TCG {
+        return super::area::canon("Market");
+    }
+    super::area::of_text(&inner)
 }
+
+const TCG: &str = "Treasure Chest Game";
 
 /// Whether a required item makes the area that holds it a Way of the Hero area.
 pub fn leads(d: &Data, item: &str, place: &str) -> bool {
@@ -89,12 +113,8 @@ pub fn leads(d: &Data, item: &str, place: &str) -> bool {
     };
     match i.kind.as_str() {
         "Map" | "Compass" | "Token" => false,
-        k if LOCAL.contains(&k) => i.dungeon.as_deref().is_some_and(|dn| {
-            let dn: String = norm(dn);
-            // Ganon's Castle keys open doors in Ganon's Castle and Ganon's Tower.
-            let dn: &str = if dn == "ganonscastle" { "ganons" } else { &dn };
-            !norm(place).contains(dn)
-        }),
+        k if FIXTURES.contains(&k) => false,
+        k if LOCAL.contains(&k) => home(i, item).is_some_and(|h| super::area::canon(place) != Some(h)),
         _ => true,
     }
 }
@@ -119,24 +139,33 @@ pub fn areas(d: &Data, seed: &SeedFile) -> Areas {
     sort_areas(d, seed, &w, &place, &required)
 }
 
+/// What a dungeon's boss gives. Left with its boss it is no find: the area only counts for it when
+/// the playthrough needs it.
+const REWARD: &str = "DungeonReward";
+
 pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, required: &BS<LocId>) -> Areas {
     let mut by: BM<String, Tally> = BM::new();
     let mut covered: BS<&str> = BS::new();
+    // The seed's own world knows the locations a setting adds that are named after no place.
+    let own: BM<String, &'static str> = super::area::atlas(w);
+    let area = |name: &str| area_of(d, name).or_else(|| own.get(name).map(|a| a.to_string()));
     for &l in &w.real {
         let name: &str = &w.locs[l].name;
-        let Some(area) = area_of(d, name) else {
+        let Some(area) = area(name) else {
             continue;
         };
         covered.insert(name);
         let t: &mut Tally = by.entry(area.clone()).or_default();
-        if seed.placements.contains_key(name) {
+        let shuffled: bool = seed.placements.contains_key(name);
+        if shuffled {
             t.shuffled += 1;
         }
         let Some(item) = seed.placements.get(name).cloned().or_else(|| place.get(l).map(|i| w.items.names[i].clone())) else {
             continue;
         };
         let need: bool = required.contains(&l);
-        t.valuable |= need || valuable(d, &item);
+        let left: bool = !shuffled && d.item(&item).is_some_and(|i| i.kind == REWARD);
+        t.valuable |= need || (!left && valuable(d, &item, &area));
         t.hero |= need && leads(d, &item, &area);
     }
     // Placed locations the logic world does not know still hold what they hold.
@@ -144,8 +173,10 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
         if covered.contains(name.as_str()) {
             continue;
         }
-        if let Some(area) = area_of(d, name) {
-            by.entry(area).or_default().valuable |= valuable(d, item);
+        if let Some(area) = area(name) {
+            let t: &mut Tally = by.entry(area.clone()).or_default();
+            t.shuffled += 1;
+            t.valuable |= valuable(d, item, &area);
         }
     }
     Areas {
@@ -416,8 +447,97 @@ mod tests {
         assert!(!leads(&d, key, "the Forest Temple"));
         assert!(leads(&d, key, "Kokiri Forest"));
         assert!(leads(&d, "Progressive Hookshot", "the Forest Temple"));
-        assert!(!valuable(&d, "Rupees (5)"));
-        assert!(valuable(&d, "Progressive Hookshot"));
+        assert!(!valuable(&d, "Rupees (5)", "Kokiri Forest"));
+        assert!(valuable(&d, "Progressive Hookshot", "Kokiri Forest"));
+    }
+
+    #[test]
+    fn an_area_is_worth_a_visit_for_what_the_logic_can_ask_for() {
+        let d: Data = Data::load().unwrap();
+        for i in ["Progressive Hookshot", "Progressive Strength Upgrade", "Bow", "Bomb Bag", "Mirror Shield", "Zeldas Lullaby", "Bottle", "Eyedrops", "Gerudo Membership Card", "Queen Gohma Soul"] {
+            assert!(valuable(&d, i, "the Gerudo Fortress"), "{i}");
+        }
+        // Junk, hearts, tokens and what the logic never asks for.
+        for i in ["Rupees (50)", "Bombs (20)", "Recovery Heart", "Piece of Heart", "Heart Container", "Gold Skulltula Token", "Double Defense", "Deku Nut Capacity", "Ice Trap", "Map (Fire Temple)", "Compass (Fire Temple)"] {
+            assert!(!valuable(&d, i, "the Gerudo Fortress"), "{i}");
+        }
+        // What a bush, a fairy spot or a shop shelf always gives is not a find.
+        for i in ["Bugs", "Fairy", "Deku Stick Drop", "Blue Fire", "Time Travel", "Buy Deku Shield", "Buy Bombchu (10)"] {
+            assert!(!valuable(&d, i, "Kokiri Forest") && !leads(&d, i, "Kokiri Forest"), "{i}");
+        }
+        // A dungeon's keys are a find anywhere but in their own dungeon.
+        assert!(valuable(&d, "Small Key (Fire Temple)", "the Gerudo Fortress"));
+        assert!(!valuable(&d, "Small Key (Fire Temple)", "the Fire Temple"));
+        assert!(valuable(&d, "Boss Key (Ganons Castle)", "the Temple of Time"));
+        assert!(!valuable(&d, "Boss Key (Ganons Castle)", "Ganon's Castle"));
+        assert!(!valuable(&d, "Small Key (Thieves Hideout)", "the Gerudo Fortress"));
+        assert!(valuable(&d, "Small Key (Thieves Hideout)", "Lake Hylia"));
+        assert!(!valuable(&d, "Small Key (Treasure Chest Game)", "the Market"));
+        assert!(!valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Dodongo's Cavern"));
+        assert!(valuable(&d, "Silver Rupee (Dodongos Cavern Staircase)", "Hyrule Field"));
+    }
+
+    fn seed_of(d: &Data, set: &[(&str, &str)], name: &str) -> SeedFile {
+        use crate::settings::{Settings, Value};
+        use crate::slice::generate::{generate_data, GenOpts};
+        let mut s: Settings = Settings::default();
+        for (k, v) in set {
+            s.set(k, Value::s(v)).unwrap();
+        }
+        SeedFile::parse(&generate_data(d, &s, name, &GenOpts::default()).unwrap().seed_file.to_text()).unwrap()
+    }
+
+    /// The report: a stone called the Gerudo Fortress foolish while a Hookshot lay there. The cow
+    /// and the archery prizes were "the Gerudo Fortress", the roof chest "Gerudo's Fortress" and the
+    /// jails nowhere, so each half was judged without the other.
+    #[test]
+    fn a_hookshot_anywhere_in_the_fortress_keeps_it_from_being_foolish() {
+        let d: Data = Data::load().unwrap();
+        let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "fortress");
+        let (w, place) = crate::slice::starts::rebuild(&d, &base).unwrap();
+        let fortress: Vec<String> = base.placements.keys().filter(|l| area_of(&d, l).as_deref() == Some("the Gerudo Fortress")).cloned().collect();
+        assert!(fortress.iter().any(|l| l == "GF Chest"), "{fortress:?}");
+        for spot in &fortress {
+            let mut s: SeedFile = base.clone();
+            for l in &fortress {
+                s.placements.insert(l.clone(), "Rupee (1)".to_string());
+            }
+            let none: Areas = sort_areas(&d, &s, &w, &place, &BS::new());
+            assert!(none.fool.iter().any(|a| a == "the Gerudo Fortress"), "{:?}", none.fool);
+            assert!(!none.fool.iter().any(|a| a.contains("Gerudo's") || a.contains("Hideout")), "{:?}", none.fool);
+            s.placements.insert(spot.clone(), "Progressive Hookshot".to_string());
+            let one: Areas = sort_areas(&d, &s, &w, &place, &BS::new());
+            assert!(!one.fool.iter().any(|a| a == "the Gerudo Fortress"), "{spot} holds a Hookshot");
+        }
+    }
+
+    /// Whatever the settings shuffle, a foolish area holds nothing the logic can ask for at any
+    /// of its shuffled spots, every shuffled spot belongs to an area, and no area has two names.
+    #[test]
+    fn foolish_areas_hold_nothing_of_value_whatever_is_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let known: BS<&str> = crate::hints::area::AREAS.iter().map(|a| a.0).collect();
+        for (n, set) in [
+            (0, vec![("shuffle_chests", "all")]),
+            (1, vec![("shuffle_chests", "all"), ("shuffle_songs", "anywhere"), ("shuffle_smallkeys", "keysanity")]),
+        ] {
+            let seed: SeedFile = seed_of(&d, &set, &format!("foolish {n}"));
+            for l in seed.placements.keys() {
+                assert!(area_of(&d, l).is_some(), "{l} has no area");
+            }
+            let a: Areas = areas(&d, &seed);
+            for f in a.fool.iter().chain(a.hero.iter()) {
+                assert!(known.contains(f.as_str()), "{f}");
+            }
+            for f in &a.fool {
+                assert!(!a.hero.contains(f), "{f} is both");
+                for (loc, item) in &seed.placements {
+                    if area_of(&d, loc).as_deref() == Some(f.as_str()) {
+                        assert!(!valuable(&d, item, f), "{f} is foolish but {loc} holds {item}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -440,7 +560,7 @@ mod tests {
         for f in &a.fool {
             for (loc, item) in &seed.placements {
                 if area_of(&d, loc).as_deref() == Some(f.as_str()) {
-                    assert!(!valuable(&d, item), "{f} is foolish but {loc} holds {item}");
+                    assert!(!valuable(&d, item, f), "{f} is foolish but {loc} holds {item}");
                 }
             }
         }

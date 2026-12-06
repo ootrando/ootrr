@@ -9,9 +9,11 @@ use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::staging::{rewrite, Out};
 
+pub mod area;
 pub mod jokes;
 pub mod mix;
 
+pub use area::area_of;
 pub use mix::{pick, spread, Said};
 
 pub const FILE: &str = "EventFlowMsg/GossipStone.msbt";
@@ -48,74 +50,10 @@ pub const SKIP: [&str; 12] = [
 ];
 pub const MINOR: [&str; 4] = ["Piece of Heart", "Piece of Heart (Out of Logic)", "Piece of Heart (Treasure Chest Game)", "Heart Container"];
 
-const PREFIXES: [(&str, &str); 22] = [
-    ("KF ", "Kokiri Forest"),
-    ("LW ", "the Lost Woods"),
-    ("SFM ", "the Sacred Forest Meadow"),
-    ("HF ", "Hyrule Field"),
-    ("LH ", "Lake Hylia"),
-    ("GV ", "Gerudo Valley"),
-    ("GF ", "the Gerudo Fortress"),
-    ("Wasteland ", "the Haunted Wasteland"),
-    ("Colossus ", "the Desert Colossus"),
-    ("DC ", "the Desert Colossus"),
-    ("Market ", "the Market"),
-    ("HC ", "Hyrule Castle"),
-    ("Kak ", "Kakariko Village"),
-    ("Graveyard ", "the Graveyard"),
-    ("DMT ", "Death Mountain"),
-    ("DMC ", "Death Mountain Crater"),
-    ("GC ", "Goron City"),
-    ("ZR ", "Zora's River"),
-    ("ZD ", "Zora's Domain"),
-    ("ZF ", "Zora's Fountain"),
-    ("LLR ", "Lon Lon Ranch"),
-    ("ToT ", "the Temple of Time"),
-];
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hint {
     pub item: String,
     pub place: String,
-}
-
-const THE: [&str; 16] = [
-    "Lost Woods",
-    "Market",
-    "Graveyard",
-    "Deku Tree",
-    "Ganon's Castle",
-    "Forest Temple",
-    "Fire Temple",
-    "Water Temple",
-    "Shadow Temple",
-    "Spirit Temple",
-    "Bottom of the Well",
-    "Ice Cavern",
-    "Gerudo Training Ground",
-    "Haunted Wasteland",
-    "Desert Colossus",
-    "Sacred Forest Meadow",
-];
-
-fn place_name(a: &str) -> String {
-    if THE.contains(&a) {
-        format!("the {a}")
-    } else if a == "Outside Ganon's Castle" {
-        "the area outside Ganon's Castle".to_string()
-    } else {
-        a.to_string()
-    }
-}
-
-pub fn area_of(d: &Data, loc: &str) -> Option<String> {
-    if let Some(a) = crate::scrubs_b::logic::area(loc) {
-        return Some(place_name(a));
-    }
-    if let Some(l) = d.cat.by_name(loc) {
-        return Some(place_name(&l.area));
-    }
-    PREFIXES.iter().find(|(p, _)| loc.starts_with(p)).map(|(_, n)| n.to_string())
 }
 
 pub fn item_text(name: &str) -> String {
@@ -418,14 +356,26 @@ mod tests {
     }
 
     #[test]
-    fn other_locations_keep_their_hint_area() {
+    fn a_location_nothing_else_knows_is_placed_by_its_name() {
         let d: Data = Data::load().unwrap();
         for l in &d.cat.locs {
-            assert_eq!(area_of(&d, &l.name), Some(place_name(&l.area)), "{}", l.name);
+            assert!(area_of(&d, &l.name).is_some(), "{}", l.name);
         }
-        assert_eq!(area_of(&d, "HF Made Up Spot").as_deref(), Some("Hyrule Field"));
-        assert_eq!(area_of(&d, "LW Made Up Spot").as_deref(), Some("the Lost Woods"));
-        for n in ["Dodongos Cavern Made Up Spot", "Bottom of the Well Made Up Spot", "Shadow Temple Made Up Spot", "Nowhere", "Business Scrub"] {
+        for (n, want) in [
+            ("HF Made Up Spot", "Hyrule Field"),
+            ("LW Made Up Spot", "the Lost Woods"),
+            ("GF Made Up Spot", "the Gerudo Fortress"),
+            ("Hideout Made Up Spot", "the Gerudo Fortress"),
+            ("DMT Made Up Spot", "Death Mountain Trail"),
+            ("OGC Made Up Spot", "the area outside Ganon's Castle"),
+            ("Dodongos Cavern Made Up Spot", "Dodongo's Cavern"),
+            ("Bottom of the Well Made Up Spot", "the Bottom of the Well"),
+            ("Shadow Temple Made Up Spot", "the Shadow Temple"),
+            ("Ganons Castle Made Up Spot", "Ganon's Castle"),
+        ] {
+            assert_eq!(area_of(&d, n).as_deref(), Some(want), "{n}");
+        }
+        for n in ["Nowhere", "Business Scrub"] {
             assert_eq!(area_of(&d, n), None, "{n}");
         }
     }

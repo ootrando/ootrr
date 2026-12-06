@@ -83,6 +83,7 @@ fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 fn key_log(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     let mut kp: crate::key_log::Plan = crate::key_log::plan(c.d, c.seed, c.p.souls)?;
     kp.events = crate::quest_events::plan(c.p);
+    kp.triforce = c.p.triforce.as_ref().map(|h| (h.goal, h.ganon));
     crate::key_log::stage(rf, more, &kp)
 }
 

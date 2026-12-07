@@ -184,8 +184,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let poe: bool = flag(POE);
     let big_chests: bool = flag(chest_anim::SETTING);
     let blocks: bool = flag(blocks::SETTING);
-    // More owl rides was retired (settings::list::RETIRED): always off, also for old settings.
-    let owls: bool = false;
+    let owls: bool = flag(owl::SETTING);
     let suns_skulls: bool = flag(night_skulls::SUNS);
     let any_fish: bool = true;
     let free_scarecrow: bool = flag(scarecrow::SETTING);
@@ -405,6 +404,20 @@ mod tests {
         assert!(o.big_chests && o.any());
         assert_eq!(o.notes()[0], chest_anim::NOTE);
         assert_eq!(o.notes().len(), 1 + ALWAYS_NOTES);
+    }
+
+    #[test]
+    fn the_owls_setting_turns_the_town_owls_on_and_the_old_one_stays_retired() {
+        let mut s: Settings = quiet();
+        let mut bad: Vec<String> = Vec::new();
+        assert!(!read(&s, &mut bad).owls);
+        s.set(owl::SETTING, Value::Bool(true)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty());
+        assert!(o.owls && o.any());
+        assert_eq!(o.notes()[0], owl::NOTE);
+        assert!(crate::settings::list::retired_num(owl::OLD.0).is_some() && crate::settings::list::retired_id(owl::OLD.1));
+        assert!(crate::settings::list::retired_num(owl::NUM).is_none() && !crate::settings::list::retired_id(owl::SETTING));
     }
 
     fn dump() -> Option<std::path::PathBuf> {

@@ -27,7 +27,7 @@ pub struct Ctx<'a> {
 
 pub type Stage = fn(&mut Romfs, &Ctx, &mut Vec<Out>) -> Res<()>;
 
-pub const STAGES: [(&str, Stage); 44] = [
+pub const STAGES: [(&str, Stage); 45] = [
     ("boss heart chests", boss_hearts),
     ("trap chests", trap_chests),
     ("songs", songs),
@@ -67,12 +67,24 @@ pub const STAGES: [(&str, Stage); 44] = [
     ("starting items", start_items),
     ("dpad items", dpad),
     ("pot rows", pot_rows),
+    ("town owl flags", town_owls),
     ("triforce hunt", triforce),
     ("start defaults", start_defaults),
     ("scrub rows", scrub_rows),
     ("debug location names", debug_names),
     ("threads of time keys", key_log),
 ];
+
+fn town_owls(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
+    if !c.p.qol.owls {
+        return Ok(());
+    }
+    crate::triforce::late(rf, c.work, more, crate::chest_slot::LIST, |raw: &[u8]| {
+        let mut y: crate::byml::Byml = crate::byml::Byml::parse(raw)?;
+        crate::ap::saved::add_bools(&mut y, &crate::qol::owl::seen_flags())?;
+        y.write()
+    })
+}
 
 fn triforce(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     match c.p.triforce {

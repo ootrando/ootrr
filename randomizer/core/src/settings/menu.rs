@@ -883,6 +883,7 @@ pub const MENU: &[Page] = &[
         ],
     },
     Page { id: "sot_swap", label: "Song of Time Age Swap", heading: IN_DEV, sections: &[sec("Song of Time Age Swap", &[crate::sot_swap::SETTING])] },
+    Page { id: "town_owls", label: "Owls in every town", heading: IN_DEV, sections: &[sec("Travel", &[crate::qol::owl::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {

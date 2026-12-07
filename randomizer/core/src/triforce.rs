@@ -520,7 +520,7 @@ pub fn list_file(raw: &[u8], h: Hunt) -> Res<Vec<u8>> {
     y.write()
 }
 
-fn late(rf: &mut Romfs, work: &std::path::Path, more: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
+pub fn late(rf: &mut Romfs, work: &std::path::Path, more: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
     if let Some(i) = more.iter().position(|o| o.path == path) {
         let id: Option<u32> = crate::flow_locations::dict_id(&more[i].z);
         let raw: Vec<u8> = rf.zs.decompress(&more[i].z)?;

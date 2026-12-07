@@ -14,7 +14,7 @@ pub const RETIRED: [(u16, &str); 15] = [
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
-    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
+    crate::qol::owl::OLD,
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -749,6 +749,10 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(42, "faster_chests", "world", "Faster item pickups", false)
             .tip("Shorter chest and item-get scenes. Big chests open like small ones."),
+    );
+    s.push(
+        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "Owls in every town", false)
+            .tip("An owl in Kokiri Forest, Castle Town, Kakariko Village, Goron City, Zora's Domain and Lake Hylia carries you to any of the others whose owl you have talked to. Child and adult Link keep separate lists. A gold rupee floats over an owl you have not talked to. Partly tested in game."),
     );
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)

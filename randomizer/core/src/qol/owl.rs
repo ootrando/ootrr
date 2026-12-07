@@ -27,7 +27,7 @@ pub const LAKE_OWL: &str = "Npc_Kaepora_LakeHylia";
 pub const PRESENCE: &str = "Presence";
 pub const SEED: &str = "ootrr owl warps";
 pub const PREFIX: &str = "OOTRROwl";
-pub const NOTE: &str = "The owls on the Death Mountain Trail and at Lake Hylia stay for the whole game. A new owl stands in Kokiri Forest, Hyrule Castle Town, Kakariko Village, Goron City, Zora's Domain and outside the Lake Hylia laboratory. Talking to one marks that place, and each owl takes you to the other marked places of your current age. Partly tested in the game.";
+pub const NOTE: &str = "The owls on the Death Mountain Trail and at Lake Hylia stay for the whole game. A new owl stands in Kokiri Forest, Hyrule Castle Town, Kakariko Village, Goron City, Zora's Domain and outside the Lake Hylia laboratory. Talking to one marks that place, and each owl takes you to the other marked places of your current age.";
 
 pub const KOKIRI_SPOT: [f32; 3] = [-77.51, 115.41, -41.68];
 pub const KOKIRI_TURN: f32 = 0.84;

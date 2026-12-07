@@ -752,7 +752,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "Owls in every town", false)
-            .tip("An owl in Kokiri Forest, Castle Town, Kakariko Village, Goron City, Zora's Domain and Lake Hylia carries you to any of the others whose owl you have talked to. Child and adult Link keep separate lists. A gold rupee floats over an owl you have not talked to. Partly tested in game."),
+            .tip("An owl in Kokiri Forest, Castle Town, Kakariko Village, Goron City, Zora's Domain and Lake Hylia carries you to any of the others whose owl you have talked to. Child and adult Link keep separate lists. A gold rupee floats over an owl you have not talked to."),
     );
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)

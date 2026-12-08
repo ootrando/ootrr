@@ -1,4 +1,4 @@
-const FILES: [(&str, &str, &str); 19] = [
+const FILES: [(&str, &str, &str); 20] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
@@ -9,6 +9,7 @@ const FILES: [(&str, &str, &str); 19] = [
     ("/deps.js", "text/javascript; charset=utf-8", include_str!("../page/deps.js")),
     ("/side.js", "text/javascript; charset=utf-8", include_str!("../page/side.js")),
     ("/data.js", "text/javascript; charset=utf-8", include_str!("../page/data.js")),
+    ("/editor.js", "text/javascript; charset=utf-8", include_str!("../page/editor.js")),
     ("/shell.js", "text/javascript; charset=utf-8", include_str!("../page/shell.js")),
     ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
     ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),
@@ -55,7 +56,7 @@ mod tests {
             assert!(get(&format!("/{f}")).is_some(), "{f}");
             n += 1;
         }
-        assert_eq!(n, 10);
+        assert_eq!(n, 11);
         assert!(get("/graph/logic-graphs.html").is_some());
         assert!(get("/../Cargo.toml").is_none());
         assert!(get("/index.html").is_some());

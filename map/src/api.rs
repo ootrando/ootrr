@@ -320,6 +320,7 @@ impl Api {
                 let mk: Option<PB> = self.modkit.clone();
                 Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
             }
+            "/api/editor/catalog" => Answer::json(&crate::editor::catalog()?),
             path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
                 let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
                 Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
@@ -365,6 +366,12 @@ impl Api {
             "/api/deps" => {
                 let node: &str = body::text(&j, "ref")?;
                 Answer::json(&seeds::chosen(&j)?.deps(self.data()?, self.words()?, node)?)
+            }
+            "/api/editor/apply" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("logic edits are accepted from this program's own page only"));
+                }
+                Answer::json(&crate::editor::apply_edits(&j)?)
             }
             _ => return Err(Fail::new(404, "no such endpoint")),
         })

@@ -2,28 +2,46 @@
   "use strict";
   let currentTab = "map";
   let graphLoaded = false;
+  let pendingGraphCb = null;
 
   const byId = id => document.getElementById(id);
 
-  function switchTab(tab) {
-    currentTab = tab;
-    const isMap = tab === "map", isGraph = tab === "graph", isData = tab === "data";
-    document.body.dataset.tab = tab;
-    byId("tab-map").classList.toggle("on", isMap);
-    byId("tab-graph").classList.toggle("on", isGraph);
-    byId("tab-data").classList.toggle("on", isData);
-    byId("side").style.display = isMap ? "" : "none";
-    byId("app").classList.toggle("full-pane", !isMap);
-    byId("view").style.display = isMap ? "" : "none";
-    byId("deps").style.display = "none";
-    byId("panel-graph").style.display = isGraph ? "flex" : "none";
-    byId("panel-data").style.display = isData ? "flex" : "none";
-    if (isGraph) ensureGraphFrame();
-    if (isData && window.DataStudio) window.DataStudio.open();
-    if (isMap && window.mapview && window.mapview.draw) setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
+  function closeMapPops() {
+    document.querySelectorAll(".m-pop").forEach(p => { p.style.display = "none"; });
+    document.querySelectorAll("#map-ribbon button[data-pop]").forEach(b => b.classList.remove("on"));
   }
 
-  let pendingGraphCb = null;
+  function toggleMapPop(btn) {
+    const id = btn.dataset.pop, pop = byId(id);
+    if (!pop) return;
+    const wasOpen = pop.style.display === "block";
+    closeMapPops();
+    if (wasOpen) return;
+    const r = btn.getBoundingClientRect();
+    pop.style.display = "block";
+    const w = pop.offsetWidth || 320;
+    pop.style.top = Math.round(r.bottom + 4) + "px";
+    pop.style.left = Math.max(8, Math.min(Math.round(r.left), window.innerWidth - w - 10)) + "px";
+    btn.classList.add("on");
+  }
+
+  function switchTab(tab) {
+    currentTab = tab;
+    closeMapPops();
+    const tabs = ["map", "graph", "data", "logic", "settings"];
+    document.body.dataset.tab = tab;
+    tabs.forEach(t => {
+      const b = byId("tab-" + t), p = byId("panel-" + t);
+      if (b) b.classList.toggle("on", t === tab);
+      if (p) p.style.display = t === tab ? "flex" : "none";
+    });
+    if (tab === "graph") ensureGraphFrame();
+    if (tab === "data" && window.DataStudio) window.DataStudio.open();
+    if (tab === "logic" && window.LogicEditor) window.LogicEditor.open();
+    if (tab === "map" && window.mapview && window.mapview.draw) {
+      setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
+    }
+  }
 
   function ensureGraphFrame(cb) {
     const f = byId("graph-frame");
@@ -91,19 +109,37 @@
     if (window.DataStudio) window.DataStudio.open(sub, filter);
   }
 
+  function openLogic(opts) {
+    opts = opts || {};
+    switchTab("logic");
+    if (window.LogicEditor) window.LogicEditor.open(opts);
+    if (opts.dep && typeof depRoot === "function") depRoot(opts.dep);
+  }
+
   window.DevTools = {
     switchTab,
     openMapActor,
     openGraph,
     openGraphKind,
     openData,
+    openLogic,
+    closeMapPops,
     currentTab: () => currentTab
   };
 
   document.addEventListener("DOMContentLoaded", () => {
-    const tm = byId("tab-map"), tg = byId("tab-graph"), td = byId("tab-data");
-    if (tm) tm.addEventListener("click", () => switchTab("map"));
-    if (tg) tg.addEventListener("click", () => switchTab("graph"));
-    if (td) td.addEventListener("click", () => switchTab("data"));
+    ["map", "graph", "data", "logic", "settings"].forEach(t => {
+      const b = byId("tab-" + t);
+      if (b) b.addEventListener("click", () => switchTab(t));
+    });
+    document.querySelectorAll("#map-ribbon button[data-pop]").forEach(b => {
+      b.addEventListener("click", e => { e.stopPropagation(); toggleMapPop(b); });
+    });
+    document.addEventListener("click", e => {
+      if (!e.target.closest || (!e.target.closest(".m-pop") && !e.target.closest("#map-ribbon button[data-pop]"))) closeMapPops();
+    });
+    window.addEventListener("keydown", e => { if (e.key === "Escape") closeMapPops(); });
+    const mapsEl = byId("maps");
+    if (mapsEl) mapsEl.addEventListener("click", () => setTimeout(closeMapPops, 40));
   });
 })();

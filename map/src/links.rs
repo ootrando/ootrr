@@ -50,6 +50,7 @@ fn members(list: &[Node], key: Option<&str>, known: &BS<u64>) -> Vec<u64> {
     out
 }
 
+#[cfg(test)]
 pub fn read(docs: [Option<&Node>; 2]) -> Links {
     let docs: Vec<&Node> = docs.into_iter().flatten().collect();
     read_slice(&docs)

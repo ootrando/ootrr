@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  const D = { loaded: false, loading: false, sub: "kinds", q: "", map: "", sort: "", asc: true, data: null };
+  const D = { loaded: false, loading: false, sub: "kinds", q: "", map: "", goal: "all", sort: "", asc: true, data: null, checks: [] };
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
@@ -31,7 +31,8 @@
       ]);
       if (!r.ok) throw new Error("HTTP " + r.status);
       D.data = await r.json();
-      D.checks = (cr && cr.ok) ? await cr.json() : [];
+      const cj = (cr && cr.ok) ? await cr.json() : {};
+      D.checks = Array.isArray(cj) ? cj : (cj.checks || []);
       D.loaded = true;
       fillMaps();
       renderSources();
@@ -50,7 +51,7 @@
     box.replaceChildren(
       mk("span", { className: "dt-pill ok", textContent: "romfs live" }),
       s.mod ? mk("span", { className: "dt-pill mod", textContent: "mod: " + s.mod }) : null,
-      s.modkit ? mk("span", { className: "dt-pill mk", textContent: "modkit notes" }) : mk("span", { className: "dt-pill dim", textContent: "standalone (no modkit)" })
+      s.modkit ? mk("span", { className: "dt-pill mk", textContent: "modkit goal & notes" }) : mk("span", { className: "dt-pill dim", textContent: "standalone" })
     );
   }
 
@@ -66,20 +67,76 @@
 
   function cmp(a, b) {
     if (typeof a === "number" && typeof b === "number") return a - b;
+    if (typeof a === "boolean" && typeof b === "boolean") return (a ? 1 : 0) - (b ? 1 : 0);
     return String(a || "").localeCompare(String(b || ""));
+  }
+
+  const WEAPONS = [
+    ["sword", "Sword"], ["bomb", "Bomb"], ["boomerang", "Boomerang"], ["stick", "Stick"], ["slingshot", "Slingshot"],
+    ["hammer", "Hammer"], ["dins_fire", "Din's Fire"], ["hookshot", "Hookshot"], ["shield", "Shield"], ["bow", "Bow"]
+  ];
+
+  function killCell(r, w) {
+    const v = r.kills && r.kills[w];
+    if (v === true) return mk("span", { className: "dt-pill ok", textContent: "yes" });
+    if (v === false) return mk("span", { className: "dt-pill dim", textContent: "no" });
+    return mk("span", { className: "soft", textContent: "—" });
+  }
+
+  function passGoal(r) {
+    if (D.goal === "all") return true;
+    if (D.goal === "goal" || D.goal === "kills") return !!r.in_goal;
+    if (D.goal === "out") return !r.in_goal;
+    if (D.goal === "done") return r.status === "placed" || r.status === "swapped";
+    if (D.goal === "fix") return r.status === "needs fixing";
+    if (D.goal === "todo") return r.status === "in scope, not yet";
+    if (D.goal === "custom") return !!r.custom;
+    return true;
+  }
+
+  function statusPill(st) {
+    const cls = st === "placed" || st === "swapped" ? "ok" : st === "needs fixing" ? "mod" : st === "in scope, not yet" ? "mk" : "dim";
+    return mk("span", { className: "dt-pill " + cls, textContent: st || "-" });
+  }
+
+  function goalPill(v) {
+    return mk("span", { className: "dt-pill " + (v ? "ok" : "dim"), textContent: v ? "in goal" : "out" });
   }
 
   function tableSpec() {
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
-      let rows = (D.data.kinds || []).filter(r => !q || (r.kind + " " + r.name + " " + r.family + " " + r.base).toLowerCase().includes(q));
+      const base = D.data.kinds || [];
+      let rows = base.filter(r => passGoal(r) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + r.reason + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      if (D.goal === "kills") {
+        return {
+          base,
+          cols: [
+            { k: "name", l: "Name" },
+            { k: "kind", l: "Actor Kind" },
+            ...WEAPONS.map(([w, lbl]) => ({ k: "k_" + w, l: lbl, sortVal: r => { const v = r.kills && r.kills[w]; return v === true ? 2 : v === false ? 1 : 0; }, fmt: r => killCell(r, w) })),
+            { k: "pairs", l: "Pairs" },
+            { k: "can_kill", l: "can_kill", fmt: r => r.can_kill ? mk("span", { textContent: r.can_kill }) : mk("span", { className: "dt-pill warn", textContent: "no can_kill" }) },
+            { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
+              btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
+              btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Placements to this enemy kind")
+            ) }
+          ],
+          rows
+        };
+      }
       return {
+        base,
         cols: [
           { k: "name", l: "Name" },
           { k: "kind", l: "Actor Kind" },
+          { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
+          { k: "status", l: "Status", fmt: r => statusPill(r.status) },
           { k: "custom", l: "Source", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
-          { k: "placements", l: "Placements" },
-          { k: "maps", l: "Maps" },
+          { k: "family", l: "Family" },
+          { k: "rank", l: "Rank", fmt: r => r.rank ? String(r.rank) : "" },
+          { k: "placements", l: "Count" },
+          { k: "reason", l: "Note" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
             btn("Pack / AI", "dt-btn hot", () => window.DevTools.openGraphKind(r.kind), "Open actor pack & Blueprint AI graphs"),
             btn("Placements", "dt-btn", () => window.DevTools.openData("placements", r.kind), "Filter Placements to this enemy kind")
@@ -89,14 +146,18 @@
       };
     }
     if (D.sub === "placements") {
-      let rows = (D.data.placements || []).filter(r => (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
+      const base = D.data.placements || [];
+      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.kind + " " + r.map + " " + r.hash + " " + r.scope + " " + r.status + " " + r.reason + " " + (r.groups || []).join(" ")).toLowerCase().includes(q)));
       return {
+        base,
         cols: [
           { k: "kind", l: "Enemy Kind" },
           { k: "map", l: "Map" },
-          { k: "file", l: "Layer", fmt: r => mk("span", { className: "dt-pill dim", textContent: r.file }) },
+          { k: "in_goal", l: "Goal", fmt: r => goalPill(r.in_goal) },
+          { k: "status", l: "Status", fmt: r => statusPill(r.status) },
+          { k: "scope", l: "Scope", fmt: r => mk("span", { className: "dt-pill dim", textContent: r.scope || "enemy" }) },
           { k: "pos", l: "Position", fmt: r => (r.pos || []).map(v => Number(v).toFixed(1)).join(", ") },
-          { k: "hash", l: "Hash" },
+          { k: "reason", l: "Note" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => {
             const g0 = (r.groups || [])[0];
             return mk("div", { className: "dt-acts" },
@@ -110,11 +171,15 @@
       };
     }
     if (D.sub === "groups") {
-      let rows = (D.data.groups || []).filter(r => (!mp || r.map === mp) && (!q || (r.logic + " " + r.map + " " + r.enemies + " " + r.key).toLowerCase().includes(q)));
+      const base = D.data.groups || [];
+      let rows = base.filter(r => passGoal(r) && (!mp || r.map === mp) && (!q || (r.logic + " " + r.map + " " + r.enemies + " " + r.key).toLowerCase().includes(q)));
       return {
+        base,
         cols: [
           { k: "map", l: "Map" },
           { k: "logic", l: "Logic Module" },
+          { k: "in_goal", l: "Gate", fmt: r => goalPill(r.in_goal) },
+          { k: "status", l: "Status", fmt: r => statusPill(r.status) },
           { k: "enemies", l: "Enemies" },
           { k: "refs", l: "Actors" },
           { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
@@ -125,20 +190,49 @@
         rows
       };
     }
-    const checks = Array.isArray(D.checks) ? D.checks : [];
-    let rows = checks.filter(c => (!mp || (c.maps || []).includes(mp)) && (!q || (c.n + " " + c.area + " " + (c.h || []).join(" ")).toLowerCase().includes(q)));
+    const base = Array.isArray(D.checks) ? D.checks : [];
+    let rows = base.filter(c => (!mp || (c.maps || []).includes(mp)) && (!q || (c.n + " " + c.area + " " + (c.h || []).join(" ")).toLowerCase().includes(q)));
     return {
+      base: null,
       cols: [
         { k: "n", l: "Check" },
         { k: "area", l: "Area" },
         { k: "maps", l: "Maps", fmt: r => (r.maps || []).join(", ") },
         { k: "_act", l: "Open in", nosort: true, fmt: r => mk("div", { className: "dt-acts" },
           btn("Map", "dt-btn hot", () => { window.DevTools.switchTab("map"); if (typeof openCheck === "function") openCheck(r.n); }, "Show check on 3D Map"),
-          btn("Deps", "dt-btn", () => { window.DevTools.switchTab("map"); if (typeof depShow === "function") depShow("check:" + r.n); }, "Show dependency tree")
+          btn("Logic", "dt-btn", () => window.DevTools.openLogic({ sub: "deps", dep: "check:" + r.n }), "Show dependency tree in Logic tab")
         ) }
       ],
       rows
     };
+  }
+
+  function renderGoalStrip(base) {
+    const box = byId("dt-goalbar");
+    if (!box) return;
+    if (!base) { box.style.display = "none"; return; }
+    box.style.display = "flex";
+    const cGoal = base.filter(r => r.in_goal).length;
+    const cDone = base.filter(r => r.status === "placed" || r.status === "swapped").length;
+    const cFix = base.filter(r => r.status === "needs fixing").length;
+    const cTodo = base.filter(r => r.status === "in scope, not yet").length;
+    const cOut = base.length - cGoal;
+    const cCust = base.filter(r => r.custom).length;
+    const chips = [
+      ["all", "All (" + base.length + ")"],
+      ["goal", "In Goal (" + cGoal + ")"],
+      ["done", (D.sub === "kinds" ? "Placed" : "Swapped") + " (" + cDone + ")"],
+      ["fix", "Needs Fixing (" + cFix + ")"],
+      ["todo", "Not Yet (" + cTodo + ")"],
+      ["out", "Out of Scope (" + cOut + ")"]
+    ];
+    if (D.sub === "kinds" && cCust) chips.push(["custom", "Custom (" + cCust + ")"]);
+    if (D.sub === "kinds") chips.push(["kills", "Kill Tracker (" + cGoal + ")"]);
+    box.replaceChildren(...chips.map(([k, label]) => {
+      const b = mk("button", { className: "dt-chip" + (D.goal === k ? " on" : ""), textContent: label });
+      b.addEventListener("click", () => { D.goal = k; render(); });
+      return b;
+    }));
   }
 
   function render() {
@@ -146,8 +240,13 @@
     if (!wrap || !D.data) return;
     document.querySelectorAll("#dt-subtabs button").forEach(b => b.classList.toggle("on", b.dataset.sub === D.sub));
     const spec = tableSpec();
+    renderGoalStrip(spec.base);
     let rows = spec.rows.slice();
-    if (D.sort) rows.sort((a, b) => (D.asc ? 1 : -1) * cmp(a[D.sort], b[D.sort]));
+    if (D.sort) {
+      const col = spec.cols.find(c => c.k === D.sort);
+      const val = col && col.sortVal ? col.sortVal : r => r[D.sort];
+      rows.sort((a, b) => (D.asc ? 1 : -1) * cmp(val(a), val(b)));
+    }
     const shown = rows.slice(0, 400);
     if (status) status.textContent = shown.length + (rows.length > shown.length ? " of " + rows.length : "") + " rows";
     const thead = mk("thead", {}, mk("tr", {}, ...spec.cols.map(c => {
@@ -164,12 +263,12 @@
 
   function initDataTab() {
     document.querySelectorAll("#dt-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { D.sub = b.dataset.sub; D.sort = ""; D.asc = true; render(); });
+      b.addEventListener("click", () => { D.sub = b.dataset.sub; D.goal = "all"; D.sort = ""; D.asc = true; render(); });
     });
     const q = byId("dt-q"), mp = byId("dt-map"), clr = byId("dt-clear");
     if (q) q.addEventListener("input", () => { D.q = q.value; render(); });
     if (mp) mp.addEventListener("change", () => { D.map = mp.value; render(); });
-    if (clr) clr.addEventListener("click", () => { D.q = ""; D.map = ""; if (q) q.value = ""; if (mp) mp.value = ""; render(); });
+    if (clr) clr.addEventListener("click", () => { D.q = ""; D.map = ""; D.goal = "all"; if (q) q.value = ""; if (mp) mp.value = ""; render(); });
   }
 
   window.DataStudio = {

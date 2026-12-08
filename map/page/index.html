@@ -9,29 +9,18 @@
 :root { color-scheme: dark; --bg: #14171d; --panel: #1d222b; --line: #363d4a; --text: #e4e8ef; --soft: #9aa3b2; --hot: #6aa0ff; --warn: #ff9f1a; --ok: #3ddc84; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
-#app { display: grid; grid-template-columns: 296px 1fr; height: 100%; }
-#app.full-pane { grid-template-columns: 1fr; }
-#side { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
-#side section { padding: 8px 10px; border-bottom: 1px solid var(--line); }
-#sidehead { position: sticky; top: 0; z-index: 3; background: var(--panel); flex: none; }
-#sidehead section { border-bottom: 0; }
-#side > div { flex: none; }
-#ltabs { display: flex; gap: 4px; padding: 0 10px 6px; border-bottom: 1px solid var(--line); }
-#ltabs button { flex: 1; border-radius: 5px; }
-#side details.sec { padding: 0 10px; border-bottom: 1px solid var(--line); }
-#side details.sec > summary { cursor: pointer; padding: 7px 0; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); font-weight: 600; }
-#side details.sec > .body { padding: 0 0 8px; }
-#notesum { color: var(--warn) !important; }
-#help { display: none; position: absolute; left: 8px; top: 44px; width: 330px; max-width: calc(100% - 16px); z-index: 6; background: #1d222bf5; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); padding: 8px 10px; }
-#filters h4 { margin: 8px 0 2px; font-size: 12px; color: var(--text); }
-#filters h5 { margin: 5px 0 1px; font-size: 11px; font-weight: 600; color: var(--soft); }
-#maps { height: 180px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
-#maps div { padding: 3px 8px; cursor: pointer; white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; }
-#maps div:hover { background: #262d38; }
-#maps div.on { background: var(--hot); color: #06121f; font-weight: 600; }
-#maps div span { opacity: .75; }
-input[type=text], input[type=search] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; }
-input[type=text]:focus, input[type=search]:focus { outline: none; border-color: var(--hot); }
+#app { display: flex; flex-direction: column; height: 100%; }
+
+/* Top primary navigation bar — stationary across all 5 tabs */
+#tabs { display: flex; gap: 4px; align-items: center; padding: 5px 12px 0; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#tabs .brand { font-weight: 700; font-size: 13px; letter-spacing: .02em; color: var(--text); margin-right: 12px; padding-bottom: 5px; }
+#tabs button { border: 0; border-radius: 5px 5px 0 0; border-bottom: 2px solid transparent; background: transparent; padding: 5px 14px; color: var(--soft); }
+#tabs button:hover { color: var(--text); background: #262c36; }
+#tabs button.on { background: var(--bg); color: var(--hot); border-bottom-color: var(--hot); font-weight: 600; }
+
+/* Shared form controls */
+input[type=text], input[type=search], input[type=number] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; }
+input[type=text]:focus, input[type=search]:focus, input[type=number]:focus { outline: none; border-color: var(--hot); }
 button { background: #262c36; color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 3px 9px; font: inherit; cursor: pointer; }
 button:hover { border-color: var(--hot); }
 button.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
@@ -40,77 +29,63 @@ label { display: flex; gap: 6px; align-items: center; padding: 1px 0; cursor: po
 label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-nums; }
 .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; border: 1px solid #000; }
 .soft { color: var(--soft); }
+.warn { color: var(--warn); }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 5px; }
+h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); font-weight: 600; }
 button.warpbtn { background: #1f7a4d; border-color: #2fb575; color: #fff; }
 button.teleportbtn { background: #8a4b12; border-color: #d9822b; color: #fff; }
 button.dt-linkbtn { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; font-size: 12px; }
 button.dt-linkbtn:hover { background: #2d4c73; }
 #warpbox { margin: 6px 0; } #warpbox div:empty { display: none; } #warpbox button:disabled, .teleportbtn:disabled { opacity: .5; cursor: not-allowed; }
-#notes { max-height: 150px; overflow-y: auto; } #notes:empty { display: none; }
+
+/* Map tab + folded top ribbon */
+#panel-map { display: flex; flex: 1; min-height: 0; flex-direction: column; position: relative; }
+#map-ribbon { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 5px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#map-ribbon #q { width: 250px; max-width: 100%; }
+#map-ribbon #qn { font-size: 11.5px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#notesum { color: var(--warn); border-color: var(--warn); }
+#msel-bar { display: none; gap: 6px; align-items: center; margin-left: auto; }
+.m-pop { display: none; position: fixed; z-index: 20; width: 320px; max-width: calc(100vw - 16px); max-height: min(72vh, 560px); overflow-y: auto; background: #1d222bfa; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.55); padding: 10px; }
+.m-pop input[type=text] { width: 100%; }
+#pop-show { width: 350px; }
+#maps { height: 240px; overflow-x: hidden; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#maps div { padding: 3px 8px; cursor: pointer; white-space: nowrap; display: flex; justify-content: space-between; gap: 6px; }
+#maps div:hover { background: #262d38; }
+#maps div.on { background: var(--hot); color: #06121f; font-weight: 600; }
+#maps div span { opacity: .75; }
+#found, #reachlist { max-height: 240px; overflow-y: auto; margin-top: 6px; }
+#found div { padding: 3px 5px; cursor: pointer; border-bottom: 1px solid var(--line); }
+#found div:hover { background: #2a303a; }
+#filters h4 { margin: 8px 0 2px; font-size: 12px; color: var(--text); }
+#filters h5 { margin: 5px 0 1px; font-size: 11px; font-weight: 600; color: var(--soft); }
+#absent { margin-top: 6px; } #absent summary { cursor: pointer; } #absent div, #absent li { margin: 2px 0; overflow-wrap: anywhere; } #absent ol { margin: 2px 0; padding-left: 24px; }
+#notes { max-height: 220px; overflow-y: auto; } #notes:empty { display: none; }
 #notes div { color: var(--warn); margin: 3px 0; overflow-wrap: anywhere; }
-@media (max-width: 700px) { #app { grid-template-columns: 210px 1fr; } }
-#main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
-#tabs { display: flex; gap: 4px; align-items: center; padding: 5px 10px 0; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
-#tabs .brand { font-weight: 700; font-size: 13px; letter-spacing: .02em; color: var(--text); margin-right: 10px; padding-bottom: 5px; }
-#tabs button { border: 0; border-radius: 5px 5px 0 0; border-bottom: 2px solid transparent; background: transparent; padding: 5px 14px; color: var(--soft); }
-#tabs button:hover { color: var(--text); background: #262c36; }
-#tabs button.on { background: var(--bg); color: var(--hot); border-bottom-color: var(--hot); font-weight: 600; }
+
+/* 3D Map viewport */
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
-#panel-graph { display: none; flex: 1; min-height: 0; flex-direction: column; }
-#graph-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
-#panel-data { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
-#dt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
-#dt-subtabs { display: flex; gap: 4px; }
-#dt-q { width: 260px; max-width: 100%; }
-#dt-sources { display: flex; gap: 5px; align-items: center; margin-left: auto; }
-#dt-status { color: var(--soft); font-size: 12px; }
-#dt-table { flex: 1; min-height: 0; overflow: auto; }
-.dt-grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.dt-grid th { position: sticky; top: 0; background: var(--panel); color: var(--soft); text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
-.dt-grid th.sortable { cursor: pointer; }
-.dt-grid th.sortable:hover { color: var(--text); }
-.dt-grid td { padding: 5px 10px; border-bottom: 1px solid #262c36; vertical-align: middle; }
-.dt-grid tbody tr:hover { background: #1e2430; }
-.dt-acts { display: flex; gap: 4px; flex-wrap: wrap; }
-.dt-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
-.dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
-.dt-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); }
-.dt-pill.ok { border-color: var(--ok); color: var(--ok); }
-.dt-pill.mod { border-color: var(--warn); color: var(--warn); }
-.dt-pill.mk { border-color: var(--hot); color: var(--hot); }
-.dt-pill.dim { color: var(--soft); }
-#deps { display: none; position: absolute; left: 0; right: 0; top: 30px; bottom: 0; z-index: 4; overflow-x: auto; overflow-y: auto; background: var(--bg); }
-#depin { padding: 10px 14px; max-width: 900px; }
-#depfound { max-height: 220px; overflow-y: auto; }
-#depfound div { padding: 2px 4px; cursor: pointer; border-bottom: 1px solid var(--line); }
-#depfound div:hover { background: #2a303a; }
-#deptree { margin-top: 10px; user-select: text; overflow-wrap: anywhere; }
-.dnode { margin: 2px 0; }
-.dnode > summary { cursor: pointer; }
-.dk { display: inline-block; min-width: 46px; font-size: 10px; text-transform: uppercase; color: var(--hot); }
-.dbody, .dkids { margin: 2px 0 4px 2px; padding-left: 8px; border-left: 1px solid var(--line); }
-#depin { min-width: 480px; }
-.dhead { color: var(--warn); margin-top: 3px; }
-.dgroup.all > .dhead { color: #4c9aff; }
-.dgroup.one > .dhead { color: #3fd0a0; }
-.dgroup.all > .dkids { border-left: 3px solid #4c9aff; }
-.dgroup.one > .dkids { border-left: 3px solid #3fd0a0; }
-#depkey { margin: 4px 0 6px; display: flex; gap: 14px; flex-wrap: wrap; }
-#depkey span { display: inline-block; padding-left: 8px; border-left: 3px solid; }
-#depkey .all { border-color: #4c9aff; } #depkey .one { border-color: #3fd0a0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
 #labels { pointer-events: none; }
-#bar { position: absolute; left: 8px; top: 8px; right: 8px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
+#bar { position: absolute; left: 8px; top: 8px; right: 42px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
 #bar > * { pointer-events: auto; }
-#status { position: absolute; left: 8px; bottom: 8px; background: #14171bd0; padding: 3px 8px; pointer-events: none; }
-#toast { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: #14171bf0; border: 1px solid var(--line); padding: 6px 12px; max-width: 70%; display: none; overflow-wrap: anywhere; pointer-events: none; z-index: 6; }
-#none { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: #4a1f1ff0; border: 1px solid #ff7b72; padding: 10px 16px; max-width: 70%; display: none; overflow-wrap: anywhere; font-size: 15px; }
-#cutbox { position: absolute; right: 8px; bottom: 8px; width: 80px; font-size: 11px; text-align: center; height: min(360px, calc(50% - 60px)); min-height: 130px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #14171bd0; border: 1px solid var(--line); padding: 5px 2px; font-variant-numeric: tabular-nums; }
+#help { display: none; position: absolute; left: 8px; top: 44px; width: 350px; max-width: calc(100% - 16px); z-index: 6; background: #1d222bf5; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); padding: 8px 10px; }
+#status { position: absolute; left: 8px; bottom: 8px; background: #14171bd0; padding: 3px 8px; border-radius: 4px; pointer-events: none; }
+#toast { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: #14171bf0; border: 1px solid var(--line); border-radius: 5px; padding: 6px 12px; max-width: 70%; display: none; overflow-wrap: anywhere; pointer-events: none; z-index: 6; }
+#none { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: #4a1f1ff0; border: 1px solid #ff7b72; border-radius: 5px; padding: 10px 16px; max-width: 70%; display: none; overflow-wrap: anywhere; font-size: 15px; }
+
+/* Ultra-thin height cutoff tucked into the right margin */
+#cutbox { position: absolute; right: 4px; top: 46px; bottom: 34px; width: 30px; font-size: 9.5px; line-height: 1.1; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 3px; background: #14171bc8; border: 1px solid var(--line); border-radius: 5px; padding: 4px 1px; font-variant-numeric: tabular-nums; z-index: 3; }
 #cutbox.off #cut { opacity: .45; }
-#cutv { min-height: 2.6em; }
-#cut { flex: 1; min-height: 0; width: 22px; writing-mode: vertical-lr; direction: rtl; cursor: pointer; }
-#card { position: absolute; right: 96px; top: 44px; width: 380px; max-width: calc(100% - 112px); max-height: calc(100% - 90px); overflow-y: auto; background: #1d222bf5; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); padding: 10px 12px; display: none; }
+#cutv { width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; font-size: 9px; color: var(--hot); }
+#cuthi, #cutlo { font-size: 9px; }
+#cut { flex: 1; min-height: 0; width: 16px; writing-mode: vertical-lr; direction: rtl; cursor: pointer; margin: 0; }
+#cutbox label { gap: 0; padding: 0; justify-content: center; }
+
+/* Actor details card */
+#card { position: absolute; right: 40px; top: 44px; width: 380px; max-width: calc(100% - 56px); max-height: calc(100% - 88px); overflow-y: auto; background: #1d222bf5; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); padding: 10px 12px; display: none; z-index: 4; }
+#card dl { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; margin: 6px 0; }
+#card dt { color: var(--soft); } #card dd { margin: 0; overflow-wrap: anywhere; user-select: text; white-space: pre-line; }
 #needs { margin: 6px 0; user-select: text; overflow-wrap: anywhere; }
 #needs h4 { margin: 8px 0 2px; font-size: 13px; }
 #needs .path { border-left: 3px solid var(--hot); padding-left: 7px; margin: 4px 0 8px; }
@@ -124,69 +99,180 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #needs .leaf { margin: 1px 0 1px 14px; }
 #needs details.small, #needs details.small .mean { font-size: 11px; color: var(--soft); }
 #needs details.node details.small { margin-top: 2px; }
-#card dl { display: grid; grid-template-columns: 90px 1fr; gap: 2px 8px; margin: 6px 0; }
-#card dt { color: var(--soft); } #card dd { margin: 0; overflow-wrap: anywhere; user-select: text; white-space: pre-line; }
-#absent { margin-top: 6px; } #absent summary { cursor: pointer; } #absent div, #absent li { margin: 2px 0; overflow-wrap: anywhere; } #absent ol { margin: 2px 0; padding-left: 24px; }
-h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); font-weight: 600; }
-#found, #reachlist { max-height: 180px; overflow-y: auto; }
-#found div { padding: 2px 4px; cursor: pointer; border-bottom: 1px solid var(--line); }
-#found div:hover { background: #2a303a; }
-#sheet { display: none; position: absolute; inset: 40px 20px 30px; background: var(--panel); border: 1px solid var(--line); padding: 10px; overflow: auto; z-index: 5; }
+#sheet { display: none; position: absolute; inset: 40px 44px 30px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; z-index: 5; }
 #sheet a { color: var(--hot); cursor: pointer; }
-#seed textarea { width: 100%; background: #0f1215; color: var(--text); border: 1px solid var(--line); font: inherit; }
+
+/* Graph tab */
+#panel-graph { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#graph-frame { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+
+/* Data tab */
+#panel-data { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
+#dt-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#dt-subtabs { display: flex; gap: 4px; }
+#dt-q { width: 260px; max-width: 100%; }
+#dt-sources { display: flex; gap: 5px; align-items: center; margin-left: auto; }
+#dt-status { color: var(--soft); font-size: 12px; }
+#dt-goalbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+.dt-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 12px; background: #222834; border: 1px solid var(--line); color: var(--soft); }
+.dt-chip:hover { color: var(--text); border-color: var(--hot); }
+.dt-chip.on { background: var(--hot); color: #06121f; border-color: var(--hot); font-weight: 600; }
+#dt-table { flex: 1; min-height: 0; overflow: auto; }
+.dt-grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dt-grid th { position: sticky; top: 0; background: var(--panel); color: var(--soft); text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); font-weight: 600; white-space: nowrap; z-index: 1; }
+.dt-grid th.sortable { cursor: pointer; }
+.dt-grid th.sortable:hover { color: var(--text); }
+.dt-grid td { padding: 5px 10px; border-bottom: 1px solid #262c36; vertical-align: middle; }
+.dt-grid tbody tr:hover { background: #1e2430; }
+.dt-grid tbody tr.le-sel { background: #1c2a3f; }
+.dt-acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.dt-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
+.dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+.dt-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); white-space: nowrap; }
+.dt-pill.ok { border-color: var(--ok); color: var(--ok); }
+.dt-pill.mod { border-color: var(--warn); color: var(--warn); }
+.dt-pill.warn { border-color: #ff6b6b; color: #ff8787; }
+.dt-pill.mk { border-color: var(--hot); color: var(--hot); }
+.dt-pill.dim { color: var(--soft); }
+
+/* Logic tab (Logic Editor + Dependency Tree) */
+#panel-logic { display: none; flex: 1; min-height: 0; flex-direction: column; background: var(--bg); }
+#logic-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#logic-subtabs { display: flex; gap: 4px; }
+#le-status { color: var(--soft); font-size: 12px; margin-left: auto; }
+#le-wrap { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+#le-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#le-q { width: 240px; max-width: 100%; }
+#le-batch { display: none; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: #1c2636; border-bottom: 1px solid var(--hot); flex: none; }
+#le-pat { width: 220px; }
+#le-start { width: 58px; }
+#le-preview { font-size: 12px; color: #a9c7ff; }
+#le-main { display: flex; flex: 1; min-height: 0; }
+#le-table { flex: 1; min-width: 0; overflow: auto; }
+#le-drawer { display: none; width: 340px; flex: none; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+.le-dhead { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.le-dhead button { margin-left: auto; }
+.le-dbody { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.le-field { display: flex; flex-direction: column; gap: 3px; }
+.le-field input, .le-field select { width: 100%; }
+.le-chk { padding: 4px 0; font-weight: 600; color: var(--ok); }
+
+/* Dependency Tree inside Logic tab */
+#deps { display: none; flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
+#depin { padding: 12px 16px; max-width: 960px; min-width: 480px; }
+#depq { width: 100%; }
+#depfound { max-height: 220px; overflow-y: auto; }
+#depfound div { padding: 3px 6px; cursor: pointer; border-bottom: 1px solid var(--line); }
+#depfound div:hover { background: #2a303a; }
+#deptree { margin-top: 10px; user-select: text; overflow-wrap: anywhere; }
+.dnode { margin: 2px 0; }
+.dnode > summary { cursor: pointer; }
+.dk { display: inline-block; min-width: 46px; font-size: 10px; text-transform: uppercase; color: var(--hot); }
+.dbody, .dkids { margin: 2px 0 4px 2px; padding-left: 8px; border-left: 1px solid var(--line); }
+.dhead { color: var(--warn); margin-top: 3px; }
+.dgroup.all > .dhead { color: #4c9aff; }
+.dgroup.one > .dhead { color: #3fd0a0; }
+.dgroup.all > .dkids { border-left: 3px solid #4c9aff; }
+.dgroup.one > .dkids { border-left: 3px solid #3fd0a0; }
+#depkey { margin: 4px 0 8px; display: flex; gap: 14px; flex-wrap: wrap; }
+#depkey span { display: inline-block; padding-left: 8px; border-left: 3px solid; }
+#depkey .all { border-color: #4c9aff; } #depkey .one { border-color: #3fd0a0; }
+
+/* Settings tab */
+#panel-settings { display: none; flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--bg); }
+.set-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; max-width: 1100px; width: 100%; align-content: start; }
+.set-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+#seed textarea { width: 100%; background: #0f1215; color: var(--text); border: 1px solid var(--line); border-radius: 5px; font: inherit; }
 #seed select, #game input { width: 100%; }
-.warn { color: var(--warn); }
 </style>
 </head>
-<body>
+<body data-tab="map">
 <div id="app">
-  <div id="side">
-    <div id="sidehead">
-    <section id="searchbox"><input type="text" id="q" placeholder="Search actors: name, kind, check, item or hash" autocomplete="off" title="Changes the map and every number in the Show list to the actors that match. Try: gohma, Land_, a check's name or part of a hash.">
-      <div id="qn" class="soft"></div></section>
-    <div id="ltabs"><button id="ltab-map" class="on">Map</button><button id="ltab-settings">Settings</button></div>
+  <div id="tabs">
+    <span class="brand">OOTRR DevTools</span>
+    <button id="tab-map" class="on">Map</button>
+    <button id="tab-graph">Graph</button>
+    <button id="tab-data">Data</button>
+    <button id="tab-logic">Logic</button>
+    <button id="tab-settings">Settings</button>
+  </div>
+
+  <div id="panel-map">
+    <div id="map-ribbon">
+      <button data-pop="pop-maps">Map ▾</button>
+      <input type="text" id="q" placeholder="Search actors: name, kind, check, item or hash" autocomplete="off" title="Filters actors on the map and counts in Show. Try: gohma, Land_, a check's name or part of a hash.">
+      <span id="qn" class="soft"></span>
+      <button data-pop="pop-checks">Checks ▾</button>
+      <button data-pop="pop-show">Show ▾</button>
+      <button data-pop="pop-display">Display ▾</button>
+      <button data-pop="pop-collision">Collision ▾</button>
+      <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
+      <button data-pop="pop-audit">Audit ▾</button>
+      <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
+      <span id="msel-bar">
+        <span id="msel-cnt" class="dt-pill mod">0 selected</span>
+        <button id="msel-edit" class="dt-linkbtn">Batch Name in Logic →</button>
+        <button id="msel-clear">Clear</button>
+      </span>
     </div>
-    <div id="pane-map">
-    <details class="sec" id="sec-maps" open><summary>Map</summary><div class="body">
+
+    <div id="pop-maps" class="m-pop">
+      <h3>Maps</h3>
       <input type="text" id="mapq" placeholder="Search maps" autocomplete="off">
       <div id="maps">connecting...</div>
-    </div></details>
-    <details class="sec" id="sec-find" open><summary>Find a check</summary><div class="body">
+    </div>
+    <div id="pop-checks" class="m-pop">
+      <h3>Find a check</h3>
       <input type="text" id="checkq" placeholder="Find a check by name or item" title="Also finds a check by its game name or hash" autocomplete="off">
       <div id="found"></div>
-    </div></details>
-    <details class="sec" id="sec-audit"><summary>Data checks</summary><div class="body">
-      <button id="mismatch">What doesn't match up</button>
-      <div class="soft">Where the data and the maps disagree: checks with no logic, data rows with no actor, actors named two ways.</div>
-      <button id="versions" style="margin-top:6px">Checks in one version of a map</button>
-      <div class="soft">Checks that only some versions of a map have (child or adult, or with a mod).</div>
-    </div></details>
-    <details class="sec" id="sec-show" open><summary>Show</summary><div class="body"><div id="filters">connecting...</div>
+    </div>
+    <div id="pop-show" class="m-pop">
+      <h3>Show</h3>
+      <div id="filters">connecting...</div>
       <div id="dfilters" style="margin-top:8px">connecting...</div>
       <details id="absent" class="soft" style="display:none"></details>
-    </div></details>
-    <details class="sec" id="sec-display"><summary>Display</summary><div class="body"><div id="look"></div></div></details>
-    <details class="sec" id="sec-collision"><summary>Collision</summary><div class="body"><div id="legend"></div></div></details>
-    <details class="sec" id="modbox" open style="display:none"><summary>Mods</summary><div class="body"><div id="mods">connecting...</div></div></details>
-    <details class="sec" id="notebox" style="display:none"><summary id="notesum">Notes (0)</summary><div class="body"><div id="notes"></div></div></details>
     </div>
-    <div id="pane-settings" style="display:none">
-    <details class="sec" id="sec-game" open><summary>Game</summary><div class="body"><div id="game"></div></div></details>
-    <details class="sec" id="sec-live" open><summary>Running game</summary><div class="body"><div id="live"></div></div></details>
-    <details class="sec" id="sec-seed" open><summary>Settings and seed</summary><div class="body"><div id="seed"></div></div></details>
-    <section id="source" class="soft">connecting...</section>
+    <div id="pop-display" class="m-pop">
+      <h3>Display</h3>
+      <div id="look"></div>
+    </div>
+    <div id="pop-collision" class="m-pop">
+      <h3>Collision</h3>
+      <div id="legend"></div>
+    </div>
+    <div id="pop-mods" class="m-pop">
+      <h3>Mods</h3>
+      <div id="mods">connecting...</div>
+    </div>
+    <div id="pop-audit" class="m-pop">
+      <h3>Data checks</h3>
+      <button id="mismatch">What doesn't match up</button>
+      <div class="soft" style="margin:3px 0 8px">Where the data and the maps disagree: checks with no logic, data rows with no actor, actors named two ways.</div>
+      <button id="versions">Checks in one version of a map</button>
+      <div class="soft" style="margin-top:3px">Checks that only some versions of a map have (child or adult, or with a mod).</div>
+    </div>
+    <div id="pop-notes" class="m-pop">
+      <h3>Notes</h3>
+      <div id="notes"></div>
+    </div>
+
+    <div id="view">
+      <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
+      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
+      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R resets.<br>Click an actor to inspect; <b>Shift+Click</b> multiple actors (e.g. pots) to batch-name them in the Logic tab.</div>
+      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
+      <div id="cutbox" title="Height cutoff: hides everything above this height. Tick the box or drag the slider to switch it on.">
+        <span id="cutv">off</span>
+        <span id="cuthi" class="soft"></span>
+        <input type="range" id="cut" min="0" max="1000" value="1000" orient="vertical" aria-label="Height cut">
+        <span id="cutlo" class="soft"></span>
+        <label title="Toggle height cutoff"><input type="checkbox" id="cuton"></label>
+      </div>
     </div>
   </div>
-  <div id="main">
-  <div id="tabs"><span class="brand">OOTRR DevTools</span><button id="tab-map" class="on">Map</button><button id="tab-graph">Graph</button><button id="tab-data">Data</button><button id="tab-deps" style="margin-left:auto;font-size:11.5px">Dependencies</button></div>
-  <div id="deps"><div id="depin">
-    <h3>What a check depends on</h3>
-    <div id="depkey" class="soft"><span class="all">blue line: all of these are needed</span><span class="one">green line: one of these is enough</span></div>
-    <input type="text" id="depq" placeholder="Search a check or item" autocomplete="off">
-    <div id="depfound"></div>
-    <div id="deptree" class="soft">Search for a check, or press "What it depends on" on a check's card.</div>
-  </div></div>
+
   <div id="panel-graph"><iframe id="graph-frame" title="Logic Graphs"></iframe></div>
+
   <div id="panel-data">
     <div id="dt-bar">
       <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Placements</button><button data-sub="groups">Gates &amp; AiGroups</button><button data-sub="checks">Checks</button></div>
@@ -196,15 +282,68 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
       <span id="dt-status"></span>
       <span id="dt-sources"></span>
     </div>
+    <div id="dt-goalbar"></div>
     <div id="dt-table"></div>
   </div>
-  <div id="view">
-    <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
-    <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
-    <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R goes back to the start view. Click an actor or the ground.</div>
-    <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
-    <div id="cutbox" title="Hides everything above this height. Tick the box or move the slider to switch it on."><span id="cutv">Height cut: off</span><span id="cuthi" class="soft"></span><input type="range" id="cut" min="0" max="1000" value="1000" orient="vertical" aria-label="Height cut"><span id="cutlo" class="soft"></span><label><input type="checkbox" id="cuton"> on</label></div>
+
+  <div id="panel-logic">
+    <div id="logic-bar">
+      <div id="logic-subtabs">
+        <button class="on" data-sub="edit">Logic Editor</button>
+        <button data-sub="deps">Dependency Tree</button>
+      </div>
+      <span id="le-status"></span>
+    </div>
+    <div id="le-wrap">
+      <div id="le-filters">
+        <input id="le-q" type="search" placeholder="Search name, area, hash, rule...">
+        <select id="le-kind" aria-label="Filter by kind"><option value="">All kinds</option></select>
+        <select id="le-area" aria-label="Filter by area"><option value="">All areas</option></select>
+        <select id="le-file" aria-label="Filter by file"><option value="">All files</option></select>
+        <select id="le-ver" aria-label="Filter by verification status">
+          <option value="">All verification</option>
+          <option value="unverified">Not Verified</option>
+          <option value="verified">Verified</option>
+          <option value="pooled">Pooled</option>
+          <option value="likely">Likely / Guess</option>
+          <option value="conf">Item / Forced</option>
+        </select>
+        <button id="le-preset-gs" class="dt-linkbtn" title="Quick filter: Gold Skulltulas that are not yet verified">Unverified GSs</button>
+        <button id="le-clear">Clear</button>
+      </div>
+      <div id="le-batch">
+        <span id="le-selcnt" class="dt-pill mod">0 selected</span>
+        <span class="soft">Name these:</span>
+        <input id="le-pat" type="text" placeholder="Market Pot House Pot">
+        <span class="soft">#</span>
+        <input id="le-start" type="number" value="1" min="0">
+        <span id="le-preview"></span>
+        <button id="le-apply-name" class="on">Batch Rename &amp; Save</button>
+        <button id="le-apply-ver" class="warpbtn">Mark Verified</button>
+        <button id="le-apply-unver">Mark Unverified</button>
+        <button id="le-clearsel">Clear</button>
+      </div>
+      <div id="le-main">
+        <div id="le-table"></div>
+        <div id="le-drawer"></div>
+      </div>
+    </div>
+    <div id="deps"><div id="depin">
+      <h3>What a check depends on</h3>
+      <div id="depkey" class="soft"><span class="all">blue line: all of these are needed</span><span class="one">green line: one of these is enough</span></div>
+      <input type="text" id="depq" placeholder="Search a check or item" autocomplete="off">
+      <div id="depfound"></div>
+      <div id="deptree" class="soft">Search for a check, or press "What it depends on" on a check's card.</div>
+    </div></div>
   </div>
+
+  <div id="panel-settings">
+    <div class="set-grid">
+      <div class="set-card"><h3>Game</h3><div id="game"></div></div>
+      <div class="set-card"><h3>Running game</h3><div id="live"></div></div>
+      <div class="set-card"><h3>Settings and seed</h3><div id="seed"></div></div>
+      <div class="set-card"><h3>Source</h3><div id="source" class="soft">connecting...</div></div>
+    </div>
   </div>
 </div>
 <script src="api.js"></script>
@@ -215,6 +354,7 @@ h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing
 <script src="live.js"></script>
 <script src="deps.js"></script>
 <script src="data.js"></script>
+<script src="editor.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

@@ -16,9 +16,10 @@ function depGet(ref) {
 function depHash() { if (S.map || D.on) history.replaceState(null, "", hashText()); }
 function depTab(on) {
   D.on = on;
-  $("tab-map").classList.toggle("on", !on); $("tab-deps").classList.toggle("on", on);
-  $("view").style.visibility = on ? "hidden" : "visible";
-  $("deps").style.display = on ? "block" : "none";
+  if (window.DevTools) {
+    if (on) window.DevTools.openLogic({ sub: "deps" });
+    else window.DevTools.switchTab("map");
+  }
   if (!on) touch();
   depHash();
 }
@@ -116,7 +117,5 @@ function depFound() {
   }), para(hit.length > 40 ? `and ${hit.length - 40} more` : hit.length ? "" : "no check has that name", "soft"));
 }
 
-$("tab-map").addEventListener("click", () => depTab(false));
-$("tab-deps").addEventListener("click", () => depTab(true));
 $("depq").addEventListener("input", depFound);
 $("deps").addEventListener("keydown", e => e.stopPropagation());

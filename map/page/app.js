@@ -41,7 +41,7 @@ function labelOf(r, kind = S.label) {
 
 const S = { label: "ootrr", maps: [], map: null, rows: [], shown: [], tiles: [], mods: [], on: {}, modon: [], look: {}, q: "", cutOn: false, cut: 0, lo: 0, hi: 1, sel: -1, hover: -1, mode: "orbit",
   t: [0, 0, 0], d: 80, yaw: 0.6, pitch: -0.6, seq: 0, failed: [], empty: 0, loaded: 0, ms: 0, start: null,
-  data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, gameSeq: 0 };
+  data: [], unmappable: [], dataOn: null, boxes: null, boxesWhy: "", boxesBusy: false, gameSeq: 0, multi: new Set() };
 for (const k in TAGS) S.on[k] = true;
 for (const k of KINDS) S.on[kindTag(k.id)] = k.group === "Interesting";
 const allKeys = () => [...Object.keys(TAGS), ...KINDS.map(k => kindTag(k.id)), ...S.data.map(d => d.id)];
@@ -229,6 +229,14 @@ function labels(F) {
     const r = S.rows[i]; if (!r || !S.shown.includes(i)) continue;
     const p = project(F, r.p); if (!p) continue;
     l2.strokeStyle = "#fff"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.arc(p[0], p[1], 10 * devicePixelRatio, 0, 7); l2.stroke(); const b = boxOf(r, p, true); if (b) put(b);
+  }
+  if (S.multi && S.multi.size) {
+    l2.strokeStyle = "#ff9f1a"; l2.lineWidth = 2.5 * devicePixelRatio;
+    for (const mi of S.multi) {
+      const mr = S.rows[mi]; if (!mr) continue;
+      const mp = project(F, mr.p); if (!mp) continue;
+      l2.beginPath(); l2.arc(mp[0], mp[1], 12 * devicePixelRatio, 0, 7); l2.stroke();
+    }
   }
   compass(F); drawLink(F);
   if (S.ground) { const p = project(F, S.ground); if (p) { l2.strokeStyle = "#ff0"; l2.lineWidth = 2 * devicePixelRatio; l2.beginPath(); l2.moveTo(p[0] - 9, p[1]); l2.lineTo(p[0] + 9, p[1]); l2.moveTo(p[0], p[1] - 9); l2.lineTo(p[0], p[1] + 9); l2.stroke(); } }
@@ -508,7 +516,7 @@ function showMods() {
     const x = t[i]; l.append(el("span", { className: "n", textContent: x ? `+${x.added} moved ${x.moved} renamed ${x.changed} edited ${x.edited} -${x.removed}` : "" })); return l;
   }));
 }
-function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? `Height cut: ${S.cut.toFixed(1)}` : "Height cut: off"; $("cutbox").className = S.cutOn ? "" : "off"; $("cuthi").textContent = S.hi.toFixed(0); $("cutlo").textContent = S.lo.toFixed(0); }
+function cutShow() { $("cuton").checked = S.cutOn; $("cut").value = Math.round((S.cut - S.lo) / (S.hi - S.lo || 1) * 1000); $("cutv").textContent = S.cutOn ? S.cut.toFixed(0) : "off"; $("cutbox").className = S.cutOn ? "" : "off"; $("cuthi").textContent = S.hi.toFixed(0); $("cutlo").textContent = S.lo.toFixed(0); }
 $("cut").addEventListener("input", () => { S.cutOn = true; S.cut = S.lo + (S.hi - S.lo) * $("cut").value / 1000; cutShow(); rebuild(); changed(); });
 $("cuton").addEventListener("change", () => { S.cutOn = $("cuton").checked; cutShow(); rebuild(); changed(); });
 $("q").addEventListener("input", () => { S.q = $("q").value; rebuild(); changed(); });
@@ -735,9 +743,29 @@ function select(i) {
   const lk = linkedEl(r); if (lk) $("card").append(lk);
   changed();
 }
-function click(x, y) {
+function updateMultiBar() {
+  const bar = $("msel-bar"), cnt = $("msel-cnt");
+  if (!bar || !cnt) return;
+  const n = S.multi ? S.multi.size : 0;
+  bar.style.display = n ? "inline-flex" : "none";
+  cnt.textContent = n + " selected";
+}
+function clearMulti() { if (S.multi) S.multi.clear(); updateMultiBar(); touch(); }
+if ($("msel-clear")) $("msel-clear").addEventListener("click", clearMulti);
+if ($("msel-edit")) $("msel-edit").addEventListener("click", () => {
+  const hashes = [...S.multi].map(i => S.rows[i] && S.rows[i].h).filter(Boolean);
+  if (hashes.length && window.DevTools) window.DevTools.openLogic({ sub: "edit", hashes });
+});
+function click(x, y, shift) {
   const i = pickActor(x, y);
-  if (i >= 0) return select(i);
+  if (i >= 0) {
+    if (shift && S.multi) {
+      if (S.multi.has(i)) S.multi.delete(i); else S.multi.add(i);
+      updateMultiBar(); touch();
+      return;
+    }
+    return select(i);
+  }
   const g = pickGround(x, y); S.sel = -1; S.ground = g;
   if (g) card("Ground", [["position", two(g)]], g, null, true); else $("card").style.display = "none";
   touch();
@@ -755,7 +783,7 @@ C.addEventListener("pointermove", e => {
   else { const k = S.mode === "fly" ? 0.003 : 0.006; S.yaw -= dx * k; S.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, S.pitch - dy * k)); }
   changed();
 });
-C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0) click(...at(e)); drag = null; });
+C.addEventListener("pointerup", e => { if (drag && drag.far < 4 && drag.b === 0) click(...at(e), e.shiftKey); drag = null; });
 C.addEventListener("pointercancel", () => { drag = null; });
 C.addEventListener("wheel", e => {
   e.preventDefault(); const k = Math.sign(e.deltaY);
@@ -775,7 +803,7 @@ $("top").addEventListener("click", topDown);
 $("reset").addEventListener("click", () => { if (S.start) { Object.assign(S, S.start); S.t = S.start.t.slice(); modeShow(); changed(); } });
 $("link").addEventListener("click", () => { history.replaceState(null, "", hashText()); copy(location.href, $("link")); });
 $("campos").addEventListener("click", () => copy(two(eye()), $("campos")));
-const typing = e => (e.target instanceof HTMLInputElement && e.target.type === "text") || e.target instanceof HTMLSelectElement;
+const typing = e => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement || document.body.dataset.tab !== "map";
 window.addEventListener("keydown", e => {
   if (typing(e) || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase(); keys.add(k);

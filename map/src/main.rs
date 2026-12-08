@@ -15,6 +15,7 @@ mod cli;
 mod cut;
 mod deps;
 mod diff;
+mod editor;
 mod files;
 mod graph;
 mod help;

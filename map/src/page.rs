@@ -1,4 +1,4 @@
-const FILES: [(&str, &str, &str); 9] = [
+const FILES: [(&str, &str, &str); 19] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/kinds.js", "text/javascript; charset=utf-8", include_str!("../page/kinds.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
@@ -8,6 +8,16 @@ const FILES: [(&str, &str, &str); 9] = [
     ("/live.js", "text/javascript; charset=utf-8", include_str!("../page/live.js")),
     ("/deps.js", "text/javascript; charset=utf-8", include_str!("../page/deps.js")),
     ("/side.js", "text/javascript; charset=utf-8", include_str!("../page/side.js")),
+    ("/data.js", "text/javascript; charset=utf-8", include_str!("../page/data.js")),
+    ("/shell.js", "text/javascript; charset=utf-8", include_str!("../page/shell.js")),
+    ("/graph/logic-graphs.html", "text/html; charset=utf-8", include_str!("../page/graph/logic-graphs.html")),
+    ("/graph/logic-graphs.js", "text/javascript; charset=utf-8", include_str!("../page/graph/logic-graphs.js")),
+    ("/graph/node-graph.js", "text/javascript; charset=utf-8", include_str!("../page/graph/node-graph.js")),
+    ("/graph/node-graph.css", "text/css; charset=utf-8", include_str!("../page/graph/node-graph.css")),
+    ("/graph/packview.js", "text/javascript; charset=utf-8", include_str!("../page/graph/packview.js")),
+    ("/graph/palette.js", "text/javascript; charset=utf-8", include_str!("../page/graph/palette.js")),
+    ("/graph/palette.css", "text/css; charset=utf-8", include_str!("../page/graph/palette.css")),
+    ("/graph/shell.css", "text/css; charset=utf-8", include_str!("../page/graph/shell.css")),
 ];
 
 pub fn get(path: &str) -> Option<(&'static str, Vec<u8>)> {
@@ -45,7 +55,8 @@ mod tests {
             assert!(get(&format!("/{f}")).is_some(), "{f}");
             n += 1;
         }
-        assert_eq!(n + 1, FILES.len());
+        assert_eq!(n, 10);
+        assert!(get("/graph/logic-graphs.html").is_some());
         assert!(get("/../Cargo.toml").is_none());
         assert!(get("/index.html").is_some());
     }

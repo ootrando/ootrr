@@ -14,7 +14,7 @@ const TAGS = {
 const COLOUR_ORDER = ["gate", "enemy", "gold", "skull", "other", "ootrr", "vanilla", "base"];
 const LOOK = {
   xray: ["Actors through walls", true],
-  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], mesh: ["Collision", true],
+  labels: ["Names near the camera", true], boxes: ["Boxes round enemies", false], areas: ["Area trigger boxes", true], mesh: ["Collision", true],
 };
 const NAMED_COLOUR = "#3cff9a";
 const WALLS = {
@@ -168,8 +168,17 @@ function draw() {
     gl.useProgram(PB.p); gl.uniformMatrix4fv(PB.m, false, F.m); gl.uniform3fv(PB.e, F.e); gl.bindVertexArray(line.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.bufferData(gl.ARRAY_BUFFER, ties, gl.DYNAMIC_DRAW); gl.vertexAttrib4f(1, 0.55, 0.85, 1, 1);
     gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    if (S.look.xray) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(PB.alpha, 0.12); gl.drawArrays(gl.LINES, 0, ties.length / 3); gl.enable(gl.DEPTH_TEST); }
-    gl.uniform1f(PB.alpha, 0.5); gl.drawArrays(gl.LINES, 0, ties.length / 3);
+    if (S.look.xray) { gl.disable(gl.DEPTH_TEST); gl.uniform1f(PB.alpha, 0.25); gl.drawArrays(gl.LINES, 0, ties.length / 3); gl.enable(gl.DEPTH_TEST); }
+    gl.uniform1f(PB.alpha, 0.85); gl.drawArrays(gl.LINES, 0, ties.length / 3);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  const sbox = s ? selectedBoxLines(s) : null;
+  if (sbox && sbox.length) {
+    gl.useProgram(PB.p); gl.uniformMatrix4fv(PB.m, false, F.m); gl.uniform3fv(PB.e, F.e); gl.bindVertexArray(line.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, line.buf); gl.bufferData(gl.ARRAY_BUFFER, sbox, gl.DYNAMIC_DRAW); gl.vertexAttrib4f(1, 1, 0.68, 0.2, 1);
+    gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.DEPTH_TEST); gl.uniform1f(PB.alpha, 0.35); gl.drawArrays(gl.LINES, 0, sbox.length / 3); gl.enable(gl.DEPTH_TEST);
+    gl.uniform1f(PB.alpha, 0.95); gl.drawArrays(gl.LINES, 0, sbox.length / 3);
     gl.depthMask(true); gl.disable(gl.BLEND);
   }
   for (const [set, px] of [[wire, 0], [ring, 20], [pts, 11]]) {
@@ -387,6 +396,16 @@ const searchText = r => {
   const names = ootrrNames(r), src = dataRows(r);
   return [r.n, r.h, r.check, kindLabel(r.kind), r.was && r.was.n, labelOf(r)[0], ...names, ...names.map(placedItem), ...src.flatMap(s => [s.n, s.o])].filter(Boolean).join("\n").toLowerCase();
 };
+const isArea = n => n === "Area" || n.endsWith("Area") || n.startsWith("Area") || n.includes("AirWall");
+function areaBox(r) {
+  if (!r || !r.sc || r.sc.length !== 3 || !isArea(r.n)) return null;
+  const [sx, sy, sz] = r.sc.map(v => Math.max(0.25, Math.abs(v)));
+  return [[-sx, -sy, -sz], [sx, sy, sz]];
+}
+function selectedBoxLines(r) {
+  const b = areaBox(r) || enemyBox(r);
+  return b ? new Float32Array(boxLines(r, b)) : null;
+}
 function enemyBox(r) {
   const b = S.boxes; if (!b || !isEnemy(r.n)) return null;
   const own = r.m !== undefined && b.mods[r.m]; return (own && own[r.n]) || b.game[r.n] || null;
@@ -425,6 +444,10 @@ function rebuild() {
     if (S.look.boxes && S.boxes && !S.boxesWhy && isEnemy(r.n)) {
       const b = enemyBox(r);
       if (!b) noBox++; else { const l = boxLines(r, b); wpos.push(...l); for (let k = 0; k < l.length; k += 3) wcol.push(c[0] * 255, c[1] * 255, c[2] * 255, 255); }
+    }
+    if (S.look.areas && isArea(r.n)) {
+      const ab = areaBox(r);
+      if (ab) { const l = boxLines(r, ab); wpos.push(...l); for (let k = 0; k < l.length; k += 3) wcol.push(94, 200, 255, 190); }
     }
     if (tags.some(t => isData(t) && S.on[t])) { rpos.push(...r.p); rcol.push(rc[0] * 255, rc[1] * 255, rc[2] * 255, 255); }
   });
@@ -647,7 +670,7 @@ const GROUP_WORDS = { ai: "AI group", same: "simultaneous group", far: "far-dele
 function linkedOf(r) {
   if (!r || !S.map || !r.h) return [];
   if (S.linked && S.linked.row === r && S.linked.rows === S.rows) return S.linked.list;
-  if (S.hashAt !== S.rows) { S.hashAt = S.rows; S.byHash = new Map(); S.rows.forEach((q, i) => { if (q.h && q.m === undefined && !S.byHash.has(q.h)) S.byHash.set(q.h, i); }); }
+  if (S.hashAt !== S.rows) { S.hashAt = S.rows; S.byHash = new Map(); S.rows.forEach((q, i) => { if (q.h && !S.byHash.has(q.h)) S.byHash.set(q.h, i); }); }
   const out = new Map(), put = (h, k) => { if (h === r.h) return; const o = out.get(h) || { h, kinds: [] }; if (!o.kinds.includes(k)) o.kinds.push(k); out.set(h, o); };
   for (const l of r.links || []) put(l.h, l.d === "to" ? `${l.k}, this points at it` : `${l.k}, it points at this`);
   for (const g of r.groups || []) { const q = S.map.groups[g]; for (const h of q.m) put(h, `${GROUP_WORDS[q.k] || q.k}${q.n ? " " + q.n : ""}`); }
@@ -686,6 +709,29 @@ function select(i) {
     ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""], ["size", enemyBox(r) ? enemyBox(r)[1].map((v, i) => (v - enemyBox(r)[0][i]).toFixed(2)).join(" by ") : ""]], r.p, needsOf(r));
   const lines = stateLines(names); if (lines.length) $("card").querySelector(".row").after(...lines);
   $("card").querySelector(".row").append(...copies(names[0], r.h, r.p));
+  if (window.DevTools) {
+    const nav = el("div", { className: "row dt-navrow" });
+    for (const gi of r.groups || []) {
+      const g = S.map && S.map.groups && S.map.groups[gi];
+      if (!g || g.k !== "ai") continue;
+      const b = el("button", { className: "dt-linkbtn", textContent: "Graph: " + (g.n || "AiGroup") });
+      b.addEventListener("click", () => window.DevTools.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }));
+      nav.append(b);
+    }
+    if (isEnemy(r.n)) {
+      const bp = el("button", { className: "dt-linkbtn", textContent: "Graph: Enemy Pack / AI" });
+      bp.addEventListener("click", () => window.DevTools.openGraphKind(r.n));
+      nav.append(bp);
+      const bd = el("button", { className: "dt-linkbtn", textContent: "Data: Placements" });
+      bd.addEventListener("click", () => window.DevTools.openData("placements", r.h || r.n));
+      nav.append(bd);
+    } else if (r.h && (r.groups || []).length) {
+      const bd = el("button", { className: "dt-linkbtn", textContent: "Data: AiGroups" });
+      bd.addEventListener("click", () => window.DevTools.openData("groups", S.map ? S.map.name : ""));
+      nav.append(bd);
+    }
+    if (nav.childNodes.length) $("card").querySelector(".row").after(nav);
+  }
   const lk = linkedEl(r); if (lk) $("card").append(lk);
   changed();
 }

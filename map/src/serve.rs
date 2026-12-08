@@ -14,7 +14,7 @@ use crate::api::{Answer, Api};
 pub const PORT: u16 = 47822;
 pub const HELLO: &str = "OOTRR stdio";
 pub const TOKEN_ENV: &str = "OOTRR_STDIO_TOKEN";
-const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const WAIT: Duration = Duration::from_secs(10);
 const MAX: usize = 32;
 

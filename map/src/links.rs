@@ -18,6 +18,7 @@ pub struct Direct {
 pub struct Group {
     pub kind: &'static str,
     pub label: String,
+    pub hash: Option<u64>,
     pub members: Vec<u64>,
 }
 
@@ -51,6 +52,10 @@ fn members(list: &[Node], key: Option<&str>, known: &BS<u64>) -> Vec<u64> {
 
 pub fn read(docs: [Option<&Node>; 2]) -> Links {
     let docs: Vec<&Node> = docs.into_iter().flatten().collect();
+    read_slice(&docs)
+}
+
+pub fn read_slice(docs: &[&Node]) -> Links {
     let known: BS<u64> = docs.iter().flat_map(|d| d.get("Actors").and_then(Node::as_arr).unwrap_or(&[])).filter_map(|a| hash(a.get("Hash"))).collect();
     let mut out: Links = Links::default();
     for a in docs.iter().flat_map(|d| d.get("Actors").and_then(Node::as_arr).unwrap_or(&[])) {
@@ -69,7 +74,7 @@ pub fn read(docs: [Option<&Node>; 2]) -> Links {
         }
     }
     let mut seen: BS<Vec<u64>> = BS::new();
-    let mut add = |kind: &'static str, label: String, m: Vec<u64>| {
+    let mut add = |kind: &'static str, label: String, gh: Option<u64>, m: Vec<u64>| {
         if m.len() < 2 || (kind == FAR && seen.contains(&m)) {
             return;
         }
@@ -80,18 +85,19 @@ pub fn read(docs: [Option<&Node>; 2]) -> Links {
         for h in &m {
             out.of.entry(*h).or_default().push(i);
         }
-        out.groups.push(Group { kind, label, members: m });
+        out.groups.push(Group { kind, label, hash: gh, members: m });
     };
-    for d in &docs {
+    for d in docs {
         for g in d.get("AiGroups").and_then(Node::as_arr).unwrap_or(&[]) {
             let name: String = g.get("Logic").and_then(Node::as_str).map(label).unwrap_or_default();
-            add(AI, name, members(g.get("References").and_then(Node::as_arr).unwrap_or(&[]), Some("Reference"), &known));
+            let gh: Option<u64> = hash(g.get("Hash"));
+            add(AI, name, gh, members(g.get("References").and_then(Node::as_arr).unwrap_or(&[]), Some("Reference"), &known));
         }
     }
     for (key, kind) in [("SimultaneousGroups", SAME), ("FarDeleteGroups", FAR)] {
-        for d in &docs {
+        for d in docs {
             for g in d.get(key).and_then(Node::as_arr).unwrap_or(&[]) {
-                add(kind, String::new(), members(g.as_arr().unwrap_or(&[]), None, &known));
+                add(kind, String::new(), None, members(g.as_arr().unwrap_or(&[]), None, &known));
             }
         }
     }
@@ -112,7 +118,18 @@ impl Links {
     }
 
     pub fn groups_json(&self) -> Json {
-        Json::Arr(self.groups.iter().map(|g| Json::obj().with("k", g.kind.into()).with("n", g.label.as_str().into()).with("m", Json::Arr(g.members.iter().map(|h| Json::Str(h.to_string())).collect()))).collect())
+        Json::Arr(
+            self.groups
+                .iter()
+                .map(|g| {
+                    let mut o: Json = Json::obj().with("k", g.kind.into()).with("n", g.label.as_str().into()).with("m", Json::Arr(g.members.iter().map(|h| Json::Str(h.to_string())).collect()));
+                    if let Some(h) = g.hash {
+                        o.put("h", h.to_string().into());
+                    }
+                    o
+                })
+                .collect(),
+        )
     }
 }
 

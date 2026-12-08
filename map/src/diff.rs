@@ -239,6 +239,12 @@ fn row(a: &Act) -> Json {
         let r: Vec<f64> = r.iter().filter_map(num).collect();
         j.put("r", nums(&r, 3));
     }
+    if let Some(sc) = a.node.get("Scale").and_then(Node::as_arr) {
+        let sc: Vec<f64> = sc.iter().filter_map(num).collect();
+        if sc.len() == 3 {
+            j.put("sc", nums(&sc, 3));
+        }
+    }
     j
 }
 
@@ -317,7 +323,13 @@ pub fn actors(game: &Docs, mods: &[(String, Docs)], map: &str, names: &Names, sc
         diffs.push((d, g));
     }
     let gold = |h: Option<u64>| names.golds.contains_key(&text(h));
-    let ties: Links = links::read([game[0].as_ref(), game[1].as_ref()]);
+    let mut tie_docs: Vec<&Node> = [game[0].as_ref(), game[1].as_ref()].into_iter().flatten().collect();
+    for (_, mdocs) in mods {
+        for md in mdocs.iter().flatten() {
+            tie_docs.push(md);
+        }
+    }
+    let ties: Links = links::read_slice(&tie_docs);
     let mut rows: Vec<Json> = Vec::new();
     for (k, a) in own.iter().enumerate() {
         let mut j: Json = row(a);
@@ -363,6 +375,9 @@ pub fn actors(game: &Docs, mods: &[(String, Docs)], map: &str, names: &Names, sc
             }
             j.put("tags", Json::strs(t));
             ix.mark(&mut j, &a);
+            if let Some(h) = a.hash {
+                ties.put(h, &mut j);
+            }
             for s in &x.status {
                 *count.entry(s).or_default() += 1;
             }

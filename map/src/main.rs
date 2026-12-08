@@ -16,6 +16,7 @@ mod cut;
 mod deps;
 mod diff;
 mod files;
+mod graph;
 mod help;
 mod land;
 mod library;
@@ -42,6 +43,7 @@ mod shape;
 mod show;
 mod solid;
 mod spots;
+mod tables;
 mod tag;
 mod target;
 mod tile;
@@ -63,7 +65,7 @@ use crate::args::Args;
 
 fn run(a: &Args) -> Res<()> {
     let tools: Option<std::path::PathBuf> = a.playtest.clone().or_else(|| std::env::var_os(warp::ENV).filter(|v| !v.is_empty()).map(std::path::PathBuf::from));
-    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_tools(tools);
+    let api: Api = Api::new(!a.stdio, !a.stdio && !a.no_live).with_tools(tools).with_modkit(a.modkit.clone());
     if let Some(g) = &a.game
         && let Err(e) = api.open(g, a.update.as_deref(), &a.mods)
     {

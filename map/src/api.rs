@@ -45,6 +45,7 @@ pub struct Api {
     desktop: bool,
     look: bool,
     tools: Option<PB>,
+    modkit: Option<PB>,
     warps: Warps,
     finder: Finder,
 }
@@ -93,11 +94,16 @@ fn refs(v: &[String]) -> Vec<&str> {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, warps: Warps::default(), finder: Finder::default() }
+        Api { names: OnceLock::new(), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, modkit: None, warps: Warps::default(), finder: Finder::default() }
     }
 
     pub fn with_tools(mut self, tools: Option<PB>) -> Api {
         self.tools = tools.filter(|t| warp::tools_ok(t));
+        self
+    }
+
+    pub fn with_modkit(mut self, modkit: Option<PB>) -> Api {
+        self.modkit = modkit.filter(|p| p.is_dir());
         self
     }
 
@@ -294,6 +300,36 @@ impl Api {
                     None => Ok(Json::obj().with("seed", Json::Null)),
                 })?)
             }
+            "/api/graph/index" | "/data/logic-graphs/index.json" => Answer::json(&self.with(|s| crate::graph::index(&mut s.lib))?),
+            "/api/graph/kinds" | "/data/logic-graphs/kinds.json" => Answer::json(&self.with(|s| crate::graph::kinds(&mut s.lib))?),
+            "/api/graph/gates" | "/data/logic-graphs/gates.json" => Answer::json(&Json::obj().with("gates", Json::obj()).with("maps", Json::obj())),
+            "/api/graph/map" => {
+                let name: &str = p("name")?;
+                let mi: Option<usize> = match r.param("mod") {
+                    Some("none") | Some("") => None,
+                    Some(t) => Some(t.parse().map_err(|_| Fail::bad("mod is not a number"))?),
+                    None => self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?,
+                };
+                Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, name, mi))?)
+            }
+            "/api/graph/ai" => {
+                let kind: &str = p("kind")?;
+                Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
+            }
+            "/api/tables/summary" => {
+                let mk: Option<PB> = self.modkit.clone();
+                Answer::json(&self.with(|s| crate::tables::summary(&mut s.lib, mk.as_deref()))?)
+            }
+            path if path.starts_with("/data/logic-graphs/ai/") && path.ends_with(".json") => {
+                let kind: &str = path.trim_start_matches("/data/logic-graphs/ai/").trim_end_matches(".json");
+                Answer::json(&self.with(|s| crate::graph::ai_graphs(&mut s.lib, kind))?)
+            }
+            path if path.starts_with("/data/logic-graphs/") && path.ends_with(".json") => {
+                let map_name: &str = path.trim_start_matches("/data/logic-graphs/").trim_end_matches(".json");
+                let mi: Option<usize> = self.with(|s| Ok(if s.lib.mods.is_empty() { None } else { Some(0) }))?;
+                Answer::json(&self.with(|s| crate::graph::map_graphs(&mut s.lib, map_name, mi))?)
+            }
+            "/api/status" => Answer::json(&Json::obj().with("mode", "devtools".into()).with("services", Json::Arr(Vec::new()))),
             path if path.starts_with("/api/") => return Err(Fail::new(404, "no such endpoint")),
             path => {
                 let (kind, b): (&'static str, Vec<u8>) = page::get(path).ok_or_else(|| Fail::new(404, "no such page"))?;

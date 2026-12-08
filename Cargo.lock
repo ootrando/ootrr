@@ -79,6 +79,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ootrr-map"
+version = "0.9.0"
+dependencies = [
+ "ootrr-core",
+ "ootrr-mem",
+ "ootrr-web",
+]
+
+[[package]]
 name = "ootrr-mem"
 version = "0.9.0"
 dependencies = [

@@ -1,0 +1,186 @@
+"use strict";
+const LOCAL = "http://127.0.0.1:47822";
+const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null };
+const FLOOR = 4;
+const heading = n => ((n.yaw % 360) + 360) % 360;
+
+async function liveGet(path) {
+  const r = await fetch(LIVE_BASE + path, HOSTED ? { targetAddressSpace: "loopback" } : {});
+  if (!r.ok) throw await said(r);
+  return r.json();
+}
+const liveKey = () => JSON.stringify([L.on, L.off, L.refused, L.now, L.why, L.seedWhy, L.save, S.foundChecks ? S.foundChecks.size : -1]);
+function showLive() {
+  L.drawn = liveKey();
+  const out = [];
+  if (HOSTED && !L.on) {
+    out.push(para("Start ootrr-map on this computer, then press Connect. The browser may ask for permission.", "soft"), el("div", { className: "row" }, button("Connect", () => { L.on = true; L.refused = false; poll(true); })));
+    if (L.refused) out.push(para("The browser didn't let this page reach the program, or it isn't running. Its own page needs no permission:", "warn"), el("a", { href: LOCAL + "/", target: "_blank", rel: "noopener", textContent: LOCAL }));
+  } else if (L.off) {
+    out.push(para("This program was started with --no-live, so it doesn't look for a running game.", "soft"));
+  } else {
+    out.push(para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft"));
+    out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; try { localStorage.setItem("follow", v ? "1" : "0"); } catch {} }));
+    if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
+    if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
+    if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
+    if (L.save) out.push(para(`Save ${L.save.slot}`, "soft"));
+    if (L.seedWhy) out.push(para(L.seedWhy, "soft"));
+  }
+  $("live").replaceChildren(...out);
+}
+async function newSeed(sig) {
+  L.seed = sig;
+  if (!sig) { L.seedWhy = ""; return; }
+  const j = await liveGet("/api/live/seed");
+  if (j.settings_string) await useSeed({ settings_string: j.settings_string, seed: j.seed || "", items: j.items || {}, race: !!j.race });
+  L.seedWhy = j.why || (j.race ? "A race seed: its items aren't shown" : "");
+}
+async function newSave(sig) {
+  L.save = sig ? await liveGet("/api/live/save") : null;
+  L.saveSig = sig;
+}
+function follow() {
+  const n = L.now;
+  if (!L.follow) { L.cut = null; return; }
+  if (!n || !n.moving || !S.map || S.map.name !== n.map) {
+    if (L.cut !== null && S.cutOn && S.cut === L.cut) { S.cutOn = false; cutShow(); rebuild(); }
+    L.cut = null;
+  }
+  if (!n) return;
+  if (n.map !== L.map) {
+    L.map = n.map;
+    if (S.maps.some(m => m.name === n.map) && !(S.map && S.map.name === n.map) && S.wait !== n.map) openMap(n.map).then(follow);
+  }
+  if (!S.map || S.map.name !== n.map || !n.moving) return;
+  if (S.t.some((x, i) => x !== n.pos[i])) { S.t = n.pos.slice(); touch(); }
+  L.cut = n.pos[1] + FLOOR;
+  if (!S.cutOn || S.cut !== L.cut) { S.cutOn = true; S.cut = L.cut; cutShow(); rebuild(); }
+}
+async function poll(first = false) {
+  if (!L.on || L.busy) return;
+  L.busy = true;
+  try {
+    const j = await liveGet(!HOSTED && S.map && L.now ? "/api/live?probe=1" : $("warpbox") && $("card").style.display !== "none" && !HOSTED ? "/api/live?probe=1" : "/api/live");
+    L.now = j.live ? j : null; L.why = j.why || "";
+    if (j.live) {
+      const before = S.foundChecks ? S.foundChecks.size : -1;
+      if (j.found) S.foundChecks = new Set(j.found);
+      if (j.seed !== L.seed) await newSeed(j.seed);
+      if (j.save !== L.saveSig) await newSave(j.save);
+      if (S.foundChecks && S.foundChecks.size !== before) { rebuild(); if (P.seed) showSeed(); }
+    }
+    follow();
+  } catch (e) {
+    L.now = null; L.why = e.message;
+    follow();
+    if (HOSTED && (first || e instanceof TypeError)) { L.on = false; L.refused = true; }
+  } finally { L.busy = false; }
+  if (liveKey() !== L.drawn) { showLive(); touch(); }
+  warpShow();
+}
+function drawLink(F) {
+  const n = L.now;
+  if (!n || !n.moving || !S.map || n.map !== S.map.name) return;
+  const p = project(F, n.pos), k = devicePixelRatio;
+  if (!p) return;
+  l2.strokeStyle = l2.fillStyle = "#39ff88"; l2.lineWidth = 2 * k;
+  l2.beginPath(); l2.arc(p[0], p[1], 7 * k, 0, 7); l2.fill();
+  if (n.yaw !== null) {
+    const a = heading(n) * Math.PI / 180, q = project(F, [n.pos[0] + Math.sin(a) * 2, n.pos[1], n.pos[2] + Math.cos(a) * 2]);
+    const d = q ? Math.hypot(q[0] - p[0], q[1] - p[1]) : 0;
+    if (d > 1) { l2.beginPath(); l2.moveTo(p[0], p[1]); l2.lineTo(p[0] + (q[0] - p[0]) / d * 22 * k, p[1] + (q[1] - p[1]) / d * 22 * k); l2.stroke(); }
+  }
+  l2.font = `${13 * k}px system-ui, sans-serif`; l2.fillText("Link", p[0] + 10 * k, p[1] - 8 * k);
+}
+const W = { running: false, text: "", drawn: "" };
+const family = n => (n || "").replace(/_(Child|Adult)$/, "");
+function warpWhy() {
+  const n = L.now;
+  if (HOSTED) return "warping works from the program's own page, not the hosted one";
+  if (L.off) return "this program was started with --no-live, so it doesn't look for a running game";
+  if (!n) return "no running game is connected";
+  if (!n.warp) return "checking whether this game can be warped...";
+  if (W.running) return "a warp is running";
+  if (!n.warp.ok) return n.warp.why;
+  if (!S.map || family(S.map.name) !== family(n.map)) return `the game is in ${n.map}, and this is ${S.map ? S.map.name : "no map"}: a warp works only inside the game's own map`;
+  return "";
+}
+function teleportWhy() {
+  const n = L.now;
+  if (HOSTED) return "teleporting works from the program's own page, not the hosted one";
+  if (L.off) return "this program was started with --no-live, so it doesn't look for a running game";
+  if (!S.map) return "no map is open";
+  if (!n) return "no running game is connected";
+  if (!n.warp) return "checking whether this game can be teleported...";
+  if (W.running) return "a warp or teleport is running";
+  if (!n.warp.ok) return n.warp.why;
+  return "";
+}
+function teleportShow() {
+  const why = teleportWhy();
+  for (const b of document.querySelectorAll(".teleportbtn")) {
+    b.disabled = !!why;
+    b.title = why || "Sends the running game to the start of this map, with no position";
+    b.style.display = HOSTED ? "none" : "";
+  }
+}
+function warpShow() {
+  teleportShow();
+  const box = $("warpbox");
+  if (!box) return;
+  const why = warpWhy(), key = why + "|" + W.text;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  const [row, reason, result] = box.children;
+  const b = row.children[0];
+  b.disabled = !!why; b.title = why;
+  reason.textContent = why; result.textContent = W.text;
+}
+function teleportButton() {
+  const t = el("button", { textContent: "Teleport to map", className: "teleportbtn" });
+  t.addEventListener("click", teleportAsk);
+  return t;
+}
+function warpBox(pos) {
+  const b = el("button", { textContent: "Warp here", className: "warpbtn", title: "Warps at once; the height is taken from the floor under the point" });
+  b.addEventListener("click", () => warpAsk(pos));
+  const box = el("div", { id: "warpbox" }, el("div", { className: "row" }, b, teleportButton()), el("div", { className: "soft" }), el("div", { className: "soft" }));
+  queueMicrotask(warpShow);
+  return box;
+}
+async function teleportAsk() {
+  if (teleportWhy()) return;
+  const map = S.map.name;
+  W.running = true; W.text = "Asking the program..."; warpShow();
+  try {
+    const j = await post("/api/teleport", { map });
+    W.text = "Teleport started. Waiting for the game...";
+    warpShow();
+    await warpWatch(j.id);
+  } catch (e) { W.text = "Not teleported: " + e.message; }
+  W.running = false; warpShow(); toast(W.text);
+}
+async function warpAsk(pos) {
+  if (warpWhy()) return;
+  const map = S.map.name;
+  W.running = true; W.text = "Asking the program..."; warpShow();
+  try {
+    const j = await post("/api/warp", { map, x: pos[0], y: pos[1], z: pos[2] });
+    W.text = `Warp started to ${two(j.at)}. Waiting for the game...`; warpShow();
+    await warpWatch(j.id);
+  } catch (e) { W.text = "Not warped: " + e.message; }
+  W.running = false; warpShow();
+}
+async function warpWatch(id) {
+  for (let i = 0; i < 200; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    const j = await get("/api/warp?id=" + id);
+    if (j.state === "running") { W.text = j.line ? `Warping: ${j.line}` : "Warping..."; warpShow(); continue; }
+    W.text = `${j.teleport ? (j.ok ? "Teleport" : "Not teleported") : j.ok ? "Arrived" : "Not arrived"}: ${j.meaning}${j.line ? ` (${j.line})` : ""}`;
+    return;
+  }
+  W.text = "The warp is still running after 5 minutes; the program stopped waiting for it.";
+}
+$("teleport").addEventListener("click", teleportAsk);
+setInterval(poll, 1000);

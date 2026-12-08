@@ -4,6 +4,7 @@ use ootrr_core::error::{Error as E, Res};
 
 use crate::game::Game;
 use crate::gdm;
+use crate::place::{self, Place};
 use crate::snap::Snap;
 
 pub const RETRY: Duration = Duration::from_secs(2);
@@ -46,6 +47,16 @@ impl Reader {
             }
         }
         self.g.as_ref().ok_or_else(|| E::Msg("game not running".to_string()))
+    }
+
+    pub fn place(&mut self, now: Instant) -> Res<Place> {
+        let g: &Game = self.ensure(now)?;
+        let base: Res<u64> = gdm::gdm(g);
+        if !g.alive() {
+            self.g = None;
+            return Err(E::Msg("game not running".to_string()));
+        }
+        place::read(&|at, n| g.read(at, n), g.main, base?).ok_or_else(|| E::Msg("no map loaded yet".to_string()))
     }
 
     pub fn poll(&mut self, now: Instant) -> Res<Snap> {

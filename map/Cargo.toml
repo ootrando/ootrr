@@ -1,0 +1,23 @@
+[package]
+name = "ootrr-map"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "ootrr-map"
+path = "src/main.rs"
+
+[[bin]]
+name = "ootrr-devtools"
+path = "src/main.rs"
+
+[dependencies]
+ootrr-core = { path = "../randomizer/core" }
+ootrr-mem = { path = "../randomizer/mem" }
+ootrr-web = { path = "../web" }
+
+[lints]
+workspace = true

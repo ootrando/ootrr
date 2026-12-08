@@ -63,6 +63,11 @@ ootrr help                        # every command-line tool
 
 Read `CONTRIBUTING.md` before you change settings. Releases are built by `.github/workflows/release.yml` when a version tag is pushed, and the web builds by `.github/workflows/pages.yml`.
 
+## DevTools for developers
+
+`cargo run --release -p ootrr-map --bin ootrr-devtools -- <your game folder>` opens the unified OOTRR DevTools studio in the browser (**Map**, **Graph**, **Data**, **Logic**, and **Settings**). It is not included in player release packages. See [devtools-docs/README.md](devtools-docs/README.md).
+
+
 ## License
 
 GNU General Public License, version 3 or later (`LICENSE`). Releases up to 0.4.0 were under the MIT License (`LICENSE-MIT`). Credits for the ported OoT Randomizer logic and the fonts are in `NOTICE`.

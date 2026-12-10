@@ -123,7 +123,7 @@
    "via": "actor",
    "age": "both",
    "region": "DMC Central Local",
-   "rule": "True",
+   "rule": "is_adult and (can_use(Hookshot) or can_use(Longshot))",
    "refs": [
     {
      "hash": "11105674007629451672",

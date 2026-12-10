@@ -48,6 +48,20 @@ use crate::settings::Settings;
 use crate::staging::Out;
 use crate::zs;
 
+// Keep stable IDs for the independent combat sliders in shared settings strings.
+pub const MINIBOSS_HEALTH: &str = "miniboss_health";
+pub const MINIBOSS_HEALTH_NUM: u16 = 192;
+pub const MINIBOSS_DAMAGE: &str = "miniboss_damage";
+pub const MINIBOSS_DAMAGE_NUM: u16 = 193;
+pub const MINIBOSS_SPEED: &str = "miniboss_speed";
+pub const MINIBOSS_SPEED_NUM: u16 = 194;
+pub const BOSS_HEALTH: &str = "boss_health";
+pub const BOSS_HEALTH_NUM: u16 = 195;
+pub const BOSS_DAMAGE: &str = "boss_damage";
+pub const BOSS_DAMAGE_NUM: u16 = 196;
+pub const BOSS_SPEED: &str = "boss_speed";
+pub const BOSS_SPEED_NUM: u16 = 197;
+
 pub const HEALTH: &str = "enemy_health";
 pub const DAMAGE: &str = "enemy_damage";
 pub const HURT: &str = "damage_taken";
@@ -132,8 +146,24 @@ pub const ACTOR_PACKS: &str = "Pack/Actor";
 pub const MORE_RANGE: (i64, i64) = (100, 1000);
 pub const MORE_STEP: i64 = 50;
 
+// Percent multipliers share the ordinary enemy scale. A default group needs no actor-pack edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CombatStats {
+    pub health: i64,
+    pub damage: i64,
+    pub speed: i64,
+}
+
+impl Default for CombatStats {
+    fn default() -> Self {
+        Self { health: NORMAL, damage: NORMAL, speed: NORMAL }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Opts {
+    pub miniboss_stats: CombatStats,
+    pub boss_stats: CombatStats,
     pub health: i64,
     pub damage: i64,
     pub hurt: hurt::Hurt,
@@ -175,7 +205,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, randomizer: false, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
+        Opts { miniboss_stats: CombatStats::default(), boss_stats: CombatStats::default(), health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, randomizer: false, sizes: sizes::Range::Off, sized_health: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL }
     }
 }
 
@@ -190,7 +220,8 @@ impl Opts {
     }
 
     pub fn packs(&self) -> bool {
-        self.health != NORMAL || self.one_hit || self.damage != NORMAL || self.hurt != hurt::Hurt::Normal || self.speed != NORMAL || self.cut().any() || self.no_target || self.no_bottles
+        self.miniboss_stats != CombatStats::default() || self.boss_stats != CombatStats::default()
+            || self.health != NORMAL || self.one_hit || self.damage != NORMAL || self.hurt != hurt::Hurt::Normal || self.speed != NORMAL || self.cut().any() || self.no_target || self.no_bottles
     }
 
     pub fn gate_list(&self) -> Vec<gates::Gate> {
@@ -210,19 +241,26 @@ impl Opts {
 
     pub fn notes(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        if self.health == stats::INSTA_KILL {
-            out.push("Every enemy and boss is set to 1 health. Enemies that always go down to one scripted hit, like Deku Scrubs, are not changed.".to_string());
-        } else if self.health != NORMAL {
-            out.push(format!("Enemies and bosses have {} times their usual health, up to 99. Enemies that always go down to one scripted hit, like Deku Scrubs, are not changed.", times(self.health)));
-        }
-        if self.damage != NORMAL {
-            out.push(format!("Enemies and their projectiles hit {} times as hard. Grabs, traps, lava and falls do their usual damage.", times(self.damage)));
+        // Describe each group independently so the seed notes match the actor edits.
+        for (label, combat) in [
+            ("Ordinary enemies", CombatStats { health: self.health, damage: self.damage, speed: self.speed }),
+            ("Minibosses", self.miniboss_stats),
+            ("Bosses", self.boss_stats),
+        ] {
+            if combat.health == stats::INSTA_KILL {
+                out.push(format!("{label} with scalable health are set to 1 health. Scripted health values are preserved."));
+            } else if combat.health != NORMAL {
+                out.push(format!("{label} have {} times their usual scalable health, up to 99. Scripted health values are preserved.", times(combat.health)));
+            }
+            if combat.damage != NORMAL {
+                out.push(format!("{label} and their projectiles hit {} times as hard.", times(combat.damage)));
+            }
+            if combat.speed != NORMAL {
+                out.push(format!("{label} are set to move and attack {} times as fast. Experimental: scripted actions can ignore this setting.", times(combat.speed)));
+            }
         }
         if self.hurt != hurt::Hurt::Normal {
             out.push(hurt::note(self.hurt));
-        }
-        if self.speed != NORMAL {
-            out.push(format!("Enemies are set to move and attack {} times as fast. Experimental: most enemies ignore it, and in our tests only Lizalfos clearly sped up.", times(self.speed)));
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
@@ -343,9 +381,10 @@ fn chosen<'a>(r: Res<&'a str>, bad: &mut Vec<String>) -> Option<&'a str> {
 }
 
 pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
+    // The health slider reserves its lowest stop for Insta-kill. Reject values in the gap below 0.5x.
     let mut num = |id: &str, r: (i64, i64)| -> i64 {
         match s.int(id) {
-            Ok(v) if (r.0..=r.1).contains(&v) && !(id == HEALTH && v > stats::INSTA_KILL && v < STAT_RANGE.0) => v,
+            Ok(v) if (r.0..=r.1).contains(&v) && !(r == HEALTH_RANGE && v > stats::INSTA_KILL && v < STAT_RANGE.0) => v,
             Ok(v) => {
                 bad.push(format!("{id} is {v}, which is outside {} to {}", r.0, r.1));
                 NORMAL
@@ -359,6 +398,16 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let health: i64 = num(HEALTH, HEALTH_RANGE);
     let damage: i64 = num(DAMAGE, STAT_RANGE);
     let speed: i64 = num(SPEED, SPEED_RANGE);
+    let miniboss_stats = CombatStats {
+        health: num(MINIBOSS_HEALTH, HEALTH_RANGE),
+        damage: num(MINIBOSS_DAMAGE, STAT_RANGE),
+        speed: num(MINIBOSS_SPEED, SPEED_RANGE),
+    };
+    let boss_stats = CombatStats {
+        health: num(BOSS_HEALTH, HEALTH_RANGE),
+        damage: num(BOSS_DAMAGE, STAT_RANGE),
+        speed: num(BOSS_SPEED, SPEED_RANGE),
+    };
     let extra: i64 = num(MORE, MORE_RANGE) - NORMAL;
     let hurt: hurt::Hurt = chosen(s.text(HURT), bad).map(hurt::Hurt::from_setting).unwrap_or(hurt::Hurt::Normal);
     let mut flag = |id: &str| -> bool {
@@ -367,7 +416,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), randomizer: flag(RANDOMIZER), sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
+    let o: Opts = Opts { miniboss_stats, boss_stats, health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), randomizer: flag(RANDOMIZER), sizes: sizes::Range::Off, sized_health: flag(SIZES_HEALTH), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -379,26 +428,39 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
 
 }
 
+// Actor packs can contain inherited parameters from several actors. Route each file by
+// its own stem, including the boss projectiles whose names omit the usual boss prefix.
+fn combat_stats(stem: &str, o: &Opts) -> CombatStats {
+    const MINIBOSS_PREFIXES: &[&str] = &["Enemy_MiddleBoss_", "MiddleBoss", "Enemy_DeadHand"];
+    const BOSS_PREFIXES: &[&str] = &[
+        "Enemy_DungeonBoss_", "DungeonBoss", "Twinrova_Bullet_",
+        "KotakeKoumeTwinrova_Bullet_", "PhantomGanon_Bullet_",
+    ];
+    if MINIBOSS_PREFIXES.iter().any(|prefix| stem.starts_with(*prefix)) {
+        return o.miniboss_stats;
+    }
+    if BOSS_PREFIXES.iter().any(|prefix| stem.starts_with(*prefix)) {
+        return o.boss_stats;
+    }
+    CombatStats { health: o.health, damage: o.damage, speed: o.speed }
+}
+
 fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     let n: &str = &e.name;
     if o.minions && n == minions::DODONGO_PARAM {
         return minions::babies(&e.data);
     }
-    if o.one_hit
-        && let Some(s) = stats::stem(n, stats::LIFE_DIR, stats::LIFE_EXT)
-        && stats::is_boss(s)
-    {
-        return stats::one_life(&e.data);
+    if let Some(s) = stats::stem(n, stats::LIFE_DIR, stats::LIFE_EXT) {
+        // The existing one-hit boss override keeps its original targets and takes priority.
+        if o.one_hit && stats::is_boss(s) {
+            return stats::one_life(&e.data);
+        }
+        let health = combat_stats(s, o).health;
+        return if stats::is_enemy(s) && health != NORMAL { stats::life(&e.data, health) } else { Ok(None) };
     }
-    if o.health != NORMAL
-        && let Some(s) = stats::stem(n, stats::LIFE_DIR, stats::LIFE_EXT)
-    {
-        return if stats::is_enemy(s) { stats::life(&e.data, o.health) } else { Ok(None) };
-    }
-    if o.damage != NORMAL
-        && let Some(s) = stats::stem(n, stats::ATTACK_DIR, stats::ATTACK_EXT)
-    {
-        return if stats::is_enemy_attack(s) { stats::attack(&e.data, o.damage) } else { Ok(None) };
+    if let Some(s) = stats::stem(n, stats::ATTACK_DIR, stats::ATTACK_EXT) {
+        let damage = combat_stats(s, o).damage;
+        return if stats::is_enemy_attack(s) && damage != NORMAL { stats::attack(&e.data, damage) } else { Ok(None) };
     }
     if n == hurt::FILE && o.hurt != hurt::Hurt::Normal {
         return hurt::edit(&e.data, o.hurt);
@@ -406,15 +468,13 @@ fn edit_entry(e: &Entry, o: &Opts) -> Res<Option<Vec<u8>>> {
     if o.hurt != hurt::Hurt::Normal && hurt::is_grab(n) {
         return hurt::grab(&e.data, o.hurt);
     }
-    if o.speed != NORMAL
-        && let Some(s) = stats::stem(n, stats::MOVE_DIR, stats::MOVE_EXT)
-    {
-        return if stats::is_enemy(s) { stats::movement(&e.data, o.speed) } else { Ok(None) };
+    if let Some(s) = stats::stem(n, stats::MOVE_DIR, stats::MOVE_EXT) {
+        let speed = combat_stats(s, o).speed;
+        return if stats::is_enemy(s) && speed != NORMAL { stats::movement(&e.data, speed) } else { Ok(None) };
     }
-    if o.speed != NORMAL
-        && let Some(s) = stats::stem(n, stats::PACE_DIR, stats::PACE_EXT)
-    {
-        return if stats::is_enemy(s) { stats::pace(&e.data, o.speed) } else { Ok(None) };
+    if let Some(s) = stats::stem(n, stats::PACE_DIR, stats::PACE_EXT) {
+        let speed = combat_stats(s, o).speed;
+        return if stats::is_enemy(s) && speed != NORMAL { stats::pace(&e.data, speed) } else { Ok(None) };
     }
     if n.starts_with(drops::DIR) {
         return drops::edit(&e.data, drops::for_table(n, o.cut()));
@@ -836,6 +896,54 @@ mod tests {
     }
 
     #[test]
+    fn combat_sliders_round_trip_and_edit_only_their_actor_groups() {
+        let mut settings = Settings::default();
+        for (id, value) in [
+            (MINIBOSS_HEALTH, 200), (MINIBOSS_DAMAGE, 200), (MINIBOSS_SPEED, 200),
+            (BOSS_HEALTH, 50), (BOSS_DAMAGE, 50), (BOSS_SPEED, 80),
+        ] {
+            settings.set(id, Value::Int(value)).unwrap();
+        }
+        let back = Settings::decode(&settings.encode().unwrap()).unwrap().settings;
+        let mut bad = Vec::new();
+        let o = read(&back, &mut bad);
+        assert!(bad.is_empty());
+        assert!(o.packs());
+
+        // Both encounter groups can share an archive with ordinary actors and player projectiles.
+        let mini = "Enemy_MiddleBoss_DarkLink";
+        let boss = "Enemy_DungeonBoss_Dodongo";
+        let life = |stem| entry(&format!("{}{stem}{}", stats::LIFE_DIR, stats::LIFE_EXT), vec![("MaxLife", Node::I32(20))]);
+        let attack = |stem| entry(&format!("{}{stem}{}", stats::ATTACK_DIR, stats::ATTACK_EXT), vec![("BaseAttackPower", Node::I32(20))]);
+        let movement = |stem| entry(&format!("{}{stem}{}", stats::MOVE_DIR, stats::MOVE_EXT), vec![("WalkSpeed", Node::F32(10.0))]);
+        let pace = |stem| entry(&format!("{}{stem}{}", stats::PACE_DIR, stats::PACE_EXT), vec![("AttackInterval", Node::F32(8.0))]);
+        let check = |e: Entry, field: &str, value: Node| {
+            let patched = edit_entry(&e, &o).unwrap().unwrap();
+            assert_eq!(Byml::parse(&patched).unwrap().root.get(field), Some(&value), "{}", e.name);
+        };
+        check(life(mini), "MaxLife", Node::I32(40));
+        check(life(boss), "MaxLife", Node::I32(10));
+        check(attack("Enemy_DeadHand"), "BaseAttackPower", Node::I32(40));
+        check(attack("Twinrova_Bullet_IceBeam"), "BaseAttackPower", Node::I32(10));
+        check(movement(mini), "WalkSpeed", Node::F32(20.0));
+        check(movement(boss), "WalkSpeed", Node::F32(8.0));
+        check(pace(mini), "AttackInterval", Node::F32(4.0));
+        check(pace(boss), "AttackInterval", Node::F32(10.0));
+        for e in [life("Enemy_Stalfos"), attack("Twinrova_Bullet_IceBeam_MirrorShieldReflect")] {
+            assert!(edit_entry(&e, &o).unwrap().is_none(), "{}", e.name);
+        }
+
+        // An ordinary-enemy slider leaves both encounter groups alone when their sliders are at 1x.
+        let ordinary = Opts { health: 200, ..Opts::default() };
+        for e in [life(mini), life(boss)] {
+            assert!(edit_entry(&e, &ordinary).unwrap().is_none(), "{}", e.name);
+        }
+
+        let patched = edit_entry(&life(boss), &Opts { one_hit: true, ..o }).unwrap().unwrap();
+        assert_eq!(Byml::parse(&patched).unwrap().root.get("MaxLife"), Some(&Node::I32(1)));
+    }
+
+    #[test]
     fn insta_kill_is_read_noted_and_survives_the_settings_string() {
         let mut s: Settings = Settings::default();
         s.set(HEALTH, Value::Int(stats::INSTA_KILL)).unwrap();
@@ -861,7 +969,9 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let o: Opts = Opts { health: stats::INSTA_KILL, ..Opts::default() };
+        // Exercise the same health rule across all three independently configured groups.
+        let instant = CombatStats { health: stats::INSTA_KILL, ..CombatStats::default() };
+        let o: Opts = Opts { health: stats::INSTA_KILL, miniboss_stats: instant, boss_stats: instant, ..Opts::default() };
         let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         let mut ones: usize = 0;
         let mut kept: Vec<String> = Vec::new();
@@ -1022,7 +1132,9 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let o: Opts = Opts { health: 200, damage: 150, speed: 150, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 100, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, ..Opts::default() };
+        // Exercise all three groups while checking how their edits compose with other options.
+        let combat = CombatStats { health: 200, damage: 150, speed: 150 };
+        let o: Opts = Opts { miniboss_stats: combat, boss_stats: combat, health: combat.health, damage: combat.damage, speed: combat.speed, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 100, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, ..Opts::default() };
         let outs: Vec<Out> = stage(&mut rf, &o, &none, "seed").unwrap();
         let at = |p: &str| -> &Out { outs.iter().find(|x| x.path == p).unwrap_or_else(|| panic!("{p} was not staged")) };
         for f in [fairy::ACTOR_INFO, fairy::GLOBAL, flows::GOSSIP_FILE, flows::OVER_FILE, flows::BOOT_FILE, drops::FOLIAGE, lottery::FILE, regen::GLOBAL, regen::ACTOR_INFO, "Pack/Actor/Enemy_Stalfos.pack.zs", "Pack/Actor/Enemy_Keese.pack.zs"] {
@@ -1449,7 +1561,7 @@ mod tests {
         assert_eq!(rolls(&es), vec![2, 3, 4]);
         let same: usize = es.iter().zip(was.iter()).filter(|(x, y)| x.name == y.name && x.data == y.data).count();
         assert_eq!(same, es.len() - 1);
-        let both: Vec<Out> = stage(&mut rf, &Opts { health: 200, minions: true, ..Opts::default() }, &none, "seed").unwrap();
+        let both: Vec<Out> = stage(&mut rf, &Opts { boss_stats: CombatStats { health: 200, ..CombatStats::default() }, minions: true, ..Opts::default() }, &none, "seed").unwrap();
         assert_eq!(both.iter().filter(|x| x.path == minions::DODONGO_PACK).count(), 1);
         let es: Vec<Entry> = sarc::parse(&rf.zs.decompress(&both.iter().find(|x| x.path == minions::DODONGO_PACK).unwrap().z).unwrap()).unwrap();
         assert_eq!(rolls(&es), vec![2, 3, 4]);

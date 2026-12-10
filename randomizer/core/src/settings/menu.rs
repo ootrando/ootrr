@@ -888,6 +888,9 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[
             sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
+            // Separate sections keep each health, damage and speed set together in the editor.
+            sec("Miniboss strength", &[crate::difficulty::MINIBOSS_HEALTH, crate::difficulty::MINIBOSS_DAMAGE, crate::difficulty::MINIBOSS_SPEED]),
+            sec("Boss strength", &[crate::difficulty::BOSS_HEALTH, crate::difficulty::BOSS_DAMAGE, crate::difficulty::BOSS_SPEED]),
             sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", "enemy_sizes", "enemy_sizes_health", "enemy_gates", "volvagia_roams"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),

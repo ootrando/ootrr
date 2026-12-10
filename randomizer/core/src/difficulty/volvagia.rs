@@ -703,7 +703,11 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let o: crate::difficulty::Opts = crate::difficulty::Opts { health: 50, damage: 200, ..crate::difficulty::Opts::default() };
+        // The roaming clone inherits the patched dungeon boss parameters.
+        let o = crate::difficulty::Opts {
+            boss_stats: crate::difficulty::CombatStats { health: 50, damage: 200, ..Default::default() },
+            ..Default::default()
+        };
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "seed").unwrap();
         let staged: Out = outs.into_iter().find(|x| x.path == pack_of(BASE)).unwrap();
         let t: Rst = rsizetable::load(&mut rf).unwrap();
@@ -759,7 +763,11 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        let o: crate::difficulty::Opts = crate::difficulty::Opts { health: 50, damage: 200, ..crate::difficulty::Opts::default() };
+        // The roaming clone inherits the patched dungeon boss parameters.
+        let o = crate::difficulty::Opts {
+            boss_stats: crate::difficulty::CombatStats { health: 50, damage: 200, ..Default::default() },
+            ..Default::default()
+        };
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "seed").unwrap();
         let staged: Out = outs.into_iter().find(|x| x.path == pack_of(BASE)).unwrap();
         let st: Vec<Entry> = sarc::parse(&rf.zs.decompress(&staged.z).unwrap()).unwrap();

@@ -215,10 +215,10 @@ fn difficulty() -> Vec<Setting> {
         Setting::number(d::HEALTH_NUM, d::HEALTH, "difficulty", "Enemy health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
             .min_label("Insta-kill")
-            .tip("Enemy and boss health, from 0.5x to 5x. The lowest stop, Insta-kill, sets every enemy and boss to 1 health."),
+            .tip("Ordinary enemy health, from 0.5x to 5x. Insta-kill sets scalable health to 1."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies hit, from 0.5x to 5x."),
+            .tip("How hard ordinary enemies hit, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link takes", "normal")
             .opt("normal", "Normal", "Usual damage.")
             .opt("double", "Double", "Twice the damage.")
@@ -228,7 +228,28 @@ fn difficulty() -> Vec<Setting> {
             .tip("How much damage Link takes. God mode takes none and doesn't knock Link back. Stacks with Enemy damage."),
         Setting::number(d::SPEED_NUM, d::SPEED, "difficulty", "Enemy speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
             .multiplier(d::SPEED_STEP, d::NORMAL)
-            .tip("How fast enemies move, from 0.75x to 2x. Most enemies ignore it so far."),
+            .tip("How fast ordinary enemies move, from 0.75x to 2x. Most enemies ignore it so far."),
+        // Use the same multiplier metadata as ordinary enemies so all three groups share controls and steps.
+        Setting::number(d::MINIBOSS_HEALTH_NUM, d::MINIBOSS_HEALTH, "difficulty", "Miniboss health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
+            .multiplier(d::STAT_STEP, d::NORMAL)
+            .min_label("Insta-kill")
+            .tip("Health for minibosses. Insta-kill sets scalable health to 1."),
+        Setting::number(d::MINIBOSS_DAMAGE_NUM, d::MINIBOSS_DAMAGE, "difficulty", "Miniboss damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
+            .multiplier(d::STAT_STEP, d::NORMAL)
+            .tip("Damage dealt by minibosses and their projectiles."),
+        Setting::number(d::MINIBOSS_SPEED_NUM, d::MINIBOSS_SPEED, "difficulty", "Miniboss speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
+            .multiplier(d::SPEED_STEP, d::NORMAL)
+            .tip("Experimental movement and attack speed for minibosses. Scripted actions can ignore this multiplier."),
+        Setting::number(d::BOSS_HEALTH_NUM, d::BOSS_HEALTH, "difficulty", "Boss health", d::NORMAL, d::HEALTH_RANGE.0, d::HEALTH_RANGE.1)
+            .multiplier(d::STAT_STEP, d::NORMAL)
+            .min_label("Insta-kill")
+            .tip("Health for bosses. Insta-kill sets scalable health to 1."),
+        Setting::number(d::BOSS_DAMAGE_NUM, d::BOSS_DAMAGE, "difficulty", "Boss damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
+            .multiplier(d::STAT_STEP, d::NORMAL)
+            .tip("Damage dealt by bosses and their projectiles."),
+        Setting::number(d::BOSS_SPEED_NUM, d::BOSS_SPEED, "difficulty", "Boss speed", d::NORMAL, d::SPEED_RANGE.0, d::SPEED_RANGE.1)
+            .multiplier(d::SPEED_STEP, d::NORMAL)
+            .tip("Experimental movement and attack speed for bosses. Scripted actions can ignore this multiplier."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemies regen health", false)
             .tip("Enemies heal if you stop hitting them."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemies call for backup", false)

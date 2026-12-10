@@ -109,7 +109,21 @@ pub fn canon(raw: &str) -> Option<&'static str> {
     AREAS.iter().find(|(name, other)| key(name) == k || other.iter().any(|o| key(o) == k)).map(|(name, _)| *name)
 }
 
+const NOT_WHERE_NAMED: [(&str, &str); 8] = [
+    ("LLR Front Pot 3", "Lake Hylia"),
+    ("LLR Talons House Pot 2", "Lake Hylia"),
+    ("LLR Talons House Pot 3", "Lake Hylia"),
+    ("LLR Front Pot 4", "Hyrule Field"),
+    ("LLR Rain Shed Pot 1", "Hyrule Field"),
+    ("LLR Rain Shed Pot 2", "Hyrule Field"),
+    ("LLR Rain Shed Pot 3", "Hyrule Field"),
+    ("LLR Talons House Pot 1", "Hyrule Field"),
+];
+
 fn by_prefix(loc: &str) -> Option<&'static str> {
+    if let Some((_, a)) = NOT_WHERE_NAMED.iter().find(|(n, _)| *n == loc) {
+        return canon(a);
+    }
     PREFIXES.iter().find(|(p, _)| loc.starts_with(p)).and_then(|(_, a)| canon(a))
 }
 

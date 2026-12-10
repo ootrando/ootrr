@@ -19,6 +19,9 @@
                 is_child and can_get_night_gs and
                 (Boomerang or (logic_lab_wall_gs and (Sticks or Kokiri_Sword)))",
             "LH GS Small Island": "is_child and can_child_attack",
+            "LLR Front Pot 3": "is_child",
+            "LLR Talons House Pot 2": "is_child",
+            "LLR Talons House Pot 3": "is_child",
             "LH GS Tree": "can_use(Longshot) and can_get_night_gs",
             "LH Lab Gossip Stone": "True",
             "LH Gossip Stone (Southeast)": "True",

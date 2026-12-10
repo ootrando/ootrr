@@ -162,7 +162,11 @@
         },
         "locations": {
             "HF Deku Scrub Grotto": "is_child and Time_Travel and can_stun_deku and 'HF Deku Scrub Grotto Adult Visit'",
-            "HF Inside Fence Grotto Beehive": "can_break_lower_beehive"
+            "HF Inside Fence Grotto Beehive": "can_break_lower_beehive",
+            "LLR Front Pot 4": "is_child",
+            "LLR Rain Shed Pot 1": "is_child",
+            "LLR Rain Shed Pot 2": "is_child",
+            "LLR Rain Shed Pot 3": "is_child"
         },
         "exits": {
             "Hyrule Field": "True"
@@ -175,6 +179,7 @@
             "HF Cow Grotto Cow": "has_fire_source and can_play(Eponas_Song)",
             "HF Cow Grotto Pot 1": "has_fire_source",
             "HF Cow Grotto Pot 2": "has_fire_source",
+            "LLR Talons House Pot 1": "has_fire_source",
             "HF Cow Grotto Gossip Stone": "has_fire_source",
             "Gossip Stone Fairy": "has_fire_source and can_summon_gossip_fairy and has_bottle",
             "Bug Shrub": "has_fire_source and can_cut_shrubs and has_bottle",

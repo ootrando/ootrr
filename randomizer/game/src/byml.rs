@@ -20,6 +20,7 @@ pub enum Node {
     Bin(Vec<u8>),
     Arr(Vec<Node>),
     Map(Vec<(String, Node)>),
+    Hash(Vec<(u32, Node)>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -159,6 +160,22 @@ impl<'a> Rd<'a> {
         self.left.set(left - 1);
         let o: usize = v as usize;
         match t {
+            0x20 => {
+                if self.bytes(o, 1)?[0] != 0x20 {
+                    return Err(Error::Format("byml: bad hash map"));
+                }
+                let n: usize = self.num(o + 1, 3)? as usize;
+                let to: usize = o + 4 + 8 * n;
+                let tys: &[u8] = self.bytes(to, n)?;
+                let mut out: Vec<(u32, Node)> = Vec::with_capacity(n.min(65536));
+                for (i, ty) in tys.iter().enumerate() {
+                    let p: usize = o + 4 + 8 * i;
+                    let k: u32 = self.num(p, 4)?;
+                    let s: u32 = self.num(p + 4, 4)?;
+                    out.push((k, self.node(*ty, s, d + 1)?));
+                }
+                Ok(Node::Hash(out))
+            }
             0xA0 => self
                 .strs
                 .get(o)
@@ -258,6 +275,11 @@ fn gather(n: &Node, out: &mut Vec<(u8, u64)>) {
                 gather(&m[i].1, out);
             }
         }
+        Node::Hash(m) => {
+            for (_, v) in m {
+                gather(v, out);
+            }
+        }
         _ => {}
     }
 }
@@ -318,6 +340,15 @@ fn ident(n: &Node, out: &mut Vec<u8>, ids: &mut Ids) {
             }
             ids.close(n, key, 0xC1, out);
         }
+        Node::Hash(m) => {
+            let mut key: Vec<u8> = vec![0x20];
+            key.extend_from_slice(&(m.len() as u32).to_le_bytes());
+            for e in m {
+                key.extend_from_slice(&e.0.to_le_bytes());
+                ident(&e.1, &mut key, ids);
+            }
+            ids.close(n, key, 0x20, out);
+        }
     }
 }
 
@@ -350,6 +381,11 @@ fn collect<'a>(n: &'a Node, keys: &mut BTreeSet<&'a str>, strs: &mut BTreeSet<&'
         Node::Map(m) => {
             for (k, v) in m {
                 keys.insert(k);
+                collect(v, keys, strs);
+            }
+        }
+        Node::Hash(m) => {
+            for (_, v) in m {
                 collect(v, keys, strs);
             }
         }
@@ -517,6 +553,38 @@ impl Wr<'_> {
                     self.set32(p + 4, v);
                 }
                 Ok((0xC1, at as u32))
+            }
+            Node::Hash(m) => {
+                let mut es: Vec<&(u32, Node)> = m.iter().collect();
+                es.sort_by_key(|e| e.0);
+                if es.windows(2).any(|w| w[0].0 == w[1].0) {
+                    return Err(Error::Format("byml: duplicate hash key"));
+                }
+                let id: u32 = self.id(n)?;
+                if let Some(at) = self.seen.get(&id) {
+                    return Ok((0x20, *at));
+                }
+                self.pad4();
+                let at: usize = self.out.len();
+                self.seen.insert(id, at as u32);
+                self.out.push(0x20);
+                self.p24(es.len() as u32);
+                let slots: usize = self.out.len();
+                for _ in &es {
+                    self.p32(0);
+                    self.p32(0);
+                }
+                let tys: usize = self.out.len();
+                self.out.extend(std::iter::repeat_n(0u8, es.len()));
+                self.pad4();
+                for (i, e) in es.iter().enumerate() {
+                    let (t, v): (u8, u32) = self.emit(&e.1)?;
+                    let p: usize = slots + 8 * i;
+                    self.set32(p, e.0);
+                    self.set32(p + 4, v);
+                    self.out[tys + i] = t;
+                }
+                Ok((0x20, at as u32))
             }
         }
     }

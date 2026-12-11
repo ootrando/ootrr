@@ -189,6 +189,10 @@ pub fn patch_swap(b: &mut Bf) -> Res<()> {
 /// After the era change's equipment swap: if the child ended up with the Master Sword equipped,
 /// equip the Kokiri Sword when the pouch has it, or nothing.
 pub fn patch_return(b: &mut Bf) -> Res<usize> {
+    patch_return_for(b, false)
+}
+
+pub fn patch_return_for(b: &mut Bf, keep_master: bool) -> Res<usize> {
     let f: &mut Flow = b.flows.iter_mut().find(|x| x.name == RETURN_FLOW).ok_or(Error::Format("door open: no adult to child flow"))?;
     if f.events.iter().any(|e| e.name.starts_with(RETURN_PREFIX)) {
         return Err(Error::Format("door open: the adult to child flow already carries the sword patch"));
@@ -204,9 +208,10 @@ pub fn patch_return(b: &mut Bf) -> Res<usize> {
     let base: usize = f.events.len();
     let (s1, s2, a1, a2): (u16, u16, u16, u16) = (fidx(base)?, fidx(base + 1)?, fidx(base + 2)?, fidx(base + 3)?);
     let equip = |v: &str| Some(Cont { items: vec![item("GameDataName", Val::Str(EQUIP.to_string())), item("Value", Val::Str(v.to_string())), item("Index", Val::Int(-1))] });
+    let ms_target: u16 = if keep_master { fidx(base + 5)? } else { s2 };
     f.events.push(Event {
         name: format!("{RETURN_PREFIX}{base}"),
-        kind: Kind::Switch { actor: da, query: dq, cases: vec![Case { val: 0, ev: s2 }, Case { val: 1, ev: old }], params: equip(MASTER) },
+        kind: Kind::Switch { actor: da, query: dq, cases: vec![Case { val: 0, ev: ms_target }, Case { val: 1, ev: old }], params: equip(MASTER) },
     });
     f.events.push(Event {
         name: format!("{RETURN_PREFIX}{}", base + 1),
@@ -219,16 +224,25 @@ pub fn patch_return(b: &mut Bf) -> Res<usize> {
     });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 2), kind: Kind::Action { next: old, actor: da2, act: dx, params: equip(KOKIRI) } });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 3), kind: Kind::Action { next: old, actor: da2, act: dx, params: equip("") } });
-    // The swap's weapon copy is a queued write, so the check waits a frame before reading it
-    // (a same-frame read sees the adult's weapon).
     let (wa, wx): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
     let wait: u16 = fidx(base + 4)?;
     let frames: Option<Cont> = Some(Cont { items: vec![item("Frames", Val::Int(1)), item("IsWaitEnd", Val::Bool(1))] });
     f.events.push(Event { name: format!("{RETURN_PREFIX}{}", base + 4), kind: Kind::Action { next: s1, actor: wa, act: wx, params: frames } });
+    if keep_master {
+        f.events.push(Event {
+            name: format!("{RETURN_PREFIX}{}", base + 5),
+            kind: Kind::Switch {
+                actor: pa,
+                query: pq,
+                cases: vec![Case { val: 0, ev: old }, Case { val: 1, ev: s2 }],
+                params: Some(Cont { items: vec![item("Actor", Val::Str(MASTER.to_string())), item("Num", Val::Int(1))] }),
+            },
+        });
+    }
     if let Kind::Sub { next, .. } = &mut f.events[*at].kind {
         *next = wait;
     }
-    Ok(5)
+    Ok(if keep_master { 6 } else { 5 })
 }
 
 /// The Links targets of an actor.
@@ -298,9 +312,13 @@ pub fn stage_door(rf: &mut Romfs) -> Res<Vec<Out>> {
 }
 
 pub fn stage_pedestal(rf: &mut Romfs, from: Option<&PB>) -> Res<Vec<Out>> {
+    stage_pedestal_for(rf, from, false)
+}
+
+pub fn stage_pedestal_for(rf: &mut Romfs, from: Option<&PB>, keep_master: bool) -> Res<Vec<Out>> {
     let back: Out = staging::rewrite(rf, RETURN_FILE, |raw| {
         let mut b: Bf = Bf::parse(raw)?;
-        patch_return(&mut b)?;
+        patch_return_for(&mut b, keep_master)?;
         let out: Vec<u8> = b.write()?;
         if Bf::parse(&out)? != b {
             return Err(Error::Format("door open: the patched flow does not round trip"));
@@ -372,6 +390,22 @@ mod tests {
             assert_eq!(params.as_ref().unwrap().get("Value"), Some(&Val::Str(want.to_string())));
         }
         assert!(patch_return(&mut b).is_err());
+        let bytes: Vec<u8> = b.write().unwrap();
+        assert_eq!(Bf::parse(&bytes).unwrap(), b);
+    }
+
+    #[test]
+    fn return_patch_keeps_master_sword_when_owned_and_enabled() {
+        let mut b: Bf = sample();
+        assert_eq!(patch_return_for(&mut b, true).unwrap(), 6);
+        let f: &Flow = &b.flows[0];
+        let Kind::Switch { cases, .. } = &f.events[3].kind else { panic!() };
+        assert_eq!((cases[0].ev, cases[1].ev), (8, 2));
+        let Kind::Switch { actor, query, cases, params } = &f.events[8].kind else { panic!() };
+        assert_eq!(f.actors[*actor as usize].name, POUCH_ACTOR);
+        assert_eq!(f.actors[*actor as usize].queries[*query as usize], IN_POUCH);
+        assert_eq!(params.as_ref().unwrap().get("Actor"), Some(&Val::Str(MASTER.to_string())));
+        assert_eq!((cases[0].ev, cases[1].ev), (2, 4));
         let bytes: Vec<u8> = b.write().unwrap();
         assert_eq!(Bf::parse(&bytes).unwrap(), b);
     }

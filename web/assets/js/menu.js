@@ -115,16 +115,18 @@ export function head(title, sub) {
   return h("div", { class: "mhead" }, h("h3", null, title), sub ? h("span", null, sub) : null);
 }
 
-export function section(label, kids, full, sub) {
-  return h("div", { class: `msec${full ? " full" : ""}` }, h("h4", null, label), sub ? h("p", { class: "msub" }, sub) : null, kids);
+export function section(label, kids, full, sub, head_extra) {
+  const h4 = head_extra ? h("h4", { class: "msh" }, h("span", null, label), head_extra) : h("h4", null, label);
+  return h("div", { class: `msec${full ? " full" : ""}` }, h4, sub ? h("p", { class: "msub" }, sub) : null, kids);
 }
 
 function settings_secs(p) {
   const by_id = new Map(state.schema.settings.map((s) => [s.id, s]));
   let stubs = 0;
-  const secs = p.sections.map((sec) => {
+  const secs = [];
+  for (const sec of p.sections) {
     const items = sec.items || sec.ids.map((id) => ({ id }));
-    if (!items.length) return null;
+    if (!items.length) continue;
     const ss = sec.ids.map((id) => by_id.get(id)).filter((s) => s && !items.some((it) => it.each && it.id === s.id));
     const kids = items.flatMap((it) => {
       if (it.stub) {
@@ -148,8 +150,9 @@ function settings_secs(p) {
       rows.push(r);
       return r.el;
     });
-    return section(sec.label, kids, ss.some(is_wide), sec.sub);
-  });
+    const extra = sec.ids.length > 1 && sec.ids.every((id) => id.startsWith("ageless_")) ? group_toggle(sec.ids) : null;
+    secs.push({ el: section(sec.label, kids, ss.some(is_wide), sec.sub, extra), group: sec.group || "", group_sub: sec.group_sub || "" });
+  }
   return { secs, stubs };
 }
 
@@ -160,17 +163,58 @@ function settings_page(p) {
   const warn = p.warning ? h("p", { class: "notice warn mwarn" }, p.warning) : null;
   if (!secs.length) return [head(p.label), warn, h("p", { class: "mempty" }, "Nothing here yet.")];
   const bar = p.id === "hints" ? bulk_bar(p) : null;
-  return [head(p.label), warn, bar, h("div", { class: "mgrid" }, secs)];
+  if (!secs.some((s) => s.group)) return [head(p.label), warn, bar, h("div", { class: "mgrid" }, secs.map((s) => s.el))];
+  const blocks = [];
+  for (const s of secs) {
+    const last = blocks[blocks.length - 1];
+    if (last && last.group === s.group) last.els.push(s.el);
+    else blocks.push({ group: s.group, group_sub: s.group_sub, els: [s.el] });
+  }
+  const body = blocks.map((b) => {
+    if (!b.group) return h("div", { class: "mgrid" }, b.els);
+    const ghead = h("div", { class: "mghead" }, h("h3", null, b.group), b.group_sub ? h("span", { class: "mgsub" }, b.group_sub) : null);
+    const gbar = b.group === "Ageless" ? ageless_bar(p) : null;
+    return h("div", { class: "mgroup" }, ghead, gbar, h("div", { class: "mgrid" }, b.els));
+  });
+  return [head(p.label), warn, bar, ...body];
+}
+
+function set_many(ids, on) {
+  const r = bulk_set(state.schema, state.vals, ids, on);
+  state.vals = r.vals;
+  touch();
+  sync_rows();
+  return r;
+}
+
+function group_toggle(ids) {
+  return h(
+    "span",
+    { class: "msh-acts" },
+    h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, true) }, "All"),
+    h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, false) }, "None"),
+  );
+}
+
+function ageless_bar(p) {
+  const ids = p.sections.flatMap((s) => s.ids).filter((id) => id.startsWith("ageless_"));
+  return h(
+    "div",
+    { class: "cbar" },
+    h(
+      "span",
+      null,
+      h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, true) }, "Enable all ageless"),
+      h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, false) }, "Disable all ageless"),
+    ),
+  );
 }
 
 function bulk_bar(p) {
   const ids = p.sections.flatMap((s) => s.ids);
   const msg = h("span", { class: "hint" });
   const run = (on) => {
-    const r = bulk_set(state.schema, state.vals, ids, on);
-    state.vals = r.vals;
-    touch();
-    sync_rows();
+    const r = set_many(ids, on);
     const by_id = new Map(state.schema.settings.map((s) => [s.id, s]));
     msg.textContent = r.skipped.length ? `Not changed, because another setting blocks it: ${r.skipped.map((id) => by_id.get(id).label).join(", ")}.` : "";
   };
@@ -369,7 +413,7 @@ function config_page(id, title, sub) {
     secs.push(section(label, kids, (id === "cosmetics" && (label === "Colors" || label === "Music by place")) || label === "Folders" || label === "Mods"));
   }
   const own = id === "cosmetics" ? pages.find((p) => p.id === "cosmetics") : null;
-  if (own) secs.push(...settings_secs(own).secs.filter(Boolean));
+  if (own) secs.push(...settings_secs(own).secs.map((s) => s.el));
   return [head(title), h("div", { class: "mgrid" }, secs)];
 }
 

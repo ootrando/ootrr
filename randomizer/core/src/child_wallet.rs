@@ -230,11 +230,11 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_sits_in_the_shuffle_item_pool_section() {
+    fn the_setting_sits_in_the_items_tab() {
         assert!(!MENU.iter().any(|p| p.id == "child_wallet"));
         assert!(!MENU.iter().any(|p: &Page| p.heading == IN_DEV && p.sections.iter().any(|s| s.ids.contains(&SETTING))));
-        assert_eq!(control(SETTING).map(|c| c.page.id), Some("locations"));
-        let pool: &[crate::settings::menu::Entry] = crate::settings::menu::LOCATIONS_TAB.iter().find(|s| s.label == "Item Pool").unwrap().entries;
+        assert_eq!(control(SETTING).map(|c| c.page.id), Some("items"));
+        let pool: &[crate::settings::menu::Entry] = crate::settings::menu::ITEMS_TAB.iter().find(|s| s.label == "Item Changes").unwrap().entries;
         assert!(pool.iter().any(|e| matches!(e, crate::settings::menu::Entry::Plain(x) if *x == SETTING)));
         let homes: usize = MENU.iter().flat_map(|p| p.sections.iter()).filter(|s| s.ids.contains(&SETTING)).count();
         assert_eq!(homes, 0);

@@ -15,6 +15,7 @@ pub use ootrr_logic::{fill, logic_demo, logic_items, logic_json, logic_synth, lo
 pub use ootrr_cosmetics::{colors, cosmetic, hash_art, hud_icon, music_pack, music_places, sfx, silence, slink, title_logo};
 
 pub mod ap;
+pub mod ageless;
 pub mod ainb;
 pub mod boss_heart;
 pub mod boss_souls;

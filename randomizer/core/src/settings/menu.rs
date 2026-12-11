@@ -357,6 +357,7 @@ const GERUDO_KEYS: View = View {
 pub struct PortSection {
     pub label: &'static str,
     pub sub: &'static str,
+    pub group: (&'static str, &'static str),
     pub entries: &'static [Entry],
 }
 
@@ -367,11 +368,15 @@ pub struct PortPage {
 }
 
 const fn port(label: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, sub: "", entries }
+    PortSection { label, sub: "", group: ("", ""), entries }
 }
 
 const fn port_sub(label: &'static str, sub: &'static str, entries: &'static [Entry]) -> PortSection {
-    PortSection { label, sub, entries }
+    PortSection { label, sub, group: ("", ""), entries }
+}
+
+const fn port_group(group: &'static str, group_sub: &'static str, label: &'static str, entries: &'static [Entry]) -> PortSection {
+    PortSection { label, sub: "", group: (group, group_sub), entries }
 }
 
 pub const SOH_PORT: &str = "SOH Port";
@@ -379,13 +384,13 @@ pub const SOH_PORT: &str = "SOH Port";
 pub const PORT: &[PortPage] = &[];
 
 pub const MOVED: &[(&str, &[PortSection])] = &[
-    ("win", &[LOGIC, ITEM_CHANGES, WIN_CONDITION, TRIFORCE_HUNT]),
+    ("win", &[LOGIC, WIN_CONDITION, TRIFORCE_HUNT]),
     ("hints", HINTS_TAB),
     ("world", WORLD_TAB),
     ("dungeon", DUNGEONS_TAB),
     ("locations", LOCATIONS_TAB),
+    ("items", ITEMS_TAB),
     ("experimental", EXPERIMENTAL_TAB),
-    ("starting", STARTING_TAB),
     ("timesavers", TIMESAVERS_TAB),
 ];
 
@@ -417,9 +422,82 @@ const LOGIC: PortSection = port(
 );
 
 const ITEM_CHANGES: PortSection = port(
-    "Item changes",
-    &[Entry::Plain(crate::arrow_gimmicks::BLUE), Entry::Plain(crate::arrow_gimmicks::SUN), Entry::Plain(crate::full_wallet::SETTING)],
+    "Item Changes",
+    &[
+        Entry::View(&BOMBCHU_BAG),
+        Entry::Plain(crate::chu_drops::SETTING),
+        Entry::Plain(crate::arrow_gimmicks::BLUE),
+        Entry::Plain(crate::arrow_gimmicks::SUN),
+        Entry::Plain(crate::full_wallet::SETTING),
+        Entry::Plain(crate::qol::BUNNY),
+        Entry::Plain(crate::frost::SETTING),
+        Entry::Plain(crate::frost::COUNT),
+        Entry::Plain(crate::child_wallet::SETTING),
+    ],
 );
+
+pub const ITEMS_TAB: &[PortSection] = &[
+    ITEM_CHANGES,
+    port_group("Starting Inventory", "", "Start", &[Entry::Plain("starting_hearts"), Entry::Plain("heart_pool"), Entry::Plain("start_reward")]),
+    port_group("Starting Inventory", "", "Songs", &[Entry::Plain("starting_songs")]),
+    port_group("Starting Inventory", "", "Items", &[Entry::Plain("starting_items")]),
+    port_group(
+        "Ageless",
+        "Experimental",
+        "Ageless Swords",
+        &[
+            Entry::Plain(crate::ageless::KOKIRI_SWORD),
+            Entry::Plain(crate::ageless::MASTER_SWORD),
+            Entry::Plain(crate::ageless::GIANTS_KNIFE),
+            Entry::Plain(crate::ageless::BIGGORON_SWORD),
+            gray_check("Ageless Razor Sword", "Not implemented yet. Will let both ages use the Razor Sword once it is added."),
+            gray_check("Ageless Gilded Sword", "Not implemented yet. Will let both ages use the Gilded Sword once it is added."),
+            gray_check("Ageless Great Fairy's Sword", "Not implemented yet. Will let both ages use the Great Fairy's Sword once it is added."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "Experimental",
+        "Ageless Shields",
+        &[
+            Entry::Plain(crate::ageless::DEKU_SHIELD),
+            Entry::Plain(crate::ageless::HYLIAN_SHIELD),
+            gray_check("Ageless Mirror Shield", "Not supported yet. Requires game code changes that OOTRR does not make."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "Experimental",
+        "Ageless Tunics",
+        &[
+            gray_check("Ageless Goron Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Zora Tunic", "Not supported yet. Requires game code changes that OOTRR does not make."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "Experimental",
+        "Ageless Boots",
+        &[
+            gray_check("Ageless Iron Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+            gray_check("Ageless Hover Boots", "Not supported yet. Requires game code changes that OOTRR does not make."),
+        ],
+    ),
+    port_group(
+        "Ageless",
+        "Experimental",
+        "Ageless Items",
+        &[
+            Entry::Plain(crate::ageless::STICKS),
+            Entry::Plain(crate::ageless::BOOMERANG),
+            Entry::Plain(crate::ageless::HAMMER),
+            Entry::Plain(crate::ageless::HOOKSHOT),
+            Entry::Plain(crate::ageless::SLINGSHOT),
+            Entry::Plain(crate::ageless::BOW),
+            Entry::Plain(crate::ageless::STRENGTH),
+        ],
+    ),
+];
 
 const WIN_CONDITION: PortSection = port(
     "Win Condition",
@@ -510,12 +588,6 @@ const WORLD_TAB: &[PortSection] = &[
         "Entrances and doors",
         &[Entry::View(&DUNGEON_ENTRANCES), gray_check("Lock Overworld Doors", "Wooden overworld doors are locked and need small keys.")],
     ),
-];
-
-const STARTING_TAB: &[PortSection] = &[
-    port("Start", &[Entry::Plain("starting_hearts"), Entry::Plain("heart_pool"), Entry::Plain("start_reward")]),
-    port("Songs", &[Entry::Plain("starting_songs")]),
-    port("Items", &[Entry::Plain("starting_items")]),
 ];
 
 const HINTS_TAB: &[PortSection] = &[
@@ -788,10 +860,6 @@ pub const LOCATIONS_TAB: &[PortSection] = &[
         &[Entry::View(&SKULLTULAS), Entry::Plain(crate::skull_repeat::SETTING), Entry::Plain(crate::skull_repeat::TOKENS)],
     ),
     port(
-        "Item Pool",
-        &[Entry::Plain(crate::frost::SETTING), Entry::Plain(crate::frost::COUNT), Entry::View(&BOMBCHU_BAG), Entry::Plain(crate::chu_drops::SETTING), Entry::Plain(crate::child_wallet::SETTING)],
-    ),
-    port(
         "Rewards",
         &[
             Entry::Plain("shuffle_potion_shop"),
@@ -850,6 +918,12 @@ pub const MENU: &[Page] = &[
         sections: &[],
     },
     Page {
+        id: "items",
+        label: "Items",
+        heading: RANDOMIZER,
+        sections: &[],
+    },
+    Page {
         id: "experimental",
         label: "Experimental",
         heading: RANDOMIZER,
@@ -862,12 +936,6 @@ pub const MENU: &[Page] = &[
         sections: &[
         ],
     },
-    Page {
-        id: "starting",
-        label: "Starting inventory",
-        heading: RANDOMIZER,
-        sections: &[],
-    },
     Page { id: "excluded", label: "Excluded locations", heading: RANDOMIZER, sections: &[sec("Excluded locations", &["disabled_locations"])] },
     Page {
         id: "timesavers",
@@ -879,7 +947,7 @@ pub const MENU: &[Page] = &[
         id: "tweaks",
         label: "Tweaks",
         heading: GAMEPLAY,
-        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "bunny_hood", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
+        sections: &[sec("Time of day", &["early_beds"]), sec("Link and Navi", &["navi_return", "disable_low_health_warnings"]), sec("Time travel", &[crate::sot_swap::SETTING])],
     },
     Page { id: "hints", label: "Hints", heading: GAMEPLAY, sections: &[] },
     Page {
@@ -1030,6 +1098,12 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
             if !s.sub.is_empty() {
                 sec = sec.with("sub", s.sub.into());
             }
+            if !s.group.0.is_empty() {
+                sec = sec.with("group", s.group.0.into());
+                if !s.group.1.is_empty() {
+                    sec = sec.with("group_sub", s.group.1.into());
+                }
+            }
             secs.push(sec);
         }
     }
@@ -1133,7 +1207,7 @@ mod tests {
             (crate::boss_shuffle::SETTING, "dungeon"),
             (crate::slice::treasure::SETTING, "locations"),
             (crate::winter::SETTING, "seasonal"),
-            (crate::child_wallet::SETTING, "locations"),
+            (crate::child_wallet::SETTING, "items"),
             ("shop_wallet_none", "locations"),
             ("fairy_wallet_affordable", "locations"),
             ("sleeping_waterfall", "world"),
@@ -1151,6 +1225,39 @@ mod tests {
         }
         let j: Json = menu_json(schema());
         assert!(!j.as_arr().unwrap().iter().any(|x| x.get("id").and_then(|v| v.as_str()) == Some("other")));
+    }
+
+    #[test]
+    fn items_tab_holds_item_changes_starting_inventory_and_ageless_subsections() {
+        let j: Json = menu_json(schema());
+        assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("starting")));
+        let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("items")).unwrap();
+        assert_eq!(p.get("label").and_then(|x| x.as_str()), Some("Items"));
+        assert_eq!(p.get("heading").and_then(|x| x.as_str()), Some(RANDOMIZER));
+        let secs: &[Json] = p.get("sections").and_then(|x| x.as_arr()).unwrap();
+        let labels: Vec<&str> = secs.iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
+        assert_eq!(labels, vec!["Item Changes", "Start", "Songs", "Items", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
+        assert_eq!(secs[1].get("group").and_then(|x| x.as_str()), Some("Starting Inventory"));
+        assert_eq!(secs[4].get("group").and_then(|x| x.as_str()), Some("Ageless"));
+        assert_eq!(secs[4].get("group_sub").and_then(|x| x.as_str()), Some("Experimental"));
+        for id in crate::ageless::ALL_IDS {
+            assert_eq!(control(id).map(|c| c.page.id), Some("items"), "{id}");
+        }
+        for id in [crate::bombchu_bag::SETTING, crate::chu_drops::SETTING, crate::arrow_gimmicks::BLUE, crate::arrow_gimmicks::SUN, crate::full_wallet::SETTING, crate::qol::BUNNY, crate::frost::SETTING, crate::child_wallet::SETTING, "starting_hearts", "starting_songs", "starting_items"] {
+            assert_eq!(control(id).map(|c| c.page.id), Some("items"), "{id}");
+        }
+        let swords: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
+        let stubs: Vec<&str> = swords.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(stubs, vec!["Ageless Razor Sword", "Ageless Gilded Sword", "Ageless Great Fairy's Sword"]);
+        let shields: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
+        let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
+        let tunics: &[Json] = secs[6].get("items").and_then(|x| x.as_arr()).unwrap();
+        let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);
+        let boots: &[Json] = secs[7].get("items").and_then(|x| x.as_arr()).unwrap();
+        let boot_stubs: Vec<&str> = boots.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
+        assert_eq!(boot_stubs, vec!["Ageless Iron Boots", "Ageless Hover Boots"]);
     }
 
     #[test]

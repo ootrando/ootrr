@@ -294,7 +294,7 @@ fn water_temple_exit(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn pedestal(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    more.extend(crate::door_open::stage_pedestal(rf, Some(c.work))?);
+    more.extend(crate::door_open::stage_pedestal_for(rf, Some(c.work), c.p.ageless.master_sword)?);
     Ok(())
 }
 

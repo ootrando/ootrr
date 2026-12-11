@@ -225,7 +225,7 @@ pub fn patch(b: &mut Bf, d: &Dest) -> Res<()> {
 pub fn stage(rf: &mut Romfs, seed: &SeedFile, late: &mut Vec<Out>, work: &P) -> Res<()> {
     let cat: Cat = load()?;
     let src: [usize; 8] = crate::boss_shuffle::sources(&seed.entrances)?;
-    if !seed.entrances.keys().any(|k| !k.starts_with(crate::boss_shuffle::KEY)) {
+    if !seed.entrances.keys().any(|k| crate::entr::gate_key(k)) {
         return crate::entr::blue_warp::stage(rf, &cat, &Layout::vanilla(), &src, late, work);
     }
     let l: Layout = Layout::from_map(&seed.entrances)?;

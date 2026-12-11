@@ -15,6 +15,9 @@ use crate::slice::edit::Edited;
 use crate::staging::Out;
 use crate::start_state::{query_slot, slot};
 use crate::world::{ExitId, LocId, Placement, RegionId, World};
+use crate::logic_items::ItemId;
+
+pub mod arena;
 
 pub const SETTING: &str = "boss_shuffle";
 pub const NUM: u16 = 217;
@@ -169,12 +172,12 @@ pub const BOSSES: [Boss; 8] = [
         gate_inside: false,
     },
 ];
-
-pub const DOOR_EDITS: [(&str, &str, u64, &str, &str, &str); 8] = [
+pub const DOOR_EDITS: [(&str, &str, u64, &str, &str, &str); 9] = [
     ("Deku Tree", "Banc/InsideTheDekuTree/InsideTheDekuTree_Static.bcett.byml.zs", 2271429267365535837, "ShutterEvent", "", BOSS_EVENT),
     ("Dodongos Cavern", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 16871561526373450485, "ShutterEvent", "", BOSS_EVENT),
     ("Jabu Jabus Belly", "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", 16960089353963703273, "NomralEvent", "Common_Dungeon_OpenShutterMoveToPlusZ_JabuJabu", BOSS_EVENT),
     ("Jabu Jabus Belly", "Banc/InsideJabuJabuBelly/InsideJabuJabuBelly_Static.bcett.byml.zs", 16960089353963703273, "ShutterEvent", "Common_Dungeon_OpenShutterWithLockMoveToPlusZ_JabuJabu", BOSS_EVENT),
+    ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "NomralEvent", "", BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "ShutterEvent", PLAIN_EVENT, BOSS_EVENT),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 8544696912463075599, "OpenChainShutterEvent", "Common_Dungeon_OpenDoorChainLockMoveToPlusZ", BOSS_CHAIN),
     ("Spirit Temple", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 16853997340662105473, "NomralEvent", BOSS_EVENT, PLAIN_EVENT),
@@ -254,6 +257,31 @@ pub struct Wires {
     before: Vec<RegionId>,
     warp: Vec<Orig>,
     land: Vec<RegionId>,
+    /// The event that the dungeon of each boss door is done, held by the blue warp of the boss
+    /// behind that door (the game ends the door's dungeon there, crate::entr::blue_warp).
+    cleared: Vec<LocId>,
+    warp_room: Vec<RegionId>,
+    /// The Lake Hylia way into the Water Temple and the Iron Boots: when Morpha is not behind the
+    /// Water Temple's boss door, that way also needs the boots (WATER_ENTRY).
+    water: Option<(Orig, ItemId)>,
+}
+
+/// The exit whose rule tightens to the Iron Boots route when Morpha has moved.
+pub const WATER_ENTRY: &str = "Lake Hylia -> Water Temple Lobby";
+
+/// The logic event that the dungeon behind a boss door is done.
+pub fn cleared(dungeon: &str) -> String {
+    format!("{dungeon} Cleared")
+}
+
+fn move_loc(w: &mut World, l: LocId, to: RegionId) {
+    let from: RegionId = w.locs[l].region;
+    if from == to {
+        return;
+    }
+    w.regions[from].locations.retain(|x| *x != l);
+    w.regions[to].locations.push(l);
+    w.locs[l].region = to;
 }
 
 fn orig(w: &World, e: ExitId) -> Orig {
@@ -268,7 +296,7 @@ fn put(w: &mut World, o: &Orig) {
 pub fn wires(w: &World) -> Res<Wires> {
     let ex: crate::entr::logic::Wires = crate::entr::logic::wires(w)?;
     let region = |n: &str| w.region(n).ok_or_else(|| E::Msg(format!("boss shuffle: the logic has no region {n}")));
-    let mut out: Wires = Wires { door: Vec::new(), back: Vec::new(), room: Vec::new(), before: Vec::new(), warp: Vec::new(), land: ex.land.clone() };
+    let mut out: Wires = Wires { door: Vec::new(), back: Vec::new(), room: Vec::new(), before: Vec::new(), warp: Vec::new(), land: ex.land.clone(), cleared: Vec::new(), warp_room: Vec::new(), water: None };
     for b in BOSSES {
         let room: RegionId = region(b.room)?;
         let mut doors: Vec<Orig> = Vec::new();
@@ -289,7 +317,15 @@ pub fn wires(w: &World) -> Res<Wires> {
         let d: usize = find(b.dungeon).ok_or(E::Format("boss shuffle: a boss dungeon is not in the entrance pool"))?;
         let e: ExitId = ex.warp.iter().find(|(x, _)| *x == d).map(|x| x.1).ok_or_else(|| E::Msg(format!("boss shuffle: {} has no blue warp exit", b.name)))?;
         out.warp.push(orig(w, e));
+        let room: RegionId = w.exits[e].from;
+        let want: String = format!("{} from {}", cleared(b.dungeon), w.regions[room].name);
+        let l: LocId = w.locs.iter().position(|l| l.name == want && l.event.is_some()).ok_or_else(|| E::Msg(format!("boss shuffle: the logic has no event {want}")))?;
+        out.cleared.push(l);
+        out.warp_room.push(room);
     }
+    let entry: Option<ExitId> = w.exits.iter().position(|e| e.name == WATER_ENTRY);
+    let boots: Option<ItemId> = w.item("Iron_Boots").or_else(|| w.item("Iron Boots"));
+    out.water = entry.zip(boots).map(|(e, b)| (orig(w, e), b));
     Ok(out)
 }
 
@@ -319,6 +355,16 @@ pub fn wire(w: &mut World, x: &Wires, p: &Pairing, l: Option<&Layout>) -> Res<()
             w.exits[o.exit].to = x.room[t];
             w.exits[o.exit].rule = and(&own, &inner);
         }
+    }
+    if let Some((o, boots)) = &x.water {
+        w.exits[o.exit].rule = o.rule.clone();
+        let water: usize = BOSSES.iter().position(|b| b.dungeon == "Water Temple").ok_or(E::Format("boss shuffle: the Water Temple is not a boss dungeon"))?;
+        if p.to[water] != water {
+            w.exits[o.exit].rule = and(&o.rule, &Rule::new(Rn::Has(*boots, 1)));
+        }
+    }
+    for (d, l) in x.cleared.iter().enumerate() {
+        move_loc(w, *l, x.warp_room[p.to[d]]);
     }
     for b in 0..BOSSES.len() {
         let src: usize = p.from(b);
@@ -382,15 +428,19 @@ pub fn choose(s: &Settings, w: &mut World, seed: &str, pool: &Placement, free: &
 
 pub fn restore(w: &mut World, m: &BM<String, String>) -> Res<()> {
     let Some(p) = Pairing::from_map(m)? else { return Ok(()) };
-    let l: Option<Layout> = if m.keys().any(|k| !k.starts_with(KEY)) { Some(Layout::from_map(m)?) } else { None };
+    let l: Option<Layout> = if m.keys().any(|k| crate::entr::gate_key(k)) { Some(Layout::from_map(m)?) } else { None };
     let x: Wires = wires(w)?;
     wire(w, &x, &p, l.as_ref())
 }
 
+pub fn rows(p: &Pairing) -> Vec<(String, String)> {
+    BOSSES.iter().enumerate().map(|(i, b)| (b.dungeon.to_string(), BOSSES[p.to[i]].name.to_string())).collect()
+}
+
 pub fn spoiler(p: &Pairing) -> String {
     let mut t: String = String::from("Boss doors\n");
-    for (i, b) in BOSSES.iter().enumerate() {
-        t.push_str(&format!("  {} -> {}\n", b.dungeon, BOSSES[p.to[i]].name));
+    for (door, boss) in rows(p) {
+        t.push_str(&format!("  {door} -> {boss}\n"));
     }
     t.push('\n');
     t
@@ -554,6 +604,34 @@ pub fn patch_doors(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
+/// Behind every boss door, once it opens, a fight Link left unfinished is undone
+/// (arena::undo_fight): each boss in its own room by its quest, and each boss in `moved` by its
+/// arena flags. Navi's trip lets Link leave a fight before the kill, which left the boss gone for
+/// good. The undo cannot run on the trip itself: clearing the flags while Link stands in the
+/// arena brings back the trigger that starts the fight, which then fires under him before the map
+/// changes. At the door, outside the room, a fight still marked as underway is always one left.
+pub fn patch_door_undo(b: &mut Bf, moved: &[usize]) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(E::Format("boss shuffle: the boss door flow is missing"))?;
+    crate::qol::navi_return::system_actor(f, "ChallengeSystemActor")?;
+    let cuts: Vec<u16> = ENTRIES.iter().map(|e| cut(f, e)).collect::<Res<_>>()?;
+    for c in cuts {
+        let Kind::Action { next: rest, .. } = f.events[usize::from(c)].kind else {
+            return Err(E::Format("boss shuffle: the wait after the door opens is not an action"));
+        };
+        let mut head: u16 = rest;
+        for d in (0..8).rev() {
+            head = arena::undo_fight(f, d, false, head)?;
+        }
+        for d in moved.iter().rev() {
+            head = arena::undo_fight(f, *d, true, head)?;
+        }
+        if let Kind::Action { next, .. } = &mut f.events[usize::from(c)].kind {
+            *next = head;
+        }
+    }
+    Ok(())
+}
+
 pub fn patch_endings(b: &mut Bf) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == crate::story_skip::ENDING_FLOW).ok_or(E::Format("boss shuffle: the dungeon ending flow is missing"))?;
     let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataInt")?;
@@ -562,6 +640,79 @@ pub fn patch_endings(b: &mut Bf) -> Res<()> {
         let old: u16 = f.entries[n].main;
         let clear: u16 = push(f, Kind::Action { next: old, actor: set.0, act: set.1, params: Some(int(0)) })?;
         f.entries[n].main = clear;
+    }
+    Ok(())
+}
+
+pub const BARINADE: usize = 2;
+pub const WATER_STONE: &str = "Get_StoneOfWater";
+const WATER_STONE_PATH: &str = "Work/Challenge/Get_StoneOfWater.game__challenge__Challenge.gyml";
+pub const BARINADE_MET: &str = "OOTRR_BarinadeMet";
+pub const BARINADE_DOWN: &str = "OOTRR_BarinadeDown";
+pub const BARINADE_DONE: &str = "OOTRR_BarinadeDone";
+pub const OCTO_DOWN: &str = "Get_StoneOfWater_BigOctoDefeat";
+pub const WATER_EXPS: [(&str, &str); 4] = [
+    ("Get_StoneOfWater_IsAfter_Step13_Exp", BARINADE_MET),
+    ("Get_StoneOfWater_IsAfter_Step13_01_Exp", BARINADE_DOWN),
+    ("Get_StoneOfWater_IsAfter_Step14_Exp", BARINADE_DONE),
+    ("Get_StoneOfWater_IsCompleted_Exp", BARINADE_DONE),
+];
+
+fn guard_step(f: &mut Flow, i: usize, flag: &str) -> Res<()> {
+    let next: u16 = match &f.events[i].kind {
+        Kind::Action { next, .. } => *next,
+        _ => return Err(E::Format("boss shuffle: a Zora quest step write is not an action")),
+    };
+    let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
+    let ask: (u16, u16) = query_slot(f, "GameDataActor", "EventQueryIsGameDataBool")?;
+    let old: Event = f.events[i].clone();
+    let write: u16 = push(f, old.kind)?;
+    let c: Cont = cont(vec![("GameDataName", Val::Str(flag.to_string())), ("Index", Val::Int(-1)), ("Value", Val::Bool(1))]);
+    let mark: u16 = push(f, Kind::Action { next, actor: set.0, act: set.1, params: Some(c) })?;
+    let q: Cont = cont(vec![("GameDataName", Val::Str(OCTO_DOWN.to_string())), ("Index", Val::Int(-1))]);
+    f.events[i].kind = Kind::Switch { actor: ask.0, query: ask.1, cases: vec![Case { val: 0, ev: write }, Case { val: 1, ev: mark }], params: Some(q) };
+    Ok(())
+}
+
+fn step_writes(f: &Flow, step: &str) -> Vec<usize> {
+    let is_str = |v: Option<&Val>, want: &str| matches!(v, Some(Val::Str(s)) if s == want || s == WATER_STONE_PATH);
+    (0..f.events.len())
+        .filter(|&i| act_name(f, i as u16) == Some(("ChallengeSystemActor", "EventExecuteProgressChallengeStep")))
+        .filter(|&i| f.events[i].kind.params().is_some_and(|p| is_str(p.get("ChallengeName"), WATER_STONE) && is_str(p.get("StepName"), step)))
+        .collect()
+}
+
+fn guard_one(b: &mut Bf, flow: &str, step: &str, flag: &str) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == flow).ok_or_else(|| E::Msg(format!("boss shuffle: the flow {flow} is missing")))?;
+    let hits: Vec<usize> = step_writes(f, step);
+    if hits.is_empty() {
+        return Err(E::Msg(format!("boss shuffle: {flow} never moves the Zora quest to {step}, the game files differ")));
+    }
+    for i in hits {
+        guard_step(f, i, flag)?;
+    }
+    Ok(())
+}
+
+pub fn patch_barinade(b: &mut Bf) -> Res<()> {
+    guard_one(b, WATER_STONE, "Step13_01", BARINADE_MET)?;
+    guard_one(b, WATER_STONE, "Step14", BARINADE_DOWN)
+}
+
+pub fn patch_barinade_ending(b: &mut Bf) -> Res<()> {
+    guard_one(b, crate::story_skip::ENDING_FLOW, "Complete", BARINADE_DONE)
+}
+
+pub fn add_barinade_flags(y: &mut Byml) -> Res<()> {
+    use crate::bool_exp::{row_hash, tok, OP_BOOL, OP_OR};
+    crate::ap::saved::add_bools(y, &[BARINADE_MET.to_string(), BARINADE_DOWN.to_string(), BARINADE_DONE.to_string()])?;
+    let exps: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("BoolExp")).and_then(Node::as_arr_mut).ok_or(E::Format("boss shuffle: the flag list has no BoolExp table"))?;
+    for (name, flag) in WATER_EXPS {
+        let h: u64 = u64::from(crate::flags::hash_name(name));
+        let r: &mut Node = exps.iter_mut().find(|r| row_hash(r) == Some(h)).ok_or_else(|| E::Msg(format!("boss shuffle: the flag list has no {name}")))?;
+        let v: &mut Vec<Node> = r.get_mut("Values").and_then(Node::as_arr_mut).ok_or_else(|| E::Msg(format!("boss shuffle: {name} has no formula")))?;
+        v.push(tok(OP_BOOL, Some(u64::from(crate::flags::hash_name(flag)))));
+        v.push(tok(OP_OR, None));
     }
     Ok(())
 }
@@ -594,22 +745,18 @@ pub fn patch_navi(b: &mut Bf, p: &Pairing) -> Res<()> {
     Ok(())
 }
 
-pub fn add_flag(raw: &[u8]) -> Res<Vec<u8>> {
+/// Adds the moved arenas' flags and `OOTRR_BossFrom`, the boss door Link came through. The
+/// door is kept in the save: loading a game in a moved boss's room must still send Link back
+/// to the dungeon he came from, with Navi or the room's way out.
+pub fn add_flag(raw: &[u8], p: &Pairing) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let h: u32 = crate::ap::saved::hash(FROM);
-    let rows: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Int")).and_then(|b| b.as_arr_mut()).ok_or(E::Format("boss shuffle: the flag list has no Int table"))?;
-    if rows.iter().any(|r| matches!(r.get("Hash"), Some(Node::U32(x)) if *x == h)) {
-        return Err(E::Format("boss shuffle: the flag list already has OOTRR_BossFrom"));
-    }
-    rows.push(Node::Map(vec![
-        ("DefaultValue".to_string(), Node::I32(0)),
-        ("Hash".to_string(), Node::U32(h)),
-        ("ResetTypeValue".to_string(), Node::I32(crate::ap::saved::RESET_NEW_GAME)),
-        ("SaveFileIndex".to_string(), Node::I32(-1)),
-    ]));
+    arena::add_rows(&mut y, &arena::moved(p))?;
+    crate::ap::saved::add_ints(&mut y, &[FROM.to_string()])?;
     y.write()
 }
 
+/// The door event keys of the moved doors (DOOR_EDITS) and the presences of a moved boss's room
+/// (arena::patch_map) on top of the map edits so far.
 pub fn apply_maps(rf: &mut Romfs, p: &Pairing, edits: &mut Vec<Edited>) -> Res<usize> {
     let moved: BS<&str> = (0..8).filter(|i| p.to[*i] != *i).map(|i| BOSSES[i].dungeon).collect();
     let mut by_file: BM<&str, Vec<(u64, &str, &str, &str)>> = BM::new();
@@ -619,6 +766,13 @@ pub fn apply_maps(rf: &mut Romfs, p: &Pairing, edits: &mut Vec<Edited>) -> Res<u
         }
         by_file.entry(file).or_default().push((hash, key, from, to));
     }
+    let rooms: Vec<usize> = arena::moved(p).into_iter().filter(|b| !arena::ARENAS[*b].maps.is_empty()).collect();
+    for b in &rooms {
+        for m in arena::ARENAS[*b].maps {
+            by_file.entry(m).or_default();
+        }
+    }
+    let order: BM<String, Vec<String>> = if rooms.is_empty() { BM::new() } else { arena::orders(rf)? };
     let mut n: usize = 0;
     for (file, list) in by_file {
         let at: Option<usize> = edits.iter().position(|e| e.file == file);
@@ -632,7 +786,7 @@ pub fn apply_maps(rf: &mut Romfs, p: &Pairing, edits: &mut Vec<Edited>) -> Res<u
         };
         let mut y: Byml = Byml::parse(&raw)?;
         let actors: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or_else(|| E::Msg(format!("boss shuffle: {file} has no actors")))?;
-        for (h, key, from, to) in list {
+        for (h, key, from, to) in list.iter().copied() {
             let a: &mut Node = actors.iter_mut().find(|a| crate::placement::hash_of(a) == Some(h)).ok_or_else(|| E::Msg(format!("boss shuffle: door {h} is not in {file}, the game files differ")))?;
             let dy: &mut Node = a.get_mut("Dynamic").ok_or_else(|| E::Msg(format!("boss shuffle: door {h} has no Dynamic map")))?;
             match dy.get(key) {
@@ -642,6 +796,15 @@ pub fn apply_maps(rf: &mut Romfs, p: &Pairing, edits: &mut Vec<Edited>) -> Res<u
             }
             dy.set(key, Node::Str(to.to_string()));
             n += 1;
+        }
+        for b in rooms.iter().filter(|b| arena::ARENAS[**b].maps.contains(&file)) {
+            let a: &arena::Arena = &arena::ARENAS[*b];
+            let o: &[String] = order.get(a.quest).ok_or_else(|| E::Msg(format!("boss shuffle: no step order for {}", a.quest)))?;
+            let k: usize = arena::patch_map(&mut y, a, o)?;
+            if k == 0 {
+                return Err(E::Msg(format!("boss shuffle: {file} reads nothing of the {} room, the game files differ", a.tag)));
+            }
+            n += k;
         }
         let bytes: Vec<u8> = y.write()?;
         match at {
@@ -658,10 +821,92 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &std::path::Path, p: &Pa
     if navi {
         crate::story_skip::stage_late(rf, late, work, crate::qol::navi_return::FLOW, |b| patch_navi(b, p))?;
     }
-    crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, add_flag)
+    let barinade: bool = p.from(BARINADE) != BARINADE;
+    if barinade {
+        crate::story_skip::stage_late(rf, late, work, WATER_STONE, patch_barinade)?;
+        crate::story_skip::stage_late(rf, late, work, crate::story_skip::ENDING_FLOW, patch_barinade_ending)?;
+    }
+    arena::stage(rf, late, work, p)?;
+    crate::story_skip::stage_late_file(rf, late, work, crate::chest_slot::LIST, |raw| {
+        let raw: Vec<u8> = add_flag(raw, p)?;
+        let mut y: Byml = Byml::parse(&raw)?;
+        if barinade {
+            add_barinade_flags(&mut y)?;
+        }
+        crate::start_defaults::apply(&mut y, &crate::boss_kills::moved_edits(&arena::moved(p)))?;
+        y.write()
+    })
 }
 
 pub fn sources(m: &BM<String, String>) -> Res<[usize; 8]> {
     let p: Pairing = Pairing::from_map(m)?.unwrap_or_else(Pairing::vanilla);
     Ok(std::array::from_fn(|b| p.from(b)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::slice::data::Data;
+
+    fn region_of(w: &World, x: &Wires, d: usize) -> String {
+        w.regions[w.locs[x.cleared[d]].region].name.clone()
+    }
+
+    /// A dungeon is done in logic at the blue warp of the boss behind its door, never at its own
+    /// boss's warp (the game ends the door's dungeon there, crate::entr::blue_warp), and the
+    /// vanilla pairing puts every event back.
+    #[test]
+    fn a_dungeon_is_cleared_at_the_warp_of_the_boss_behind_its_door() {
+        let d: Data = Data::load().unwrap();
+        let mut w: World = crate::slice::logic::world(&d).unwrap();
+        let x: Wires = wires(&w).unwrap();
+        for (b, boss) in BOSSES.iter().enumerate() {
+            assert_eq!(w.locs[x.cleared[b]].name, format!("{} from {}", cleared(boss.dungeon), region_of(&w, &x, b)));
+            assert!(region_of(&w, &x, b).ends_with("Blue Warp"), "{}", region_of(&w, &x, b));
+        }
+        let vanilla: Vec<String> = (0..BOSSES.len()).map(|b| region_of(&w, &x, b)).collect();
+        let (water, boots): (Orig, ItemId) = x.water.clone().expect("the Water Temple entrance and the Iron Boots");
+        let rule = |w: &World| format!("{:?}", w.exits[water.exit].rule.node);
+        let plain: String = rule(&w);
+        let tight: String = format!("{:?}", and(&water.rule, &Rule::new(Rn::Has(boots, 1))).node);
+        let p: Pairing = Pairing { to: [1, 2, 0, 4, 5, 6, 7, 3] };
+        for _ in 0..2 {
+            wire(&mut w, &x, &p, None).unwrap();
+            for door in 0..BOSSES.len() {
+                assert_eq!(region_of(&w, &x, door), vanilla[p.to[door]], "{}", BOSSES[door].dungeon);
+                let r: RegionId = w.locs[x.cleared[door]].region;
+                assert_eq!(w.regions[r].locations.iter().filter(|l| **l == x.cleared[door]).count(), 1);
+            }
+            assert_eq!(rule(&w), tight, "Morpha moved, the Water Temple needs the Iron Boots");
+        }
+        for (r, reg) in w.regions.iter().enumerate() {
+            for l in &reg.locations {
+                assert_eq!(w.locs[*l].region, r, "{}", w.locs[*l].name);
+            }
+        }
+        wire(&mut w, &x, &Pairing::vanilla(), None).unwrap();
+        assert_eq!((0..BOSSES.len()).map(|b| region_of(&w, &x, b)).collect::<Vec<String>>(), vanilla);
+        assert_eq!(rule(&w), plain, "Morpha home, the Water Temple rule is back");
+    }
+
+    #[test]
+    fn door_edits_touch_each_door_field_once() {
+        let mut seen = std::collections::BTreeSet::new();
+        for (_, file, h, key, _, _) in DOOR_EDITS {
+            assert!(seen.insert((file, h, key)), "{file}: door {h} {key} is edited twice in DOOR_EDITS");
+        }
+    }
+
+    /// The world gates that wait on a dungeon ask whether that dungeon is done, not whether its
+    /// own boss fell somewhere.
+    #[test]
+    fn world_gates_wait_on_cleared_dungeons_and_not_on_bosses() {
+        let helpers: String = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/logic/LogicHelpers.json")).unwrap();
+        for boss in ["Queen Gohma", "King Dodongo", "Barinade", "Phantom Ganon", "Bongo Bongo", "Twinrova"] {
+            assert!(!helpers.contains(&format!("'Defeat {boss}'")), "{boss}");
+        }
+        for dungeon in ["Deku Tree", "Dodongos Cavern", "Jabu Jabus Belly", "Shadow Temple", "Spirit Temple"] {
+            assert!(helpers.contains(&format!("'{}'", cleared(dungeon))), "{dungeon}");
+        }
+    }
 }

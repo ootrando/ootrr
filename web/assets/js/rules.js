@@ -152,7 +152,7 @@ export function dep_text(schema, s) {
 }
 
 export function search_text(s) {
-  const cs = (s.choices || []).map((c) => `${c.label} ${c.tip || ""}`).join(" ");
+  const cs = (s.choices || []).filter((c) => !c.hidden).map((c) => `${c.label} ${c.tip || ""}`).join(" ");
   return `${s.label} ${s.tip} ${s.id} ${cs}`.toLowerCase();
 }
 

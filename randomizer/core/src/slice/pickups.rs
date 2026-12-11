@@ -17,7 +17,7 @@ use crate::world::{LocId, World};
 pub const SETTING: &str = "shuffle_freestanding_items";
 
 pub const HELD: [(&str, bool); 2] = [
-    ("HF Rocks Near Cow Grotto Chest", false),
+    ("HF Paradox Chest", false),
     ("GV Ledge Chest Near Octorok Grotto", false),
 ];
 
@@ -194,6 +194,12 @@ pub fn swap_gyaml(y: &mut Byml, hash: u64, old: &str, new: &str) -> usize {
 
 pub fn pack_actor(d: &Data, extra: &Extra, item: &str, tier: Option<&str>) -> Option<String> {
     let i: &crate::slice::data::Item = d.item(item)?;
+    // The piece has no game actor (data/items.json): its pickup is the mod-made pack, as
+    // crate::slice::key_spots::resolve picks it for the seed's pack list.
+    if item == crate::triforce::ITEM {
+        let name: String = crate::triforce_look::PACK.to_string();
+        return extra.has(&name).then_some(name);
+    }
     if let Some(p) = crate::dungeon_packs::of_item(i) {
         return extra.has(&p.name()).then(|| p.name());
     }
@@ -539,7 +545,7 @@ mod tests {
         let d: Data = Data::load().unwrap();
         for n in 0..4 {
             let g: Generated = generate_data(&d, &on("all"), &format!("unsure {n}"), &GenOpts::default()).unwrap();
-            for name in ["HF Rocks Near Cow Grotto Chest", "GV Ledge Chest Near Octorok Grotto"] {
+            for name in ["HF Paradox Chest", "GV Ledge Chest Near Octorok Grotto"] {
                 assert!(g.seed_file.placements.contains_key(name), "{name}");
             }
             assert!(g.report.contains(NOTE));

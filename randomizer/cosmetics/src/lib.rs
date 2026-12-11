@@ -1,4 +1,4 @@
-use ootrr_game::{bfres, byml, elink, error, files, json, murmur, rng, romfs, rsizetable, tex, zs};
+use ootrr_game::{bfres, byml, elink, error, files, json, murmur, rng, romfs, rsizetable, sarc, tex, zs};
 
 #[cfg(test)]
 macro_rules! parts {
@@ -12,6 +12,7 @@ macro_rules! parts {
     };
 }
 
+pub mod battle_music;
 pub mod collapse;
 pub mod colors;
 pub mod cosmetic;

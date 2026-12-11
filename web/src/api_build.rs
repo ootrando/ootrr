@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use ootrr_core::TITLE_ID;
 use ootrr_core::colors::{self, Colors};
-use ootrr_core::cosmetic::{self, Cosmetics, Music};
+use ootrr_core::cosmetic::{Cosmetics, Music};
 use ootrr_core::sfx::Sfx;
 use ootrr_core::json::Json;
 use ootrr_core::modpack::Host;
@@ -243,10 +243,14 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
         }
         _ => None,
     };
-    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts, custom_music, music_cache, n64_rom, music_picks })
+    let music_blocked = if music == Music::Silent { Default::default() } else { crate::api_music::blocked(b, "music_blocked")? };
+    let battle_music: bool = b.get("battle_music").and_then(|x| x.as_bool()) != Some(false);
+    let fanfares: bool = b.get("fanfares").and_then(|x| x.as_bool()) != Some(false);
+    let now_playing: bool = music != Music::Silent && b.get("now_playing").and_then(|x| x.as_bool()) == Some(true);
+    Ok(Cosmetics { music, sfx, colors, seed: seed_text, title, icon, parts, custom_music, music_cache, n64_rom, music_picks, music_blocked, battle_music, fanfares, now_playing })
 }
 
-/// The folder of WAV songs for the music shuffle and the music editor, checked: it exists,
+/// The folder of WAV/Ogg songs for the music shuffle and the music editor, checked: it exists,
 /// holds a song, and music plays.
 fn custom_music(b: &Json, music: Music) -> Hr<Option<PB>> {
     let Some(raw) = body::opt_text(b, "custom_music")?.map(str::trim).filter(|s| !s.is_empty()) else {
@@ -254,11 +258,11 @@ fn custom_music(b: &Json, music: Music) -> Hr<Option<PB>> {
     };
     let d: PB = pathsafe::abs(raw)?;
     if !d.is_dir() {
-        return Err(refuse("Custom music folder: that folder does not exist. Pick the folder your .wav songs are in, or leave it empty."));
+        return Err(refuse("Custom music folder: that folder does not exist. Pick the folder your .wav or .ogg songs are in, or leave it empty."));
     }
     let songs: bool = fs::read_dir(&d).map(|rd| rd.flatten().any(|e| ootrr_core::music_pack::is_song_file(&e.file_name().to_string_lossy()))).unwrap_or(false);
     if !songs {
-        return Err(refuse("Custom music folder: it has no songs. Put .wav songs, or .otr/.o2r music packs, in it."));
+        return Err(refuse("Custom music folder: it has no songs. Put .wav or .ogg songs, or .otr/.o2r music packs, in it."));
     }
     if music == Music::Silent {
         return Err(refuse("Custom music folder: your songs cannot play with No Music. Pick another Music shuffle, or leave the folder empty."));
@@ -429,7 +433,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
                 }
                 if p.cos.any() {
                     c.begin(if p.cos.custom_music.is_some() { "Write the cosmetic changes and encode the songs new to this seed" } else { "Write the cosmetic changes" });
-                    match cosmetic::apply(&built.root, &romfs, &p.cos) {
+                    match ootrr_core::now_playing::cosmetics(&built.root, &romfs, &p.cos) {
                         Ok(notes) => {
                             for n in notes {
                                 built.report.push_str(&format!("{n}

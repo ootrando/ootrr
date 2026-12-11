@@ -1,25 +1,23 @@
 use std::path::Path as P;
 
-use super::actor::{info, tint_named, wear};
+use super::actor::{info, tint_named, wear, Twin};
 use super::look::{attached, model_file, SMALL_MODEL};
-use super::{ring, Colors};
+use super::ring;
 use crate::byml::Byml;
 use crate::dungeon_packs::{Kind, Pack};
 use crate::error::Res;
 use crate::flow_locations::dict_id;
-use crate::gift_keys::{SMALL_KEY_ITEM, SMALL_KEY_SHOWN};
+use crate::gift_keys::SMALL_KEY_SHOWN;
 use crate::pickup_pack::rows::ACTOR_INFO;
 use crate::pickup_pack::write::start;
 use crate::pickup_pack::{pack_of, PACK_DICT};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
-use crate::settings::seed::SeedFile;
-use crate::slice::data::Data;
 use crate::staging::{edit_staged, Out};
 use crate::zs;
 
 pub const PROJECT: &str = "Item_KeyRing_Market";
-pub const NOTE: &str = "Keyrings: the Treasure Chest Game ring looks like a single key at chests and characters in this seed, because a dungeon Small Key is handed over with the same look.";
+pub const PLAIN: &str = "Obj_PlainHeldKey";
 
 pub fn pack() -> Pack {
     Pack { kind: Kind::Small, dungeon: crate::slice::tcg_keys::PACK_TAG }
@@ -35,12 +33,10 @@ pub fn files(rf: &mut Romfs, outs: &mut Vec<Out>) -> Res<()> {
     Ok(())
 }
 
-pub fn shared(d: &Data, seed: &SeedFile, c: Colors) -> bool {
-    seed.placements.iter().any(|(loc, item)| {
-        let key: bool = d.item(item).is_some_and(|i| i.actor.as_deref() == Some(SMALL_KEY_ITEM));
-        let plain: bool = key && !crate::dungeon_packs::of(d, item).is_some_and(|p| c.item(p).is_some());
-        plain && (crate::gift_keys::spot(d, loc) || d.flow.by_name(loc).is_some())
-    })
+pub fn plain(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
+    let t: Twin = Twin { from: SMALL_KEY_SHOWN, name: PLAIN.to_string(), pack: pack(), project: SMALL_MODEL.to_string() };
+    super::actor::pack(rf, work, outs, &t, None)?;
+    super::actor::rows(rf, work, outs, &[t])
 }
 
 pub fn wear_actor(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {

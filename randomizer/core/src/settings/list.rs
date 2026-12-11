@@ -8,7 +8,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
 /// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
 /// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 15] = [
+pub const RETIRED: [(u16, &str); 16] = [
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -23,6 +23,7 @@ pub const RETIRED: [(u16, &str); 15] = [
     crate::shops::plan::OLD[1],
     crate::shops::plan::OLD[2],
     crate::shops::plan::OLD[3],
+    crate::enemy_rando::swap_mix::OLD,
     crate::skull_repeat::OLD,
 ];
 
@@ -69,7 +70,7 @@ fn bridge() -> Vec<Setting> {
             .tag(Tag::Core)
             .tip("What it takes to make the Rainbow Bridge to Ganon's Castle appear.")
             .opt("open", "Always open", "Needs nothing. The bridge appears when you walk up to it as an adult.")
-            .opt("vanilla", "Vanilla", "The Shadow and Spirit Medallions and the Light Arrows are needed."),
+            .opt("vanilla", "Vanilla", "Defeat Bongo Bongo and Twinrova."),
     )
     .opt("random", "Random", "A random requirement other than tokens is chosen.")
     .opt(crate::triforce::BRIDGE_VALUE, "Triforce Pieces", "Collect a set number of Triforce Pieces. Needs Win Condition as Triforce Hunt. Experimental.");
@@ -249,7 +250,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Two bottles can't hold the same thing."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
-            .tip("More enemies in each area, up to 10x, with new kinds from 5x. Towns and boss rooms are left alone."),
+            .tip("More enemies in each area, up to 10x, adding extra enemy spots (all at 10x). With Random enemies on, extra enemies can be any kind that fits. Towns and boss rooms get none. Above 1x, about 1 in 4 broken pots and grass tufts holds one."),
         Setting::toggle(d::RESPAWN_NUM, d::RESPAWN, "difficulty", "Enemies respawn sooner", false)
             .tip("Beaten enemies come back when you leave a room and return."),
         Setting::toggle(d::MINIBOSSES_NUM, d::MINIBOSSES, "difficulty", "Bosses spawn minibosses", false)
@@ -257,9 +258,9 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::MINIONS_NUM, d::MINIONS, "difficulty", "Bosses spawn minions", false)
             .tip("Bosses bring Keese, Biri or Baby Dodongos. Only tested with Gohma and Phantom Ganon."),
         Setting::toggle(d::GATES_NUM, d::GATES, "difficulty", "Enemies block the way", false)
-            .tip("Barriers block ten narrow paths until you beat their guards. Off with shuffled entrances."),
+            .tip("Barriers block narrow paths until you beat their guards. Off with shuffled entrances."),
         Setting::toggle(d::CUCCO_NUM, d::CUCCO, "difficulty", "Short-Tempered Cuccos", false)
-            .tip("Hit a Cucco once and the whole flock attacks."),
+            .tip("Hit any Cucco once and the whole flock attacks."),
         Setting::toggle(d::BOWLING_NUM, d::BOWLING, "difficulty", "Unbreakable Bombchu Bowling grass", false)
             .tip("Bombchu Bowling grass can't be broken."),
         Setting::toggle(d::TALON_NUM, d::TALON, "difficulty", "Harder cucco game at Lon Lon Ranch", false)
@@ -271,16 +272,28 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::VOLVAGIA_NUM, d::VOLVAGIA, "difficulty", "Volvagia roams Hyrule Field (Functional WIP)", false)
             .tip("As an adult, Volvagia flies around Hyrule Field and breathes fire at you. Work in progress."),
         Setting::toggle(d::MEGA_LIKE_NUM, d::MEGA_LIKE, "difficulty", "Shield-eating mega Like Likes", false)
-            .tip("Three giant Like Likes in Kokiri Forest eat your shield."),
+            .tip("Three giant Like Likes in Kokiri Forest eat your shield. A swallow deals no damage."),
         Setting::toggle(d::FUSES_NUM, d::FUSES, "difficulty", "Random fuses", false)
             .tip("Bombs, Bombchus and lit Deku Sticks get random fuse times."),
         Setting::choice(d::timers::NUM, d::timers::SETTING, "difficulty", "Shorter timers", "off")
-            .tip("Timed switches and torches give you less time.")
+            .tip("Timed switches and torches give you less time, but enough to finish each puzzle. The Gerudo Training Ground eye switch is left alone.")
             .opt("off", "Off", "Usual time.")
-            .opt("three_quarters", "75%", "Three quarters of the time.")
-            .opt("half", "50%", "Half the time."),
-        Setting::toggle(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Enemy randomizer", false)
-            .tip("Enemies are swapped for other kinds."),
+            .opt("three_quarters", "75%", "Three quarters of the time, or the puzzle's minimum if more.")
+            .opt("half", "50%", "Half for torches; switches get the puzzle's minimum."),
+        Setting::choice(d::RANDOMIZER_NUM, d::RANDOMIZER, "difficulty", "Random enemies", "off")
+            .tip("Foes across Hyrule trade places with other kinds, chosen as you wish. Experimental.")
+            .opt("off", "Off", "Every foe stays where it belongs.")
+            .old_opt("ground", "Same ground", "Each enemy becomes another kind that lives on the same kind of ground: walkers stay walkers, fliers stay fliers.")
+            .old_opt("any", "Any kind", "Walkers can also become fliers, and fliers walkers where there is floor below. Rooms that lock their doors or count their enemies, and places the logic needs, keep their enemies.")
+            .old_opt("logic", "Any kind, with logic", "As Any kind, and Beamos may appear among the new enemies. Some rooms that open when their enemies are beaten get other enemies too.")
+            .old_opt("all", "All kinds", "As Any kind, with logic, but every enemy that is safe to change does change.")
+            .old_opt("every", "Every enemy", "The same as Pure Random.")
+            .old_opt("even", "Even", "The same as Pure Random.")
+            .opt("shuffle", "Shuffle", "Foes across Hyrule trade places, keeping the same count of each kind.")
+            .opt("easier", "Easier", "Weaker foes appear more often, and fearsome ones are rare.")
+            .opt("random", "Pure Random", "Every kind of foe is just as likely to cross your path.")
+            .opt("harder", "Harder", "Tougher foes appear more often, and weak ones are rare.")
+            .opt("nightmare", "Nightmare", "Hyrule is filled with the fiercest foes."),
         Setting::choice(d::SIZES_NUM, d::SIZES, "difficulty", "Random enemy sizes (not working yet)", "off")
             .opt("off", "Off", "Usual size.")
             .opt("mild", "Mild", "0.75x to 1.5x.")
@@ -771,7 +784,7 @@ pub fn build() -> Schema {
     );
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
-            .tip("Blocks slide twice as fast."),
+            .tip("Blocks and Goron statues slide twice as fast."),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
@@ -900,6 +913,10 @@ pub fn build() -> Schema {
             .opt(crate::boss_shuffle::AGE, "Age Restricted", "Child dungeons lead to child bosses, adult dungeons to adult bosses.")
             .opt(crate::boss_shuffle::FULL, "Full", "Any boss door can lead to any boss.")
             .tip("Each dungeon's boss door leads to another dungeon's boss. The blue warp and Navi's warp take you back to the dungeon you came from."),
+    );
+    s.push(
+        Setting::toggle(crate::grotto_shuffle::NUM, crate::grotto_shuffle::SETTING, "world", "Grotto Shuffle", false)
+            .tip("Each grotto hole leads into a different grotto. Leaving a grotto takes you back up the hole you came in by. Child-only and adult-only grottos only swap with others of the same age. Untested in game."),
     );
     s.extend(crate::progression_places::settings());
     s.extend(crate::wallet_prices::settings());

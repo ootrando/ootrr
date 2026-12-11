@@ -1,6 +1,6 @@
 import { h, fill, save_text } from "./dom.js";
 import { viewer, aligned, has_kinds } from "./viewer.js";
-import { color_request } from "./store.js";
+import { color_request, music_request } from "./store.js";
 import { effective, enabled, match_preset, value_label } from "./rules.js";
 
 const RULE = "=".repeat(60);
@@ -45,7 +45,9 @@ export function full_text(res, ctx) {
   }
   const cos = ctx.cosmetic || {};
   const col = color_request(cos);
-  out.push("[Cosmetics]", `  Music shuffle: ${cos.music || "off"}`, `  Sound effect shuffle: ${cos.sfx || "off"}`, `  Color mode: ${col.colors}`);
+  const mus = music_request(cos);
+  const mode = { none: "no music", off: "as picked", grouped: "re-rolled at each build, within each kind of track", anywhere: "re-rolled at each build, across all tracks" }[mus.music] || mus.music;
+  out.push("[Cosmetics]", `  Music: ${mode}`, `  Music picks: ${Object.keys(mus.music_picks).length}`, `  Fanfares: ${cos.fanfares === false ? "muted" : "on"}`, `  Sound effect shuffle: ${cos.sfx || "off"}`, `  Color mode: ${col.colors}`);
   for (const [k, v] of Object.entries(col.color_parts)) out.push(`  Color of ${k}: ${v}`);
   if (cos.seed) out.push(`  Cosmetic seed: ${cos.seed}`);
   out.push("");
@@ -57,6 +59,14 @@ export function full_text(res, ctx) {
   const doors = res.entrances || [];
   if (doors.length) {
     out.push(`Entrances (${doors.length})`, RULE, ...doors.map(([a, b]) => `  ${a} -> ${b}`), "");
+  }
+  const bosses = res.bosses || [];
+  if (bosses.length) {
+    out.push("Boss Doors", RULE, ...bosses.map(([a, b]) => `  ${a} -> ${b}`), "");
+  }
+  const grottos = res.grottos || [];
+  if (grottos.length) {
+    out.push(`Grottos (${grottos.length})`, RULE, ...grottos.map(([a, b]) => `  ${a} -> ${b}`), "");
   }
   if (steps.length) {
     const t = rows_text(steps.flat());
@@ -87,6 +97,16 @@ export function text(res) {
   if (doors.length) {
     lines.push("", "Entrances");
     for (const [a, b] of doors) lines.push(`  ${a} -> ${b}`);
+  }
+  const bosses = res.bosses || [];
+  if (bosses.length) {
+    lines.push("", "Boss Doors");
+    for (const [a, b] of bosses) lines.push(`  ${a} -> ${b}`);
+  }
+  const grottos = res.grottos || [];
+  if (grottos.length) {
+    lines.push("", "Grottos");
+    for (const [a, b] of grottos) lines.push(`  ${a} -> ${b}`);
   }
   const steps = sp.playthrough || [];
   const pt = rows_text(steps.flat());

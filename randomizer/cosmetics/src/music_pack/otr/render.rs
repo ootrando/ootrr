@@ -5,9 +5,17 @@ pub const RATE: usize = 32000;
 const UPDATES: usize = 180;
 const ECHO: usize = 3072;
 const DECAY: f32 = 0.375;
-const NO_LOOP_SECONDS: usize = 150;
+/// How long a tune plays while its loop is looked for. A tune made from a MIDI file often starts
+/// its channels, waits out the whole song in one delay (up to 32767 ticks: minutes), and only
+/// then jumps back to the start.
+const NO_LOOP_SECONDS: usize = 360;
 const FANFARE_SECONDS: usize = 15;
-const MOST_SECONDS: usize = 300;
+/// The longest render. A loop is played a second time when that fits, so the audio at the loop
+/// point carries the echo and held notes of the pass before; a longer loop ends where the
+/// sequence jumps back.
+const MOST_SECONDS: usize = 600;
+/// A loop that starts this early (seconds) goes back to the start of the song.
+const START_SECONDS: usize = 2;
 
 pub struct Take {
     pub audio: Vec<[f32; 2]>,
@@ -55,11 +63,20 @@ pub fn render(data: &[u8], sets: &[u8], fonts: &Fonts, tables: &Tables, fanfare:
             }
         }
         if !fanfare && turn.is_none() {
-            turn = p.repeat.map(|(first, now)| (now, now + (now - first))).filter(|t| t.1 <= MOST_SECONDS * UPDATES);
+            // A loop back to the start (nothing before it to echo) or one too long to play twice
+            // loops the first pass.
+            turn = p.repeat.map(|(first, now)| if first > START_SECONDS * UPDATES && now + (now - first) <= MOST_SECONDS * UPDATES { (now, now + (now - first)) } else { (first, now) });
         }
         match turn {
             Some((_, end)) if k + 1 >= end => break,
-            None if k + 1 >= NO_LOOP_SECONDS * UPDATES => break,
+            // No loop was found: the stream loops whole, so a tune still playing fades out
+            // rather than jumping back mid-note.
+            None if k + 1 >= NO_LOOP_SECONDS * UPDATES => {
+                if !p.done {
+                    fade(&mut audio);
+                }
+                break;
+            }
             _ => {}
         }
         if fanfare && k + 1 >= FANFARE_SECONDS * UPDATES {
@@ -77,6 +94,21 @@ pub fn render(data: &[u8], sets: &[u8], fonts: &Fonts, tables: &Tables, fanfare:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tune_that_waits_out_a_long_song_before_jumping_back_loops_there() {
+        // tempo 120, delay 0x4000 ticks (about 170 s), then jump back to the start.
+        let data: Vec<u8> = vec![0xDD, 0x78, 0xFD, 0xC0, 0x00, 0xFB, 0x00, 0x00];
+        let fonts: Fonts = Fonts::new();
+        let mut args: [u8; 80] = [0; 80];
+        args[usize::from(0xFB_u8 - 0xB0)] = 0x81;
+        let tables: Tables = Tables { velocity: [0; 16], gate: [0; 16], args, envelope: vec![(-1, 0)].into() };
+        let take: Take = render(&data, &[0], &fonts, &tables, false);
+        let (start, end): (usize, usize) = take.repeat.unwrap_or_else(|| panic!("no loop; rendered {} s", take.audio.len() / RATE));
+        assert!(start < RATE, "it loops back to the start: {start}");
+        assert!(end > 150 * RATE && end < 200 * RATE, "{end}");
+        assert_eq!(take.audio.len(), end, "one pass, cut where it jumps back");
+    }
 
     #[test]
     fn a_fanfare_that_never_ends_is_cut_and_fades_out() {

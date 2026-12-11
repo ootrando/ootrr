@@ -270,7 +270,7 @@ const WIN_CONDITION_PICK: View = View {
     ],
 };
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - The Shadow and Spirit Medallions and the Light Arrows.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - Defeat Bongo Bongo and Twinrova.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
 
 
 const MAPS: View = View {
@@ -966,6 +966,7 @@ pub const MENU: &[Page] = &[
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
     Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
+    Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
 pub fn problems(sch: &Schema) -> Vec<String> {
@@ -1197,9 +1198,9 @@ mod tests {
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_no_page_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert!(in_dev.is_empty(), "{in_dev:?}");
+        assert_eq!(in_dev, vec!["grottos"]);
         for (id, page) in [
             ("starting_age", "world"),
             (crate::spawn::SETTING, "world"),

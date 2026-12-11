@@ -317,8 +317,18 @@ pub fn where_is(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
     v.first().map(|l| l.to_string())
 }
 
+fn door_boss<'a>(seed: &SeedFile, loc: &'a str) -> &'a str {
+    use crate::boss_shuffle::{Pairing, BOSSES};
+    let Ok(Some(p)) = Pairing::from_map(&seed.entrances) else { return loc };
+    match BOSSES.iter().position(|b| b.name == loc) {
+        Some(b) => BOSSES[p.from(b)].name,
+        None => loc,
+    }
+}
+
 /// A location as a place name a character could say.
-pub fn place(d: &Data, loc: &str) -> Option<String> {
+pub fn place(d: &Data, seed: &SeedFile, loc: &str) -> Option<String> {
+    let loc: &str = door_boss(seed, loc);
     if let Some((_, p)) = EVENT_PLACES.iter().find(|(l, _)| *l == loc) {
         return Some(p.to_string());
     }
@@ -330,7 +340,7 @@ fn hi(s: &str) -> String {
 }
 
 fn place_of(d: &Data, seed: &SeedFile, item: &str) -> Option<String> {
-    where_is(d, seed, item).and_then(|l| place(d, &l)).or_else(|| world_of(seed, item))
+    where_is(d, seed, item).and_then(|l| place(d, seed, &l)).or_else(|| world_of(seed, item))
 }
 
 /// The other world an item lies in, for an Archipelago slot that does not place it itself.
@@ -366,7 +376,7 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
     if o.has(Kind::Altar) {
         let mut lines: Vec<String> = Vec::new();
         for (m, boss) in MEDALLIONS {
-            let here = || where_is(d, seed, m).or_else(|| Some(boss.to_string())).and_then(|l| place(d, &l));
+            let here = || where_is(d, seed, m).or_else(|| Some(boss.to_string())).and_then(|l| place(d, seed, &l));
             if let Some(p) = world_of(seed, m).or_else(here) {
                 lines.push(format!("The {} rests in {}.", hi(m), hi(&p)));
             }
@@ -490,7 +500,7 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
     // While the egg is still Malon's own gift she hands it over herself.
     if o.has(Kind::Malon)
         && let Some(l) = where_is(d, seed, "Weird Egg").filter(|l| l != MALON_EGG)
-        && let Some(p) = place(d, &l)
+        && let Some(p) = place(d, seed, &l)
     {
         let t: String = format!(
             "Oh, and Papa had this {} with him, the kind that hatches into a really loud bird.|But the silly guy dropped it somewhere in {}! Hee hee!",
@@ -687,6 +697,7 @@ mod tests {
             drops: BTreeMap::new(),
             kits: BTreeMap::new(),
             giver_test: None,
+            enemies: Vec::new(),
             cold: Default::default(),
         }
     }

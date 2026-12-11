@@ -1,9 +1,11 @@
+use std::collections::BTreeMap as BM;
 use std::fs;
 use std::path::PathBuf as PB;
 
+use ootrr_game::bfres::{self, Mat};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
-use crate::difficulty::leevers::{current, sized, Made};
+use crate::custom_enemies::leevers::{current, sized, Made};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
@@ -18,9 +20,18 @@ use crate::staging::Out;
 use crate::zs;
 
 pub const BASE: &str = "Enemy_Beamos";
-pub const CLASS: &str = "Enemy_Beamos_Temple";
+pub const CLASS: &str = "Enemy_C_BeamosLongRange";
+pub const FMDB: &str = "Enemy_CBeamo";
 pub const RANGE: f32 = 24.0;
 pub const ANGLE: f32 = 90.0;
+pub const MODEL_SRC: &str = "Model/Enemy_Beamos.Enemy_Beamos.bfres.zs";
+pub const MODEL_DST: &str = "Model/Enemy_Beamos.Enemy_CBeamo.bfres.zs";
+pub const SHADER_NAMES: &str = "Shader/ExternalBinaryString.bfres.zs";
+const STONE_MATS: [&str; 4] = ["Mt_Body", "Mt_Body_Visibility", "Mt_Mecha", "Mt_Mecha_Visibility"];
+const STONE_PETRIFY_RATIO: f32 = 0.65;
+const STONE_DIRT_RATIO: f32 = 0.85;
+const STONE_PETRIFY_COLOR: [f32; 4] = [0.58, 0.54, 0.46, 1.0];
+const STONE_ALBEDO_TINT: [f32; 4] = [0.88, 0.84, 0.76, 1.0];
 
 pub fn pack_of(name: &str) -> String {
     format!("Pack/Actor/{name}.pack.zs")
@@ -34,8 +45,16 @@ pub fn sight_file(name: &str) -> String {
     format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
 }
 
-pub fn own() -> [String; 2] {
-    [actor_file(CLASS), sight_file(CLASS)]
+pub fn model_info_file(name: &str) -> String {
+    format!("Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml")
+}
+
+pub fn own() -> [String; 3] {
+    [actor_file(CLASS), sight_file(CLASS), model_info_file(CLASS)]
+}
+
+pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    crate::custom_enemies::pack::placed_of(rf, outs, &[CLASS])
 }
 
 fn work(p: &str) -> String {
@@ -52,13 +71,69 @@ fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
 pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
     let y: Byml = Byml::parse(base)?;
     let want: String = format!("?{}", sight_file(BASE));
-    if y.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(|v| v.as_str()) != Some(want.as_str()) {
+    let want_model: String = format!("?{}", model_info_file(BASE));
+    let comps: Option<&Node> = y.root.get("Components");
+    if comps.and_then(|c| c.get("PerceptionReceiverRef")).and_then(|v| v.as_str()) != Some(want.as_str()) {
         return Err(E::Msg(format!("temple beamos: the actor does not use {want}, the game files differ")));
     }
+    if comps.and_then(|c| c.get("ModelInfoRef")).and_then(|v| v.as_str()) != Some(want_model.as_str()) {
+        return Err(E::Msg(format!("temple beamos: the actor does not use {want_model}, the game files differ")));
+    }
     let mut inner: Node = Node::Map(Vec::new());
+    inner.set("ModelInfoRef", Node::Str(format!("?{}", model_info_file(CLASS))));
     inner.set("PerceptionReceiverRef", Node::Str(format!("?{}", sight_file(CLASS))));
     let out: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]), version: 7, big: false };
     out.write()
+}
+
+pub fn model_info(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    if y.root.get("FmdbName").and_then(|v| v.as_str()) != Some(BASE) || y.root.get("ModelProjectName").and_then(|v| v.as_str()) != Some(BASE) {
+        return Err(E::Msg(format!("temple beamos: model info does not name {BASE}.{BASE}")));
+    }
+    y.root.set("FmdbName", Node::Str(FMDB.to_string()));
+    y.write()
+}
+
+fn rename_bfres_str(d: &mut [u8], old: &str, new: &str) -> Res<()> {
+    if old.len() != new.len() {
+        return Err(E::Msg(format!("temple beamos: {new} must match {old} length")));
+    }
+    let mut want: Vec<u8> = (old.len() as u16).to_le_bytes().to_vec();
+    want.extend_from_slice(old.as_bytes());
+    want.push(0);
+    let hits: Vec<usize> = d.windows(want.len()).enumerate().filter(|(_, w)| *w == want.as_slice()).map(|(i, _)| i).collect();
+    if hits.is_empty() {
+        return Err(E::Msg(format!("temple beamos: model lacks name {old}")));
+    }
+    for at in hits {
+        d[at + 2..at + 2 + new.len()].copy_from_slice(new.as_bytes());
+    }
+    Ok(())
+}
+
+pub fn recolor_model(raw: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
+    let ms: Vec<Mat> = bfres::mats(raw)?;
+    let k_petrify_ratio: u64 = *keys.get("p_death_petrified_ratio").ok_or(E::Format("temple beamos: shader keys lack p_death_petrified_ratio"))?;
+    let k_petrify_color: u64 = *keys.get("p_death_petrified_color").ok_or(E::Format("temple beamos: shader keys lack p_death_petrified_color"))?;
+    let k_dirt_ratio: u64 = *keys.get("p_dirt_ratio").ok_or(E::Format("temple beamos: shader keys lack p_dirt_ratio"))?;
+    let k_albedo: u64 = *keys.get("ns_param_color0").ok_or(E::Format("temple beamos: shader keys lack ns_param_color0"))?;
+    let mut out: Vec<u8> = raw.to_vec();
+    for name in STONE_MATS {
+        let p_ratio: &bfres::Param = bfres::scalar(&ms, name, k_petrify_ratio).ok_or_else(|| E::Msg(format!("temple beamos: {name} lacks p_death_petrified_ratio")))?;
+        let p_color: &bfres::Param = bfres::find(&ms, name, k_petrify_color).ok_or_else(|| E::Msg(format!("temple beamos: {name} lacks p_death_petrified_color")))?;
+        let p_dirt: &bfres::Param = bfres::scalar(&ms, name, k_dirt_ratio).ok_or_else(|| E::Msg(format!("temple beamos: {name} lacks p_dirt_ratio")))?;
+        let p_alb: &bfres::Param = bfres::find(&ms, name, k_albedo).ok_or_else(|| E::Msg(format!("temple beamos: {name} lacks ns_param_color0")))?;
+        bfres::write1(&mut out, p_ratio.at, STONE_PETRIFY_RATIO)?;
+        bfres::write4(&mut out, p_color.at, STONE_PETRIFY_COLOR)?;
+        bfres::write1(&mut out, p_dirt.at, STONE_DIRT_RATIO)?;
+        bfres::write4(&mut out, p_alb.at, STONE_ALBEDO_TINT)?;
+    }
+    rename_bfres_str(&mut out, BASE, FMDB)?;
+    let pair_old: String = format!("{BASE}.{BASE}");
+    let pair_new: String = format!("{BASE}.{FMDB}");
+    let _ = rename_bfres_str(&mut out, &pair_old, &pair_new);
+    Ok(out)
 }
 
 pub fn sight(base: &[u8]) -> Res<Vec<u8>> {
@@ -79,6 +154,7 @@ pub fn build(base: &[Entry]) -> Res<Vec<Entry>> {
     let mut out: Vec<Entry> = base.to_vec();
     out.push(Entry { name: actor_file(CLASS), data: actor_param(&get(base, &actor_file(BASE))?.data)? });
     out.push(Entry { name: sight_file(CLASS), data: sight(&get(base, &sight_file(BASE))?.data)? });
+    out.push(Entry { name: model_info_file(CLASS), data: model_info(&get(base, &model_info_file(BASE))?.data)? });
     Ok(out)
 }
 
@@ -91,6 +167,7 @@ pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Re
     };
     a.set(HEAP, v);
     a.set(ROW_ID, Node::Str(CLASS.to_string()));
+    a.set("FmdbName", Node::Str(FMDB.to_string()));
     let mut g: Node = rows::need(game, BASE, GAME_ACTOR_INFO)?.clone();
     g.set(ROW_ID, Node::Str(CLASS.to_string()));
     if rows::find(info, CLASS).is_some() || rows::find(game, CLASS).is_some() {
@@ -137,6 +214,17 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     }
     m.sizes.push((pack_of(CLASS), pack_size(raw.len())?));
     m.outs.push(Out { path: pack_of(CLASS), z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
+    let mz: Vec<u8> = match have(MODEL_SRC) {
+        Some(z) => z,
+        None => rf.read(MODEL_SRC)?,
+    };
+    let mid: Option<u32> = dict_id(&mz);
+    let mraw: Vec<u8> = rf.zs.decompress(&mz)?;
+    let skeys: BM<String, u64> = bfres::keys(&rf.read_zs(SHADER_NAMES)?)?;
+    let mnew: Vec<u8> = recolor_model(&mraw, &skeys)?;
+    let msz: u32 = rst.get(MODEL_SRC).unwrap_or(mnew.len() as u32);
+    m.sizes.push((MODEL_DST.to_string(), msz));
+    m.outs.push(Out { path: MODEL_DST.to_string(), z: zs::compress_raw(&mnew, mid)?, old: 0, new: mnew.len() });
     let (iraw, iid): (Vec<u8>, u32) = current(rf, have, ACTOR_INFO)?;
     let (graw, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
@@ -194,12 +282,12 @@ mod tests {
     }
 
     #[test]
-    fn the_clone_adds_two_files_and_sees_further_than_the_ordinary_beamos() {
+    fn the_clone_adds_three_files_and_sees_further_than_the_ordinary_beamos() {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let b: Vec<Entry> = base(&mut rf);
         let es: Vec<Entry> = build(&b).unwrap();
-        assert_eq!(es.len(), b.len() + 2);
+        assert_eq!(es.len(), b.len() + 3);
         for e in &b {
             assert_eq!(get(&es, &e.name).unwrap().data, e.data, "{}", e.name);
         }
@@ -209,6 +297,10 @@ mod tests {
         assert_eq!(number(&now, "DiscoverHorizontalRange"), RANGE);
         let a: Byml = Byml::parse(&get(&es, &actor_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(a.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(|v| v.as_str()), Some(format!("?{}", sight_file(CLASS)).as_str()));
+        assert_eq!(a.root.get("Components").and_then(|c| c.get("ModelInfoRef")).and_then(|v| v.as_str()), Some(format!("?{}", model_info_file(CLASS)).as_str()));
+        let mi: Byml = Byml::parse(&get(&es, &model_info_file(CLASS)).unwrap().data).unwrap();
+        assert_eq!(mi.root.get("FmdbName").and_then(|v| v.as_str()), Some(FMDB));
+        assert_eq!(mi.root.get("ModelProjectName").and_then(|v| v.as_str()), Some(BASE));
     }
 
     #[test]
@@ -217,9 +309,15 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let t: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &t).unwrap();
-        assert!(m.outs.iter().all(|o| o.path != pack_of(BASE)));
+        assert!(m.outs.iter().all(|o| o.path != pack_of(BASE) && o.path != MODEL_SRC));
         assert!(m.outs.iter().any(|o| o.path == pack_of(CLASS)));
-        assert!(m.sizes.iter().all(|(p, _)| !p.contains(&format!("/{BASE}."))));
+        let mo: &Out = m.outs.iter().find(|o| o.path == MODEL_DST).unwrap();
+        let mraw: Vec<u8> = rf.zs.decompress(&mo.z).unwrap();
+        let skeys: BM<String, u64> = bfres::keys(&rf.read_zs(SHADER_NAMES).unwrap()).unwrap();
+        let ms: Vec<Mat> = bfres::mats(&mraw).unwrap();
+        let p_col: &bfres::Param = bfres::find(&ms, "Mt_Body", skeys["p_death_petrified_color"]).unwrap();
+        assert_eq!(bfres::read4(&mraw, p_col.at).unwrap(), STONE_PETRIFY_COLOR);
+        assert!(m.sizes.iter().all(|(p, _)| p == MODEL_DST || !p.contains(&format!("/{BASE}."))));
         let o: crate::difficulty::Opts = crate::difficulty::Opts { encounters: true, extra: 100, ..crate::difficulty::Opts::default() };
         let outs: Vec<Out> = crate::difficulty::stage(&mut rf, &o, &none, "seed").unwrap();
         assert!(outs.iter().all(|x| x.path != pack_of(BASE)));

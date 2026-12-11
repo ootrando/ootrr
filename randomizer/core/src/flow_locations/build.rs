@@ -106,8 +106,9 @@ pub fn plan(d: &Data, cs: &[Choice], o: &Opts) -> Res<(Vec<Change>, usize, Vec<S
         // pouch add and get window (crate::slice::flow_rules::gift_scene), so they skip the accept list.
         let saria: bool = l.name == crate::slice::flow_rules::SARIA || crate::slice::flow_rules::any_item(l) || (crate::flow_extra::cows::is(&l.name) && l.item.as_deref() == Some(c.item.as_str()));
         // The pickup actor a hold up hands out in place of a song or an Ocarina (crate::ocarina_hold)
-        // is a pack the seed build writes itself.
-        let held: bool = crate::ocarina_hold::is_form(&c.item);
+        // is a pack the seed build writes itself, and so is the Triforce piece's item actor
+        // (crate::triforce_look), which crate::triforce counts after the gift's grant.
+        let held: bool = crate::ocarina_hold::is_form(&c.item) || c.item == crate::triforce_look::ACTOR;
         if !d.usable(&c.item) && !(saria && plausible(&c.item)) && !held {
             if !(o.untested && plausible(&c.item)) {
                 return Err(E::Msg(format!(

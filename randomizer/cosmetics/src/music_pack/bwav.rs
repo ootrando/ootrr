@@ -238,6 +238,15 @@ pub fn twin(f: &[u8]) -> Vec<u8> {
     h
 }
 
+/// How long a stream plays, in seconds, from its header (the first channel's samples and rate).
+pub fn seconds(head: &[u8]) -> Option<f64> {
+    if head.len() < HEAD + 0xC || !head.starts_with(b"BWAV") {
+        return None;
+    }
+    let rate: u32 = le32(head, HEAD + 4);
+    (rate > 0).then(|| le32(head, HEAD + 8) as f64 / rate as f64)
+}
+
 pub fn loops(f: &[u8]) -> bool {
     le32(f, HEAD + 0x3C) != u32::MAX
 }

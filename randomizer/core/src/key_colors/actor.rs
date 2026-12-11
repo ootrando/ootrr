@@ -77,11 +77,16 @@ pub fn wear(es: &mut Vec<Entry>, actor: &str, kind: Kind, info: &Entry) -> Res<(
     Ok(())
 }
 
-pub fn twin(src: &[Entry], t: &Twin, info: &Entry) -> Res<Vec<Entry>> {
-    let (from, to): (String, String) = (actor_file(t.from), actor_file(&t.name));
+pub fn renamed(src: &[Entry], from: &str, name: &str) -> Res<Vec<Entry>> {
+    let (old, new): (String, String) = (actor_file(from), actor_file(name));
     let mut es: Vec<Entry> = src.to_vec();
-    let e: &mut Entry = es.iter_mut().find(|e| e.name == from).ok_or_else(|| E::Msg(format!("key colours: the {} pack has no {from}", t.from)))?;
-    e.name = to;
+    let e: &mut Entry = es.iter_mut().find(|e| e.name == old).ok_or_else(|| E::Msg(format!("key colours: the {from} pack has no {old}")))?;
+    e.name = new;
+    Ok(es)
+}
+
+pub fn twin(src: &[Entry], t: &Twin, info: &Entry) -> Res<Vec<Entry>> {
+    let mut es: Vec<Entry> = renamed(src, t.from, &t.name)?;
     wear(&mut es, &t.name, t.pack.kind, info)?;
     Ok(es)
 }
@@ -136,30 +141,45 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, c: Colors) -> Res<()
         return Ok(());
     }
     look::stage(rf, outs, c)?;
-    let base: PB = work.to_path_buf();
     let all: Vec<Twin> = twins(c);
     for t in &all {
-        let path: String = pack_of(&t.name);
-        if rf.has(&path)? {
-            return Err(E::Msg(format!("key colours: the game already ships {}", t.name)));
-        }
-        let src: String = pack_of(t.from);
-        let id: u32 = dict_id(&rf.read(&src)?).unwrap_or(PACK_DICT);
         let info: Entry = info(rf, t.pack, &t.project)?;
-        let raw: Vec<u8> = sarc::write(&twin(&sarc::parse(&start(rf, Some(&base), &src)?)?, t, &info)?)?;
-        outs.push(Out { path, old: 0, new: raw.len(), z: zs::compress_raw(&raw, Some(id))? });
+        pack(rf, work, outs, t, Some(&info))?;
     }
+    rows(rf, work, outs, &all)?;
+    for l in crate::hints::languages(rf)? {
+        edit_staged(rf, outs, work, &l, true, |raw| add_texts(raw, c))?;
+    }
+    Ok(())
+}
+
+pub fn pack(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, t: &Twin, info: Option<&Entry>) -> Res<()> {
+    let base: PB = work.to_path_buf();
+    let path: String = pack_of(&t.name);
+    if rf.has(&path)? {
+        return Err(E::Msg(format!("key colours: the game already ships {}", t.name)));
+    }
+    let src: String = pack_of(t.from);
+    let id: u32 = dict_id(&rf.read(&src)?).unwrap_or(PACK_DICT);
+    let first: Vec<Entry> = sarc::parse(&start(rf, Some(&base), &src)?)?;
+    let es: Vec<Entry> = match info {
+        Some(i) => twin(&first, t, i)?,
+        None => renamed(&first, t.from, &t.name)?,
+    };
+    let raw: Vec<u8> = sarc::write(&es)?;
+    outs.push(Out { path, old: 0, new: raw.len(), z: zs::compress_raw(&raw, Some(id))? });
+    Ok(())
+}
+
+pub fn rows(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, all: &[Twin]) -> Res<()> {
     for table in TABLES {
         edit_staged(rf, outs, work, table, true, |raw| {
             let mut y: Byml = Byml::parse(raw)?;
-            for t in &all {
+            for t in all {
                 add_row(&mut y, table, t)?;
             }
             y.write()
         })?;
-    }
-    for l in crate::hints::languages(rf)? {
-        edit_staged(rf, outs, work, &l, true, |raw| add_texts(raw, c))?;
     }
     Ok(())
 }

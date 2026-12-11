@@ -4462,7 +4462,9 @@ mod tests {
 
     const RING_PROJECT: &str = "Item_KeyRing_Market";
     const GIFT: &str = "GC Rolling Goron as Adult";
-    const SHARED_NOTE: &str = "Keyrings: the Treasure Chest Game ring looks like a single key at chests and characters in this seed";
+    const HELD_PLAIN: &str = "Obj_PlainHeldKey";
+    const SINGLE_KEY: &str = "Obj_Dungeon_SmallKey";
+    const GORON_FILE: &str = "Event/EventFlow/SageOfFire.bfevfl.zs";
     const ROW_KEYS: [&str; 5] = [crate::key_colors::actor::PROJECT, "ModelAabbMin", "ModelAabbMax", crate::pickup_pack::rows::HEAP, crate::bombchu_bag::actor::RENDER_HEAP];
     const PLAIN_PACK: (usize, u64) = (36948, 4952132800839751155);
     const HELD_TWINS: (usize, u64) = (8, 13913168719520291709);
@@ -4587,6 +4589,7 @@ mod tests {
         assert_eq!(shown_project(&raw, PACK_NAME), crate::key_colors::look::SMALL_MODEL);
         let rel: String = crate::pickup_pack::pack_of(KEY_ACTOR);
         assert!(!mod_rel(&x.b, &rel).is_file(), "the mod has its own {rel}");
+        assert_eq!(mod_names(&r, &x.b, HELD_PLAIN.as_bytes()), Vec::<String>::new());
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let stock: Byml = Byml::parse(&rf.read_zs(crate::pickup_pack::rows::ACTOR_INFO).unwrap()).unwrap();
         assert_eq!(Some(&actor_row(&r, &x.b, KEY_ACTOR)), crate::pickup_pack::rows::find(&stock, KEY_ACTOR));
@@ -4607,6 +4610,7 @@ mod tests {
         assert!(mod_rel(&x.b, &crate::key_colors::look::model_file("Item_KeyRing_Fire", crate::key_colors::look::SMALL_MODEL)).is_file(), "the mod has no Fire Temple keyring model");
         assert!(mod_rel(&x.b, &crate::pickup_pack::pack_of(PACK_NAME)).is_file(), "the mod has no key pack");
         assert_eq!(mod_names(&r, &x.b, RING_PROJECT.as_bytes()), Vec::<String>::new());
+        assert_eq!(mod_names(&r, &x.b, HELD_PLAIN.as_bytes()), Vec::<String>::new());
     }
 
     #[test]
@@ -4632,6 +4636,8 @@ mod tests {
         }
         assert_eq!((names.len(), sum(&all)), HELD_TWINS, "{names:?}");
         no_cancelled_events(&r, &x.b);
+        let rel: String = crate::pickup_pack::pack_of(HELD_PLAIN);
+        assert!(mod_rel(&x.b, &rel).is_file(), "the mod has no {rel}");
     }
 
     fn shared_seed() -> SeedFile {
@@ -4650,21 +4656,73 @@ mod tests {
         seed
     }
 
+    fn plain_key_build() -> Option<(PathBuf, &'static Built)> {
+        let r: PathBuf = real()?;
+        static B: OnceLock<Built> = OnceLock::new();
+        let b: &'static Built = B.get_or_init(|| {
+            let seed: SeedFile = shared_seed();
+            assert_eq!(rings_in(&seed), vec![RING_ITEM.to_string()]);
+            assert_eq!(seed.placements.get(GIFT).map(|s| s.as_str()), Some(FOREST_KEY));
+            crate::slice::edit::build_for(&seed, &r, &short_dir("sh"), "tk5", crate::modpack::Host::Eden).unwrap()
+        });
+        Some((r, b))
+    }
+
     #[test]
-    fn a_build_with_the_ring_and_a_plain_dungeon_key_at_a_character_leaves_the_minigame_key_actor_and_says_so() {
-        let Some(r) = real() else { return };
+    fn a_build_with_the_ring_and_a_plain_dungeon_key_at_a_character_shows_the_keyring_on_the_minigame_key_actor() {
+        let Some((r, b)) = plain_key_build() else { return };
         let Some((_, plain)) = holders_build() else { return };
-        let seed: SeedFile = shared_seed();
-        assert_eq!(rings_in(&seed), vec![RING_ITEM.to_string()]);
-        let out: PathBuf = short_dir("sh");
-        let b: Built = crate::slice::edit::build_for(&seed, &r, &out, "tk5", crate::modpack::Host::Eden).unwrap();
         let rel: String = crate::pickup_pack::pack_of(KEY_ACTOR);
-        assert!(mod_or_game(&r, &b, &rel) == mod_or_game(&r, &plain.b, &rel), "{rel} differs from a build with no ring");
-        assert_eq!(actor_row(&r, &b, KEY_ACTOR), actor_row(&r, &plain.b, KEY_ACTOR));
-        let raw: Vec<u8> = check_sized_pack(&r, &b, PACK_NAME);
+        assert_eq!(shown_project(&mod_or_game(&r, b, &rel), KEY_ACTOR), RING_PROJECT, "{rel}");
+        check_sized_pack(&r, b, KEY_ACTOR);
+        check_ring_row(&actor_row(&r, b, KEY_ACTOR), &actor_row(&r, &plain.b, KEY_ACTOR), KEY_ACTOR);
+        let raw: Vec<u8> = check_sized_pack(&r, b, PACK_NAME);
         assert_eq!(shown_project(&raw, PACK_NAME), RING_PROJECT);
-        check_ring_files(&r, &b);
-        assert!(b.report.lines().any(|l| l.starts_with(SHARED_NOTE)), "{}", b.report);
+        check_ring_files(&r, b);
+    }
+
+    #[test]
+    fn a_build_with_the_ring_and_a_plain_dungeon_key_at_the_goron_holds_that_key_up_as_the_plain_held_key_with_no_cancelled_event() {
+        let Some((r, b)) = plain_key_build() else { return };
+        let bf: Bf = rewritten(&r, b, GORON_FILE);
+        let held: Vec<String> = bf.flows.iter().flat_map(|f| f.events.iter()).filter_map(|e| text(&e.kind, "ActorName")).filter(|a| a == KEY_ACTOR || a == HELD_PLAIN).collect();
+        assert_eq!(held, vec![HELD_PLAIN.to_string()], "{GORON_FILE}");
+        no_cancelled_events(&r, b);
+    }
+
+    #[test]
+    fn a_build_with_the_ring_has_a_plain_held_key_pack_that_is_the_game_s_minigame_key_pack_with_only_the_actor_file_renamed() {
+        let Some((r, b)) = plain_key_build() else { return };
+        let raw: Vec<u8> = check_sized_pack(&r, b, HELD_PLAIN);
+        assert_eq!(shown_project(&raw, HELD_PLAIN), SINGLE_KEY);
+        let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&raw).unwrap();
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let game: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&crate::pickup_pack::pack_of(KEY_ACTOR)).unwrap()).unwrap();
+        let (old, new): (String, String) = (crate::pickup_pack::closure::actor_file(KEY_ACTOR), crate::pickup_pack::closure::actor_file(HELD_PLAIN));
+        assert!(crate::sarc::get(&game, &old).is_some(), "the game's pack has no {old}");
+        assert_eq!(es.len(), game.len());
+        assert!(crate::sarc::get(&es, &old).is_none(), "the plain pack still has {old}");
+        for e in &game {
+            let name: &str = if e.name == old { &new } else { &e.name };
+            assert!(crate::sarc::get(&es, name).is_some_and(|n| n.data == e.data), "{name} is not the game's {}", e.name);
+        }
+    }
+
+    #[test]
+    fn a_build_with_the_ring_gives_the_plain_held_key_the_game_s_minigame_key_row_in_each_actor_table() {
+        let Some((r, b)) = plain_key_build() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut wants: Vec<(&str, Node)> = Vec::new();
+        for table in [crate::pickup_pack::rows::ACTOR_INFO, crate::pickup_pack::rows::GAME_ACTOR_INFO, crate::pickup_pack::rows::POUCH_INFO] {
+            let stock: Byml = Byml::parse(&rf.read_zs(table).unwrap()).unwrap();
+            let mut want: Node = crate::pickup_pack::rows::find(&stock, KEY_ACTOR).unwrap_or_else(|| panic!("the game's {table} has no row {KEY_ACTOR}")).clone();
+            want.set(crate::pickup_pack::rows::ROW_ID, Node::Str(HELD_PLAIN.to_string()));
+            wants.push((table, want));
+        }
+        for (table, want) in &wants {
+            let y: Byml = Byml::parse(&mod_or_game(&r, b, table)).unwrap();
+            assert_eq!(crate::pickup_pack::rows::find(&y, HELD_PLAIN), Some(want), "{table}");
+        }
     }
 
     #[test]
@@ -4692,41 +4750,6 @@ mod tests {
         for o in &outs {
             assert!(!rf.has(&o.path).unwrap(), "the game already has {}", o.path);
         }
-    }
-
-    #[test]
-    fn shared_is_true_only_for_a_seed_with_an_uncoloured_dungeon_key_at_a_character() {
-        use crate::key_colors::Colors;
-        let d: Data = Data::load().unwrap();
-        let plain: Colors = Colors::default();
-        let at = |loc: &str, item: &str| -> SeedFile {
-            let mut s: SeedFile = scope_seed(RING_ITEM);
-            s.placements.insert(loc.to_string(), item.to_string());
-            s
-        };
-        assert!(crate::key_colors::tcg_ring::shared(&d, &at(GIFT, FOREST_KEY), plain));
-        assert!(crate::key_colors::tcg_ring::shared(&d, &shared_seed(), plain));
-        assert!(!crate::key_colors::tcg_ring::shared(&d, &scope_seed(RING_ITEM), plain));
-        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(GIFT, HAMMER_ITEM), plain));
-        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(ONE_COPY, FOREST_KEY), plain));
-        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(GIFT, FOREST_KEY), Colors { small: true, boss: false, rings: 0 }));
-    }
-
-    #[test]
-    fn shared_is_true_for_a_seed_with_an_uncoloured_hideout_key_at_a_scene_and_false_at_a_chest() {
-        use crate::key_colors::Colors;
-        const HIDEOUT_KEY: &str = "Small Key (Thieves Hideout)";
-        const SHEIK: &str = "Sheik in Forest";
-        let d: Data = Data::load().unwrap();
-        let plain: Colors = Colors::default();
-        let at = |loc: &str| -> SeedFile {
-            let mut s: SeedFile = scope_seed(RING_ITEM);
-            s.placements.insert(loc.to_string(), HIDEOUT_KEY.to_string());
-            s
-        };
-        assert!(!crate::key_colors::tcg_ring::shared(&d, &at(ONE_COPY), plain));
-        assert!(crate::key_colors::tcg_ring::shared(&d, &at(GIFT), plain), "{HIDEOUT_KEY} at {GIFT}");
-        assert!(crate::key_colors::tcg_ring::shared(&d, &at(SHEIK), plain), "{HIDEOUT_KEY} at {SHEIK}");
     }
 
     #[test]

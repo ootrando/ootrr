@@ -73,7 +73,7 @@ pub fn need(d: &Data, seed: &SeedFile, fixed: &BM<String, String>) -> Res<BM<Str
         if crate::dungeon_packs::stays(d, loc, item) {
             continue;
         }
-        let shelf: bool = crate::shops::data::is_loc(loc) && (crate::dungeon_packs::of(d, item).is_some() || crate::ap::item::foreign_actor(d, item).is_some());
+        let shelf: bool = crate::shops::data::is_loc(loc) && (crate::dungeon_packs::of(d, item).is_some() || crate::ap::item::foreign_actor(d, item).is_some() || item == crate::triforce::ITEM);
         let Some(k) = kind_of(d, loc, item).or(shelf.then_some(Kind::Free)) else {
             continue;
         };
@@ -125,6 +125,10 @@ fn job(w: &Want, dry: bool) -> Res<Job> {
     }
     if dry && crate::ap::pickup::is_pickup(&w.name) {
         layers = crate::ap::pickup::dry(&layers);
+    }
+    // The piece's own item actor is written with the mod: a check without it wears the token.
+    if dry && crate::triforce_look::is_pickup(&w.name) {
+        layers.model = layers.model.as_deref().map(|m| crate::triforce_look::shape(m).to_string());
     }
     Ok(Job { spec, layers, kit: w.kind.kit() })
 }

@@ -417,7 +417,10 @@ pub fn export_with(d0: &Data, given: &Settings, preset: &str, seed: &str, n: usi
     if crate::ganon_trials::unsettled(s) {
         return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
     }
-    let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, bosses: _, spawn: _, base } = prepare(d0, s, seed, &[])?;
+    let Prep { p, lay: _, owned, w, vanilla, pk, gates: _, bosses: _, grottos, spawn: _, base } = prepare(d0, s, seed, &[])?;
+    if grottos.is_some() {
+        return Err(E::Msg(crate::grotto_shuffle::NO_AP.to_string()));
+    }
     if crate::start_age::needs_door(p.age, &p.door) && !crate::start_age::crosses(&w, &base, &pk.free)? {
         return Err(E::Msg(crate::start_age::stuck(&p.door).to_string()));
     }

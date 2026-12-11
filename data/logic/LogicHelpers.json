@@ -45,7 +45,7 @@
     "has_both_explosives": "Bombs and has_bombchus",
     # Setting Bombchu Bowling: vanilla opens with the Goron Ruby quest (King Dodongo), the other
     # choices with the first Bomb Bag or the Bombchu Bag.
-    "bombchu_bowling_open": "(bombchu_bowling == 'vanilla' and 'Defeat King Dodongo') or (bombchu_bowling == 'bomb_bag' and Bomb_Bag) or (bombchu_bowling == 'bombchu_bag' and Bombchu_Bag)",
+    "bombchu_bowling_open": "(bombchu_bowling == 'vanilla' and 'Dodongos Cavern Cleared') or (bombchu_bowling == 'bomb_bag' and Bomb_Bag) or (bombchu_bowling == 'bombchu_bag' and Bombchu_Bag)",
     "is_child": "age == 'child'",
     "is_adult": "age == 'adult'",
     "is_starting_age": "age == starting_age",
@@ -56,7 +56,7 @@
     "can_child_damage": "is_child and (Slingshot or Boomerang or Sticks or Kokiri_Sword or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
     "can_cut_shrubs": "adult_sword or child_only(Sticks) or child_only(Kokiri_Sword) or child_only(Boomerang) or Bombs or can_use(Megaton_Hammer)",
     "can_dive": "Progressive_Scale",
-    "can_leave_forest": "open_forest != 'closed' or is_adult or 'Defeat Queen Gohma'
+    "can_leave_forest": "open_forest != 'closed' or is_adult or 'Deku Tree Cleared'
         or glitch_itemless_forest_escape
         or (glitch_pokey_escape and Deku_Shield and (Kokiri_Sword or Sticks))
         or (glitch_wess_escape and (Kokiri_Sword or Sticks))",
@@ -207,7 +207,7 @@
         (open_door_of_time == 'stones_oot_sot' and story_stones and (Ocarina, 2) and can_play(Song_of_Time)))",
     "can_build_rainbow_bridge": "(
         (bridge == 'open') or
-        (bridge == 'vanilla' and 'Light Arrows Scene Done') or
+        (bridge == 'vanilla' and 'Defeat Bongo Bongo' and 'Defeat Twinrova') or
         (bridge == 'stones' and has_stones(bridge_stones)) or
         (bridge == 'medallions' and has_medallions(bridge_medallions)) or
         (bridge == 'dungeons' and has_dungeon_rewards(bridge_rewards)) or
@@ -215,8 +215,7 @@
         (bridge == 'hearts' and has_hearts(bridge_hearts)) or
         (bridge == 'triforce' and (Triforce_Piece, bridge_triforce)))",
     "can_trigger_lacs": "(
-        (lacs_condition == 'vanilla' and medallion_gates and Shadow_Medallion and Spirit_Medallion) or
-        (lacs_condition == 'vanilla' and not medallion_gates and 'Defeat Bongo Bongo' and 'Defeat Twinrova') or
+        (lacs_condition == 'vanilla' and 'Defeat Bongo Bongo' and 'Defeat Twinrova') or
         (lacs_condition == 'stones' and has_stones(lacs_stones)) or
         (lacs_condition == 'medallions' and has_medallions(lacs_medallions)) or
         (lacs_condition == 'dungeons' and has_dungeon_rewards(lacs_rewards)) or

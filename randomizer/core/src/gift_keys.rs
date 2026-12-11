@@ -235,7 +235,11 @@ pub const SMALL_KEY_ITEM: &str = "Item_Dungeon_SmallKey";
 pub const SMALL_KEY_SHOWN: &str = "Obj_MiniGame_SmallKey";
 
 pub fn shown(item: &str) -> Option<String> {
-    if item == SMALL_KEY_ITEM { Some(SMALL_KEY_SHOWN.to_string()) } else { crate::key_colors::held_form(item) }
+    if item != SMALL_KEY_ITEM {
+        return crate::key_colors::held_form(item);
+    }
+    let held: &str = if crate::slice::tcg_keys::ringed() { crate::key_colors::tcg_ring::PLAIN } else { SMALL_KEY_SHOWN };
+    Some(held.to_string())
 }
 
 fn hold_up_key(params: &mut Option<Cont>) {
@@ -308,6 +312,26 @@ mod tests {
             Val::Str(s) => Some(s.clone()),
             _ => None,
         }).unwrap()
+    }
+
+    fn scope_seed(item: &str) -> SeedFile {
+        let mut s: SeedFile = SeedFile::new("x", &crate::settings::Settings::default(), "g", Default::default()).unwrap();
+        s.placements.insert("A".to_string(), item.to_string());
+        s
+    }
+
+    #[test]
+    fn a_small_key_is_shown_as_the_plain_held_key_only_inside_a_scope_that_holds_the_treasure_chest_game_ring() {
+        assert_eq!(shown(SMALL_KEY_ITEM).as_deref(), Some("Obj_MiniGame_SmallKey"));
+        {
+            let _on: crate::key_rings::Scope = crate::key_rings::enter(&scope_seed("Small Key Ring (Fire Temple)"));
+            assert_eq!(shown(SMALL_KEY_ITEM).as_deref(), Some("Obj_MiniGame_SmallKey"));
+        }
+        {
+            let _on: crate::key_rings::Scope = crate::key_rings::enter(&scope_seed("Small Key Ring (Treasure Chest Game)"));
+            assert_eq!(shown(SMALL_KEY_ITEM).as_deref(), Some("Obj_PlainHeldKey"));
+        }
+        assert_eq!(shown(SMALL_KEY_ITEM).as_deref(), Some("Obj_MiniGame_SmallKey"));
     }
 
     /// GC Rolling Goron as Adult (SageOfFire Event18) holds its item up through

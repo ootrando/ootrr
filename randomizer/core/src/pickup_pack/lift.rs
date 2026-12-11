@@ -64,7 +64,7 @@ fn lift_of(t: &Byml, shown: &str) -> u32 {
     if shown == crate::soul_model::TOKEN {
         return 0;
     }
-    crate::pickup_pack::rows::find(t, crate::ap::pickup::shape(crate::master_sword::item::shape(shown))).and_then(of_row).unwrap_or(0)
+    crate::pickup_pack::rows::find(t, crate::ap::pickup::shape(crate::master_sword::item::shape(crate::triforce_look::shape(shown)))).and_then(of_row).unwrap_or(0)
 }
 
 /// `l` with the lift filled in for a spin layer: from the actor row of the model the pickup shows

@@ -997,7 +997,10 @@ impl<'a> Player<'a> {
                 let before: usize = s.pc;
                 let arg: u16 = self.data.arg(&mut s, self.tables.args[usize::from(cmd - 0xB0)]);
                 let flow: Flow = self.data.flow(&mut s, cmd, arg);
-                if matches!(flow, Flow::On) && matches!(cmd, 0xF2..=0xF5 | 0xF9..=0xFB) && s.pc < before && self.repeat.is_none() {
+                // A jump back, or the end of a loop counted 0 (256 times: as good as forever),
+                // is where the song repeats.
+                let endless: bool = cmd == 0xF7 && s.stack.last().is_some() && s.count[s.stack.len() - 1] == 255;
+                if matches!(flow, Flow::On) && (matches!(cmd, 0xF2..=0xF5 | 0xF9..=0xFB) || endless) && s.pc < before && self.repeat.is_none() {
                     if let Some(&first) = self.visited.get(&(s.pc, s.stack.len())).filter(|f| **f + SHORTEST_LOOP <= self.now) {
                         self.repeat = Some((first, self.now));
                     }

@@ -59,6 +59,7 @@ const SHUFFLE = (what) => [
 
 const CONFIG = { id: "config", label: "Configuration", heading: "Configuration" };
 const COSMETICS = { id: "cosmetics", label: "Cosmetics", heading: "Configuration" };
+const MUSIC = { id: "music", label: "Music", heading: "Configuration" };
 const MODS = { id: "mods", label: "Mods", heading: "Mods" };
 
 export const FIELDS = [
@@ -78,13 +79,19 @@ export const FIELDS = [
     tip: "Write Spoiler.txt and Seed.ootrr next to the mod. The spoiler lists where every item is." },
   { id: "race_seed", page: CONFIG, section: "Seed", label: "Generate a race seed",
     tip: "A seed nobody can see the items of. Share its Seed.ootrr: everyone builds the same seed and sees the same five icons on the title screen. Everyone needs the same app version." },
-  { id: "music", page: COSMETICS, section: "Music and sound", label: "Music shuffle", choices: [...SHUFFLE("music"), { id: "none", label: "No Music" }],
-    tip: "Shuffle the music. Fanfares only swap with fanfares. No Music turns it all off, including the Lost Woods music that guides you." },
-  { id: "custom_music", page: COSMETICS, section: "Music and sound", label: "Custom music folder",
-    tip: "Optional. A folder of .wav songs, and of Ship of Harkinian .otr or .o2r music packs, that join the music shuffle. A song or pack tune whose name ends in _fanfare plays at fanfare places. Each song is encoded once, when a seed first uses it, and kept in the app's data folder; a seed carries only the songs it plays, as links to those files when it is on the same drive, so they take no extra disk space. With a music shuffle, every song gets a place while places last; you can also pick songs for places in Music by place. Untested in game." },
-  { id: "n64_rom", page: COSMETICS, section: "Music and sound", label: "N64 ROM for music packs",
+  { id: "music", page: MUSIC, section: "Music and sound", label: "Music",
+    tip: "Turn it off for no music at all: background music, fanfares and jingles, including the Lost Woods music that guides you. Which track plays where is set in Music by place." },
+  { id: "custom_music", page: MUSIC, section: "Music and sound", label: "Custom music folder",
+    tip: "Optional. A folder of .wav and .ogg (Vorbis or Opus) songs, and of Ship of Harkinian .otr or .o2r music packs (sequence packs need the N64 ROM; streamed-audio packs, with their left and right channels joined, do not), that join the music shuffle. An .ogg song loops at its LOOPSTART/LOOPEND tags when it has them. A song or pack tune whose name ends in _fanfare plays at fanfare places. Each song is encoded once, when a seed first uses it, and kept in the app's data folder; a seed carries only the songs it plays, as links to those files when it is on the same drive, so they take no extra disk space. Pick songs for places in Music by place, or let it re-roll the places at each build: then every song gets a place while places last. Untested in game." },
+  { id: "n64_rom", page: MUSIC, section: "Music and sound", label: "N64 ROM for music packs",
     tip: "Only for .otr and .o2r music packs: they hold the notes of each tune, and the instruments come from your own Ocarina of Time N64 ROM (NTSC 1.0, .z64, .n64 or .v64). Leave it empty if the ROM is in the custom music folder." },
-  { id: "sfx", page: COSMETICS, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
+  { id: "battle_music", page: MUSIC, section: "Music and sound", label: "Battle music",
+    tip: "Turn it off and ordinary enemies no longer start the battle music, so the area music plays on through fights. Mini-bosses and bosses keep their music. Untested in game." },
+  { id: "fanfares", page: MUSIC, section: "Music and sound", label: "Fanfares",
+    tip: "Turn it off to mute the fanfares: item gets, puzzle solved, boss cleared, game over and the like. The area music still pauses for them as usual. Untested in game." },
+  { id: "now_playing", page: MUSIC, section: "Music and sound", label: "Song title card",
+    tip: "When the music of an area starts, a small card in the corner names the song, a little after the card that names the place. It needs a music shuffle, music picks or custom music; battle, boss and fanfare music show no card. Untested in game." },
+  { id: "sfx", page: MUSIC, section: "Music and sound", label: "Sound effect shuffle", choices: SHUFFLE("sounds"), tip: "Shuffle the sound effects." },
   { id: "title_logo", page: COSMETICS, section: "Title screen", label: "Randomizer line under the logo",
     tip: "Show a Randomizer line under the title logo. Turn it off if another mod changes the title screen." },
   { id: "hud_icon", page: COSMETICS, section: "Buttons", label: "OOTRR icon on the item button",
@@ -92,8 +99,8 @@ export const FIELDS = [
   { id: "colors", page: COSMETICS, section: "Colors", label: "Part colors",
     tip: "Recolor the tunics, swords, shields, Navi, hair and more. Pick a color or roll one, and lock the parts you want to keep." },
   { id: "cosseed", page: COSMETICS, section: "Colors", label: "Cosmetic seed", tip: "Leave it empty for new random music, sounds and colors each build. Type a cosmetic seed from the build notes to repeat them." },
-  { id: "music_places", page: COSMETICS, section: "Music by place", label: "Tracks",
-    tip: "See and pick the track each place plays: its own, another game track of its kind, or one of your songs. Lock the places you want to keep, and shuffle the rest. Places with no pick are left to the Music shuffle." },
+  { id: "music_places", page: MUSIC, section: "Music by place", label: "Tracks",
+    tip: "The track each place plays: its own, another game track of its kind, or one of your songs. The seed plays exactly what is shown here. Turn on re-rolling to deal new tracks to the unlocked places at each build, the way part colors re-roll." },
 ].map((f) => ({ ...f, page_label: f.page.label, heading: f.page.heading, page: f.page.id }));
 
 function set_status(el, kind, title) {
@@ -104,9 +111,12 @@ function set_status(el, kind, title) {
   el.hidden = kind === "none";
 }
 
+// Fields that are one checkbox: drawn as the box with its label beside it.
+const CHECKS = new Set(["install", "delete_others", "spoiler_log", "race_seed", "music", "fanfares", "battle_music", "now_playing", "title_logo", "hud_icon"]);
+
 function row(f, terms, control, extra, badge) {
   const tip = tip_button(f.label, () => f.tip);
-  const check = f.id === "spoiler_log" || f.id === "race_seed" || f.id === "delete_others" || f.id === "install";
+  const check = CHECKS.has(f.id);
   const head = check
     ? h("div", { class: "wl" }, h("label", { class: "chk", for: `f_${f.id}` }, control, h("span", null, marked(f.label, terms))), tip)
     : h("div", { class: "wl" }, h("label", { for: `f_${f.id}` }, marked(f.label, terms)), tip, badge || null);
@@ -351,22 +361,21 @@ export function field_el(f, terms = []) {
         const r = await get(`/api/fs?path=${q(v)}`);
         if (v !== (cos.custom_music || "").trim()) return;
         const files = (r.entries || []).filter((e) => e.kind === "file");
-        const songs = files.filter((e) => /\.wav$/i.test(e.name)).length;
+        const songs = files.filter((e) => /\.(wav|ogg)$/i.test(e.name)).length;
         const packs = files.filter((e) => /\.(otr|o2r)$/i.test(e.name)).length;
         const rom = files.some((e) => /\.(z64|n64|v64)$/i.test(e.name));
         if (!songs && !packs) {
           set_status(stat, "bad", "No songs");
           out.classList.add("err");
-          out.textContent = "This folder has no songs. Put .wav songs, or .otr/.o2r music packs, in it.";
+          out.textContent = "This folder has no songs. Put .wav or .ogg songs, or .otr/.o2r music packs, in it.";
           return;
         }
         set_status(stat, "ok", "Folder found");
-        const shuffled = ["grouped", "anywhere"].includes(cos.music);
         const parts = [];
         if (songs) parts.push(`${songs} song${songs === 1 ? "" : "s"}`);
         if (packs) parts.push(`${packs} music pack${packs === 1 ? "" : "s"}${rom ? " and an N64 ROM" : ""}`);
-        const need = packs && !rom && !(cos.n64_rom || "").trim() ? " Music packs need your N64 ROM: set it below, or put it in this folder." : "";
-        out.textContent = `${parts.join(" and ")} found.${need}${shuffled ? "" : " Set Music shuffle to a shuffle, or pick them in Music by place, to use them."}`;
+        const need = packs && !rom && !(cos.n64_rom || "").trim() ? " Sequence music packs need your N64 ROM (streamed-audio packs do not): set it below, or put it in this folder." : "";
+        out.textContent = `${parts.join(" and ")} found.${need}${cos.music_reroll ? "" : " Pick them in Music by place, or turn on re-rolling there, to use them."}`;
         music_changed();
       } catch (e) {
         set_status(stat, "bad", e.message);
@@ -399,9 +408,13 @@ export function field_el(f, terms = []) {
       touch();
       if (recheck_songs) recheck_songs();
     };
+    const later = debounce(() => {
+      if (recheck_songs) recheck_songs();
+    }, 350);
     inp.addEventListener("input", () => {
       cos.n64_rom = inp.value;
       touch();
+      later();
     });
     const browse = pick_button("Browse", "Browse for your Ocarina of Time N64 ROM", pick_package, () => inp.value.trim(), "Pick your Ocarina of Time N64 ROM", set);
     const el = row(f, terms, h("div", { class: "pathrow" }, inp, browse));
@@ -467,6 +480,32 @@ export function field_el(f, terms = []) {
     });
     return row(f, terms, box);
   }
+  if (f.id === "music" || f.id === "fanfares") {
+    const key = f.id === "music" ? "music_on" : "fanfares";
+    const box = h("input", { type: "checkbox", id: `f_${f.id}`, checked: cos[key] !== false });
+    box.addEventListener("change", () => {
+      cos[key] = box.checked;
+      touch();
+      if (f.id === "music") music_changed();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "battle_music") {
+    const box = h("input", { type: "checkbox", id: "f_battle_music", checked: cos.battle !== false });
+    box.addEventListener("change", () => {
+      cos.battle = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
+  if (f.id === "now_playing") {
+    const box = h("input", { type: "checkbox", id: "f_now_playing", checked: cos.now_playing === true });
+    box.addEventListener("change", () => {
+      cos.now_playing = box.checked;
+      touch();
+    });
+    return row(f, terms, box);
+  }
   if (f.id === "hud_icon") {
     const box = h("input", { type: "checkbox", id: "f_hud_icon", checked: cos.icon !== false });
     box.addEventListener("change", () => {
@@ -477,12 +516,10 @@ export function field_el(f, terms = []) {
   }
   if (f.id === "colors") return row(f, terms, colour_editor());
   if (f.id === "music_places") return row(f, terms, music_editor());
-  if (f.id === "music" || f.id === "sfx") {
+  if (f.id === "sfx") {
     return row(f, terms, select(f.id, f.choices, cos[f.id], (v) => {
       cos[f.id] = v;
       touch();
-      if (f.id === "music" && recheck_songs) recheck_songs();
-      if (f.id === "music") music_changed();
     }));
   }
   const inp = h("input", { type: "text", id: "f_cosseed", value: cos.seed, spellcheck: "false", autocomplete: "off", maxlength: "64", placeholder: "Leave empty for new music and colors each build" });

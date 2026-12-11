@@ -25,7 +25,7 @@ impl Layout {
     pub fn from_map(m: &BM<String, String>) -> Res<Layout> {
         let mut at: Vec<Option<usize>> = vec![None; DUNGEONS.len()];
         for (k, v) in m {
-            if k.starts_with(crate::boss_shuffle::KEY) {
+            if !crate::entr::gate_key(k) {
                 continue;
             }
             let i: usize = find(k).ok_or_else(|| E::Msg(format!("seed file: {k} is not a dungeon entrance this build knows")))?;

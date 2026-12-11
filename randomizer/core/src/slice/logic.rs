@@ -82,6 +82,7 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if crate::key_rings::wanted(over) {
         s.counts_as = crate::key_rings::counts();
     }
+    let kills: bool = crate::enemy_rando::kill_gen::wanted(over);
     let child: bool = crate::child_wallet::wanted(over);
     let skull: Option<u8> = crate::skull_repeat::wallets_of(over).map(|m| m + u8::from(child));
     if let Some(g) = crate::triforce::goal_rule(over) {
@@ -90,6 +91,10 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let mut files: Vec<Json> = Vec::new();
     for t in crate::slice::world_files::all() {
         files.push(parse(t)?);
+    }
+    if kills {
+        let rules: Vec<crate::slice::skull_names::Rule> = crate::enemy_rando::kill_gen::GROTTOS.iter().map(|(n, r)| crate::slice::skull_names::Rule { name: n.to_string(), rule: r.to_string() }).collect();
+        crate::slice::skull_rules::apply_with(&mut files, &rules)?;
     }
     if crate::slice::skull_rules::wanted(over) {
         crate::slice::skull_rules::apply(&mut files)?;
@@ -105,17 +110,27 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     if let Some(n) = crate::skull_repeat::tokens_of(over) {
         crate::skull_repeat::apply(&mut files, n)?;
     }
+    if crate::grotto_shuffle::wanted(over) {
+        crate::grotto_shuffle::prepare(&mut files)?;
+    }
     crate::wallet_prices::strip(&mut files, own)?;
     let mut helpers: String = HELPERS.to_string();
     if child {
         crate::child_wallet::gate_all(&mut files, &mut helpers, own);
     }
-    match skull {
-        Some(m) => {
-            s.add_helpers(&crate::skull_repeat::gate(&helpers, m))?;
-            crate::skull_repeat::gate_all(&mut files, m);
+    if let Some(m) = skull {
+        helpers = crate::skull_repeat::gate(&helpers, m);
+        crate::skull_repeat::gate_all(&mut files, m);
+    }
+    if kills {
+        let mut base: Json = parse(&helpers)?;
+        if let Json::Obj(fields) = &mut base {
+            fields.retain(|(k, _)| !k.starts_with(crate::enemy_rando::kill_gen::PREFIX));
         }
-        None => s.add_helpers(&helpers)?,
+        s.helpers.push(base);
+        s.add_helpers(&crate::enemy_rando::kill_gen::helpers()?)?;
+    } else {
+        s.add_helpers(&helpers)?;
     }
     crate::ageless::logic::apply(&mut s, over)?;
     if crate::pot_slice::strict::wanted(over) {
@@ -143,6 +158,10 @@ pub fn world_with(d: &Data, over: &[(&str, &str)]) -> Res<World> {
 }
 
 pub fn world_for(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Layout>, priced: &[(String, i32)]) -> Res<World> {
+    world_from(world_spec(d, over, lay, priced)?)
+}
+
+pub fn world_spec(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Layout>, priced: &[(String, i32)]) -> Res<Spec> {
     let own: Vec<&str> = priced.iter().map(|(n, _)| n.as_str()).collect();
     let mut s: Spec = spec_with(d, over, &own)?;
     let home: crate::shops::Layout;
@@ -158,7 +177,7 @@ pub fn world_for(d: &Data, over: &[(&str, &str)], lay: Option<&crate::shops::Lay
     if crate::slice::no_logic::wanted(over) {
         crate::slice::no_logic::open_all(&mut s.regions);
     }
-    world_from(s)
+    Ok(s)
 }
 
 pub fn world_from(s: Spec) -> Res<World> {
@@ -651,8 +670,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        5113845658345359640, 10639191763320131968, 2778050960198310936, 2778050960198310936,
-        10147237661913896903, 16118403277348003730, 2778050960198310936, 2778050960198310936,
+        15623104398599686468, 12497887490888973628, 11116188673886324676, 11116188673886324676,
+        13628138920869459519, 7135422431420903833, 11116188673886324676, 11116188673886324676,
     ];
 
     #[test]
@@ -743,9 +762,9 @@ mod tests {
     const ARMED: [&str; 3] = ["armed_sword", "armed_melee", "armed_any"];
     const CHILD_GEAR: [&str; 6] = ["Kokiri Sword", "Buy Deku Stick (1)", "Deku Stick Drop", "Slingshot", "Boomerang", "Deku Shield"];
     const ITEM_COUNTS: [(&[(&str, &str)], usize); 3] = [
-        (&[], 439),
-        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 574),
-        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 439),
+        (&[], 448),
+        (&[(crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON)], 584),
+        (&[(crate::slice::skull_rules::KEY, crate::slice::skull_rules::ON)], 448),
     ];
 
     fn probe_world(d: &Data, over: &[(&str, &str)], names: &[&str]) -> World {

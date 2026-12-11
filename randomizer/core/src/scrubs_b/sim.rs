@@ -503,7 +503,7 @@ mod tests {
             }
         }
         let used: std::collections::BTreeSet<(String, crate::progressive::Size)> = [("Hookshot".to_string(), crate::progressive::Size::Small)].into_iter().collect();
-        let mut up: Vec<Out> = crate::progressive::stage(&mut rf, &used, None, &[], &[], crate::bombchu_bag::Bag::One).unwrap();
+        let mut up: Vec<Out> = crate::progressive::stage(&mut rf, &used, None, &[], &[], false, crate::bombchu_bag::Bag::One).unwrap();
         assert_eq!(stage_rows(&mut rf, &j, &mut up, false).unwrap(), 2);
         let y: Byml = Byml::parse(&rf.zs.decompress(&up.iter().find(|o| o.path == SETTING_TABLE).unwrap().z).unwrap()).unwrap();
         let ids: Vec<&str> = y.root.as_arr().unwrap().iter().filter_map(|n| n.get("__RowId").and_then(|v| v.as_str())).collect();

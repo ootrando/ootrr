@@ -1,7 +1,9 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::Path as P;
 
 use crate::error::{Error as E, Res};
+use super::super::ogg;
 use super::inflate;
 
 const ZLIB: u8 = 0x02;
@@ -10,6 +12,10 @@ const IMPLODED: u32 = 0x100;
 const ENCRYPTED: u32 = 0x1_0000;
 const SINGLE: u32 = 0x100_0000;
 const FILE_MAX: usize = 4 << 20;
+/// The largest audio file of a streamed-audio pack read.
+const AUDIO_MAX: usize = 256 << 20;
+/// The largest resource description (XML) of a pack read.
+const XML_MAX: usize = 1 << 20;
 const RESOURCE_HEAD: usize = 64;
 const SEQUENCE_KIND: &[u8] = b"QESO";
 const FOLDER: &str = "custom/music/";
@@ -87,6 +93,15 @@ impl Archive {
     }
 
     fn read(&self, name: &[u8]) -> Res<Option<Vec<u8>>> {
+        match self.locate(name)? {
+            Some(loc) if loc.size <= FILE_MAX => take_from(&self.data, &loc).map(Some),
+            Some(_) => Err(E::Format("custom music: the pack holds a file too large to read")),
+            None => Ok(None),
+        }
+    }
+
+    /// Where a file is, by name.
+    fn locate(&self, name: &[u8]) -> Res<Option<Loc>> {
         let n: usize = self.hashes.len() / 4;
         if n == 0 {
             return Err(BAD);
@@ -99,33 +114,66 @@ impl Archive {
                 break;
             }
             if row[0] == a && row[1] == b {
-                return self.block(row[3] as usize).map(Some);
+                return self.loc(row[3] as usize).map(Some);
             }
         }
         Ok(None)
     }
 
-    fn block(&self, index: usize) -> Res<Vec<u8>> {
+    fn loc(&self, index: usize) -> Res<Loc> {
         let row: &[u32] = self.blocks.get(index * 4..index * 4 + 4).ok_or(BAD)?;
         let (from, packed, size, flags): (usize, usize, usize, u32) = (row[0] as usize, row[1] as usize, row[2] as usize, row[3]);
-        if size > FILE_MAX || flags & (ENCRYPTED | IMPLODED) != 0 {
+        if flags & (ENCRYPTED | IMPLODED) != 0 {
             return Err(E::Format("custom music: the pack stores a file in a way that is not supported"));
         }
-        let raw: &[u8] = self.data.get(from..from.saturating_add(packed)).ok_or(BAD)?;
-        if flags & COMPRESSED == 0 {
-            return Ok(raw.get(..size).ok_or(BAD)?.to_vec());
-        }
-        if flags & SINGLE != 0 {
-            return unpack(raw, size);
-        }
-        let count: usize = size.div_ceil(self.sector);
-        let mut out: Vec<u8> = Vec::with_capacity(size);
-        for k in 0..count {
-            let (a, b): (usize, usize) = (le(raw, 4 * k)? as usize, le(raw, 4 * k + 4)? as usize);
-            out.extend(unpack(raw.get(a..b).ok_or(BAD)?, self.sector.min(size - out.len()))?);
-        }
-        Ok(out)
+        let how: How = if flags & COMPRESSED == 0 { How::Stored } else { How::Mpq { single: flags & SINGLE != 0, sector: self.sector } };
+        Ok(Loc { from, packed, size, how })
     }
+}
+
+/// Where a file is in a pack, to read it again when its song is made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loc {
+    from: usize,
+    packed: usize,
+    size: usize,
+    how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum How {
+    Stored,
+    Deflate,
+    Mpq { single: bool, sector: usize },
+}
+
+/// A file of a pack, from the pack's bytes (`data` starts where the pack does).
+fn take_from(data: &[u8], loc: &Loc) -> Res<Vec<u8>> {
+    let raw: &[u8] = data.get(loc.from..loc.from.saturating_add(loc.packed)).ok_or(BAD)?;
+    match loc.how {
+        How::Stored => Ok(raw.get(..loc.size).ok_or(BAD)?.to_vec()),
+        How::Deflate => inflate::raw(raw, loc.size),
+        How::Mpq { single: true, .. } => unpack(raw, loc.size),
+        How::Mpq { single: false, sector } => {
+            let count: usize = loc.size.div_ceil(sector);
+            let mut out: Vec<u8> = Vec::with_capacity(loc.size);
+            for k in 0..count {
+                let (a, b): (usize, usize) = (le(raw, 4 * k)? as usize, le(raw, 4 * k + 4)? as usize);
+                out.extend(unpack(raw.get(a..b).ok_or(BAD)?, sector.min(loc.size - out.len()))?);
+            }
+            Ok(out)
+        }
+    }
+}
+
+/// Reads one file of the pack `file` again, by where the scan found it.
+pub fn take(file: &P, loc: &Loc) -> Res<Vec<u8>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f: fs::File = fs::File::open(file).map_err(|e| E::Msg(format!("custom music: {} could not be read: {e}", file.display())))?;
+    f.seek(SeekFrom::Start(loc.from as u64))?;
+    let mut raw: Vec<u8> = vec![0; loc.packed];
+    f.read_exact(&mut raw).map_err(|_| E::Format("custom music: the pack changed since it was read; build again"))?;
+    take_from(&raw, &Loc { from: 0, ..loc.clone() })
 }
 
 fn unpack(chunk: &[u8], size: usize) -> Res<Vec<u8>> {
@@ -171,13 +219,260 @@ pub fn sequence(path: &str, raw: &[u8]) -> Option<Tune> {
     Some(Tune { name: label(path), fanfare: is_fanfare(path), data: data.to_vec(), fonts })
 }
 
-/// The tunes of an .o2r pack: a zip archive holding the same resources as an .otr.
-fn read_zip(data: &[u8]) -> Res<Vec<Tune>> {
+/// A song of a streamed-audio pack: an Ogg Vorbis or WAV file, played as it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Clip {
+    pub name: String,
+    pub fanfare: bool,
+    /// Where its audio is in the pack: one file, or one per channel (left, right).
+    pub locs: Vec<Loc>,
+    /// The loop (first and last sample) the pack gives it, if any.
+    pub lp: Option<(u64, u64)>,
+    /// The rate its samples play at, when the pack says (its instrument's tuning): it can differ
+    /// from the rate the audio decodes at.
+    pub rate: Option<u32>,
+}
+
+/// What a pack holds: N64 sequences, and streamed audio.
+#[derive(Default)]
+pub struct Contents {
+    pub tunes: Vec<Tune>,
+    pub clips: Vec<Clip>,
+}
+
+/// Whether bytes are a WAV file.
+pub fn is_wav(b: &[u8]) -> bool {
+    b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WAVE"
+}
+
+/// The song name of an audio file of a pack (its file name without the extension or closing
+/// `_bgm` / `_fanfare` / `_META` / `_Sample` words), and whether one of those words is `fanfare`.
+fn clip_name(path: &str) -> (String, bool) {
+    let file: &str = path.rsplit('/').next().unwrap_or(path);
+    let mut file: &str = match file.rsplit_once('.') {
+        Some((stem, ext)) if ["ogg", "oga", "wav"].iter().any(|x| ext.eq_ignore_ascii_case(x)) => stem,
+        _ => file,
+    };
+    let mut fanfare: bool = false;
+    while let Some((stem, word)) = file.rsplit_once('_') {
+        if stem.is_empty() || !["bgm", "fanfare", "meta", "sample"].iter().any(|x| word.eq_ignore_ascii_case(x)) {
+            break;
+        }
+        fanfare |= word.eq_ignore_ascii_case("fanfare");
+        file = stem;
+    }
+    (file.to_string(), fanfare)
+}
+
+/// The value of an attribute of an XML tag's text.
+fn attr<'a>(tag: &'a str, key: &str) -> Option<&'a str> {
+    let pat: String = format!("{key}=\"");
+    let mut from: usize = 0;
+    while let Some(i) = tag[from..].find(&pat) {
+        let at: usize = from + i;
+        if tag[..at].ends_with(|c: char| c.is_whitespace()) {
+            let v: &str = &tag[at + pat.len()..];
+            return v.split('"').next();
+        }
+        from = at + pat.len();
+    }
+    None
+}
+
+/// The resource description (sample XML) naming the audio file `path`: its loop, and whether
+/// the description is a fanfare's.
+fn described(xml: &[(String, String)], path: &str) -> (Option<(u64, u64)>, bool) {
+    let bare: &str = path.trim_start_matches('/');
+    for (name, text) in xml {
+        if !attrs(text, "Path").iter().any(|v| unescape(v).trim_start_matches('/') == bare) {
+            continue;
+        }
+        let head: &str = text.trim_start().split('>').next().unwrap_or("");
+        let fanfare: bool = is_fanfare(name) || attr(head, "Fanfare").is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        return (sample_loop(text), fanfare);
+    }
+    (None, false)
+}
+
+/// The song name of a streamed sequence description: its file name without `_SEQ.xml`, a
+/// closing `_bgm` / `_fanfare` word, or the audio extension the pack tool left in it.
+fn seq_name(path: &str) -> String {
+    let file: &str = path.rsplit('/').next().unwrap_or(path);
+    let mut file: &str = file;
+    loop {
+        let before: &str = file;
+        for end in ["_fanfare", "_bgm", "_SEQ.xml", ".mp3", ".ogg", ".wav", ".flac", ".opus"] {
+            if file.len() > end.len() && file[file.len() - end.len()..].eq_ignore_ascii_case(end) {
+                file = &file[..file.len() - end.len()];
+            }
+        }
+        if file == before {
+            return file.trim().to_string();
+        }
+    }
+}
+
+/// The part of a description file's name that names its song: the file name before `_SEQ`,
+/// `_FONT` or `_SAMPLE`.
+fn stem_of(path: &str) -> &str {
+    let file: &str = path.rsplit('/').next().unwrap_or(path);
+    ["_SEQ.xml", "_FONT.xml", "_SAMPLE.xml"].iter().find_map(|k| file.find(k).map(|i| &file[..i])).unwrap_or(file)
+}
+
+/// An attribute value with its XML escapes (`&apos;` and the like) undone.
+fn unescape(v: &str) -> String {
+    if !v.contains('&') {
+        return v.to_string();
+    }
+    let mut out: String = String::new();
+    let mut rest: &str = v;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let Some(end) = rest.find(';').filter(|e| *e <= 10) else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let name: &str = &rest[1..end];
+        let c: Option<char> = match name {
+            "apos" => Some('\''),
+            "quot" => Some('"'),
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            _ => name.strip_prefix("#x").and_then(|h| u32::from_str_radix(h, 16).ok()).or_else(|| name.strip_prefix('#').and_then(|d| d.parse().ok())).and_then(char::from_u32),
+        };
+        match c {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Every value of an attribute in a description's text, in order.
+fn attrs<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
+    let pat: String = format!(" {key}=\"");
+    text.match_indices(&pat).filter_map(|(i, _)| text[i + pat.len()..].split('"').next()).collect()
+}
+
+/// The loop of a sample description: from its `ADPCMLoop`, when it repeats.
+fn sample_loop(text: &str) -> Option<(u64, u64)> {
+    let i: usize = text.find("<ADPCMLoop")?;
+    let tag: &str = text[i..].split('>').next()?;
+    let (s, e): (u64, u64) = (attr(tag, "Start")?.trim().parse().ok()?, attr(tag, "End")?.trim().parse().ok()?);
+    let count: i64 = attr(tag, "Count").and_then(|c| c.trim().parse().ok()).unwrap_or(-1);
+    (count != 0 && e > s + 1).then_some((s, e - 1))
+}
+
+/// The songs of a streamed-audio pack, as Ship of Harkinian plays them: each streamed sequence
+/// (`custom/music/<song>_SEQ.xml`, `_fanfare` for a fanfare) uses the sound font of its song,
+/// whose instruments name a sample per channel (left, then right); each sample names its audio
+/// file and loop, and the instrument's tuning (times 32000) is the rate the samples play at.
+/// Returns the songs and the audio files they use.
+fn streamed(xml: &BM<String, String>, files: &BM<String, Loc>) -> (Vec<Clip>, BS<String>) {
+    let mut out: Vec<Clip> = Vec::new();
+    let mut used: BS<String> = BS::new();
+    for (path, text) in xml.range(FOLDER.to_string()..).take_while(|(k, _)| k.starts_with(FOLDER)) {
+        let Some(head) = text.trim_start().strip_prefix("<Sequence") else {
+            continue;
+        };
+        let head: &str = head.split('>').next().unwrap_or("");
+        if !attr(head, "Streamed").is_some_and(|v| v.eq_ignore_ascii_case("true")) {
+            continue;
+        }
+        let stem: &str = stem_of(path);
+        let Some(font) = xml.iter().find(|(k, v)| v.trim_start().starts_with("<SoundFont") && stem_of(k) == stem).map(|x| x.1) else {
+            continue;
+        };
+        let rate: Option<u32> = attrs(font, "Tuning").first().and_then(|t| t.trim().parse::<f64>().ok()).filter(|t| *t > 0.0).map(|t| (t * 32000.0).round() as u32);
+        let mut locs: Vec<Loc> = Vec::new();
+        let mut lp: Option<(u64, u64)> = None;
+        let mut whole: bool = true;
+        for r in attrs(font, "SampleRef") {
+            let Some(sample) = xml.get(unescape(r).trim_start_matches('/')) else {
+                whole = false;
+                continue;
+            };
+            let Some(audio) = attr(sample, "Path").map(|p| unescape(p).trim_start_matches('/').to_string()) else {
+                whole = false;
+                continue;
+            };
+            let audio: &str = &audio;
+            let Some(loc) = files.get(audio) else {
+                whole = false;
+                continue;
+            };
+            if locs.is_empty() {
+                lp = sample_loop(sample);
+            }
+            used.insert(audio.to_string());
+            locs.push(loc.clone());
+        }
+        if locs.is_empty() || !whole {
+            continue;
+        }
+        locs.truncate(2);
+        let looped: bool = !attr(head, "Looped").is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        out.push(Clip { name: seq_name(path), fanfare: is_fanfare(path) || !looped, locs, lp, rate });
+    }
+    (out, used)
+}
+
+/// What a pack holds, from its files (path and where each is). Sequences in `custom/music` are
+/// tunes; streamed sequences are songs made from their audio files (see `streamed`); other Ogg
+/// and WAV files anywhere are songs of their own, with the loop a sample description gives.
+fn contents(data: &[u8], files: Vec<(String, Loc)>) -> Res<Contents> {
+    let mut out: Contents = Contents::default();
+    let mut audio: Vec<(String, Loc)> = Vec::new();
+    let mut xml: Vec<(String, String)> = Vec::new();
+    let all: BM<String, Loc> = files.iter().cloned().collect();
+    for (name, loc) in files {
+        if loc.size > AUDIO_MAX {
+            continue;
+        }
+        let in_folder: bool = name.starts_with(FOLDER);
+        let raw: Vec<u8> = match take_from(data, &loc) {
+            Ok(r) => r,
+            Err(e) if in_folder => return Err(e),
+            Err(_) => continue,
+        };
+        if let Some(t) = in_folder.then(|| sequence(&name, &raw)).flatten() {
+            out.tunes.push(t);
+            continue;
+        }
+        if ogg::is_ogg(&raw) || is_wav(&raw) {
+            audio.push((name, loc));
+        } else if raw.len() <= XML_MAX && raw.trim_ascii_start().starts_with(b"<") {
+            xml.push((name, String::from_utf8_lossy(&raw).into_owned()));
+        }
+    }
+    let by_name: BM<String, String> = xml.iter().cloned().collect();
+    let (songs, used): (Vec<Clip>, BS<String>) = streamed(&by_name, &all);
+    out.clips.extend(songs);
+    for (path, loc) in audio.into_iter().filter(|(p, _)| !used.contains(p)) {
+        let (lp, described_fanfare): (Option<(u64, u64)>, bool) = described(&xml, &path);
+        let (name, fanfare): (String, bool) = clip_name(&path);
+        out.clips.push(Clip { name, fanfare: fanfare || described_fanfare, locs: vec![loc], lp, rate: None });
+    }
+    Ok(out)
+}
+
+/// The files of an .o2r pack: a zip archive holding the same resources as an .otr.
+fn zip_files(data: &[u8]) -> Res<Vec<(String, Loc)>> {
     let le16 = |at: usize| -> Res<usize> { Ok(u16::from_le_bytes(data.get(at..at + 2).ok_or(BAD)?.try_into().map_err(|_| BAD)?) as usize) };
     let end: usize = (0..data.len().saturating_sub(21)).rev().take(0x1_0000 + 22).find(|&i| data[i..].starts_with(b"PK\x05\x06")).ok_or(BAD)?;
     let count: usize = le16(end + 10)?;
     let mut at: usize = le(data, end + 16)? as usize;
-    let mut out: Vec<Tune> = Vec::new();
+    let mut out: Vec<(String, Loc)> = Vec::new();
     for _ in 0..count {
         if !data.get(at..).is_some_and(|d| d.starts_with(b"PK\x01\x02")) {
             return Err(BAD);
@@ -187,50 +482,58 @@ fn read_zip(data: &[u8]) -> Res<Vec<Tune>> {
         let local: usize = le(data, at + 42)? as usize;
         let name: String = String::from_utf8_lossy(data.get(at + 46..at + 46 + nlen).ok_or(BAD)?).replace('\\', "/");
         at += 46 + nlen + xlen + clen;
-        if !name.starts_with(FOLDER) || size > FILE_MAX {
+        if name.ends_with('/') {
             continue;
         }
         let from: usize = local + 30 + le16(local + 26)? + le16(local + 28)?;
-        let body: &[u8] = data.get(from..from.saturating_add(packed)).ok_or(BAD)?;
-        let raw: Vec<u8> = match method {
-            0 => body.to_vec(),
-            8 => inflate::raw(body, size)?,
+        let how: How = match method {
+            0 => How::Stored,
+            8 => How::Deflate,
             _ => continue,
         };
-        out.extend(sequence(&name, &raw));
+        out.push((name, Loc { from, packed, size, how }));
     }
     Ok(out)
 }
 
-/// The tunes of an .otr (MPQ) or .o2r (zip) pack.
-pub fn read(file: &P) -> Res<Vec<Tune>> {
+/// The tunes of an .o2r pack.
+#[cfg(test)]
+fn read_zip(data: &[u8]) -> Res<Vec<Tune>> {
+    Ok(contents(data, zip_files(data)?)?.tunes)
+}
+
+/// What an .otr (MPQ) or .o2r (zip) pack holds: its sequences, and its streamed songs (Ogg
+/// Vorbis or WAV files).
+pub fn read(file: &P) -> Res<Contents> {
     let data: Vec<u8> = fs::read(file).map_err(|e| E::Msg(format!("custom music: {} could not be read: {e}", file.display())))?;
-    if data.starts_with(b"PK\x03\x04") {
-        let mut out: Vec<Tune> = read_zip(&data)?;
-        out.sort_by(|a, b| a.name.cmp(&b.name));
-        if out.is_empty() {
-            return Err(E::Format("custom music: the pack holds no Ship of Harkinian music"));
+    let mut out: Contents = if data.starts_with(b"PK\x03\x04") {
+        let files: Vec<(String, Loc)> = zip_files(&data)?;
+        contents(&data, files)?
+    } else {
+        let archive: Archive = Archive::open(data)?;
+        let list: Vec<u8> = archive.read(b"(listfile)")?.ok_or(E::Format("custom music: the pack has no file list"))?;
+        let mut files: Vec<(String, Loc)> = Vec::new();
+        for line in list.split(|c| *c == b'\r' || *c == b'\n').filter(|l| !l.is_empty()) {
+            let name: String = String::from_utf8_lossy(line).replace('\\', "/");
+            match archive.locate(line) {
+                Ok(Some(loc)) => files.push((name, loc)),
+                Ok(None) => {}
+                Err(e) if name.starts_with(FOLDER) => return Err(e),
+                Err(_) => {}
+            }
         }
-        return Ok(out);
-    }
-    let archive: Archive = Archive::open(data)?;
-    let list: Vec<u8> = archive.read(b"(listfile)")?.ok_or(E::Format("custom music: the pack has no file list"))?;
-    let mut out: Vec<Tune> = Vec::new();
-    for line in list.split(|c| *c == b'\r' || *c == b'\n').filter(|l| l.starts_with(FOLDER.as_bytes())) {
-        let Some(raw) = archive.read(line)? else {
-            continue;
-        };
-        out.extend(sequence(&String::from_utf8_lossy(line), &raw));
-    }
-    out.sort_by(|a, b| a.name.cmp(&b.name));
-    if out.is_empty() {
+        contents(&archive.data, files)?
+    };
+    out.tunes.sort_by(|a, b| a.name.cmp(&b.name));
+    out.clips.sort_by(|a, b| a.name.cmp(&b.name));
+    if out.tunes.is_empty() && out.clips.is_empty() {
         return Err(E::Format("custom music: the pack holds no Ship of Harkinian music"));
     }
     Ok(out)
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -252,7 +555,7 @@ mod tests {
     }
 
     /// A zip with stored entries, as an .o2r pack is laid out.
-    fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    pub(crate) fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out: Vec<u8> = Vec::new();
         let mut dir: Vec<u8> = Vec::new();
         for (name, body) in entries {
@@ -295,10 +598,46 @@ mod tests {
         assert_eq!(got, [("Town", false), ("Win", true)]);
         let f: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_o2r_{}.o2r", std::process::id()));
         fs::write(&f, &z).unwrap();
-        assert_eq!(read(&f).unwrap().len(), 2);
+        assert_eq!(read(&f).unwrap().tunes.len(), 2);
         fs::write(&f, zip(&[("textures/x", b"no")])).unwrap();
         assert!(read(&f).is_err(), "a pack with no music is refused");
         let _ = fs::remove_file(&f);
+    }
+
+    #[test]
+    fn a_streamed_pack_gives_its_audio_files_with_the_loop_and_fanfare_its_descriptions_give() {
+        let ogg: &[u8] = b"OggS-not-decoded-here";
+        let wav: &[u8] = b"RIFF\0\0\0\0WAVEfmt ";
+        let sample: &str = "<Sample Codec=\"S16\" CustomFormat=\"ogg\" Path=\"custom/sound/Town_bgm.ogg\">\n  <ADPCMLoop Start=\"1000\" End=\"5000\" Count=\"-1\"/>\n</Sample>";
+        let off: &str = "<Sample CustomFormat=\"wav\" Path=\"custom/sound/Hall_META\"><ADPCMLoop Start=\"0\" End=\"0\" Count=\"0\"/></Sample>";
+        let z: Vec<u8> = zip(&[
+            ("custom/sound/Town_bgm.ogg", ogg),
+            ("custom/samples/Town_Sample", sample.as_bytes()),
+            ("custom/sound/Hall_META", wav),
+            ("custom/samples/Hall_Sample", off.as_bytes()),
+            ("custom/sound/Win_fanfare.ogg", ogg),
+            ("custom/music/Town_bgm", b"<Sequence Streamed=\"true\"/>"),
+            ("textures/x", b"no"),
+        ]);
+        let c: Contents = contents(&z, zip_files(&z).unwrap()).unwrap();
+        assert!(c.tunes.is_empty());
+        let got: Vec<(&str, bool, Option<(u64, u64)>)> = c.clips.iter().map(|x| (x.name.as_str(), x.fanfare, x.lp)).collect();
+        assert_eq!(got, [("Town", false, Some((1000, 4999))), ("Hall", false, None), ("Win", true, None)]);
+        assert_eq!(take_from(&z, &c.clips[0].locs[0]).unwrap(), ogg);
+        let f: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_streamed_{}.o2r", std::process::id()));
+        fs::write(&f, &z).unwrap();
+        let again: Contents = read(&f).unwrap();
+        assert_eq!(take(&f, &again.clips[1].locs[0]).unwrap(), ogg, "sorted by name, read again from the file");
+        let _ = fs::remove_file(&f);
+    }
+
+    #[test]
+    fn audio_file_names_lose_their_extension_and_closing_words() {
+        assert_eq!(clip_name("a/Game - Town_bgm.ogg"), ("Game - Town".to_string(), false));
+        assert_eq!(clip_name("a/Win_fanfare_META"), ("Win".to_string(), true));
+        assert_eq!(clip_name("My_Song.OGG"), ("My_Song".to_string(), false));
+        assert_eq!(clip_name("_bgm"), ("_bgm".to_string(), false));
+        assert_eq!(attr("<S XPath=\"no\" Path=\"yes\"", "Path"), Some("yes"));
     }
 
     #[test]

@@ -310,13 +310,9 @@ fn medal_gate(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         if c.p.prelude {
             crate::prelude_gate::stage(rf, more)?;
         }
-        if c.p.lacs.is_some() {
-            crate::medal_gate::stage_lacs(rf, more, Some(c.work))?;
-        }
+        crate::medal_gate::stage_lacs(rf, more, Some(c.work))?;
     }
-    if c.p.rainbow.is_some() {
-        crate::rainbow_bridge::stage(rf, more)?;
-    }
+    crate::rainbow_bridge::stage(rf, more)?;
     Ok(())
 }
 
@@ -357,17 +353,23 @@ fn pot_rows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
 }
 
 fn start_defaults(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    let mut edits: Vec<crate::start_defaults::Edit> = crate::start_defaults::presets::chosen(&c.p.defaults())?;
-    if let Some(n) = c.p.lacs {
-        crate::medal_gate::override_lacs(&mut edits, n);
+    let mut edits: Vec<crate::start_defaults::Edit> = crate::boss_kills::edits();
+    edits.extend(crate::start_defaults::presets::chosen(&c.p.defaults())?);
+    match c.p.lacs {
+        Some(n) => crate::medal_gate::override_lacs(&mut edits, n),
+        None => {
+            edits.retain(|e| !matches!(e, crate::start_defaults::Edit::Exp(name, _) if name == crate::medal_gate::LACS_EXP));
+            edits.push(crate::boss_kills::lacs());
+        }
     }
     edits.extend(crate::gerudo_card::exps());
     edits.extend(crate::open_world::fortress::exps());
     edits.extend(crate::open_world::trade::edits());
     edits.extend(c.p.trials.edits());
     c.p.trials.stage(rf, more, c.work)?;
-    if let Some(n) = c.p.rainbow {
-        edits.push(crate::rainbow_bridge::exp(n));
+    match c.p.rainbow {
+        Some(n) => edits.push(crate::rainbow_bridge::exp(n)),
+        None => edits.push(crate::boss_kills::bridge()),
     }
     edits.extend(c.p.door.exps());
     if c.p.nocturne && !c.p.rewards.dungeon_rewards {

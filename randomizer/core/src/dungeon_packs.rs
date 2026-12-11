@@ -286,8 +286,13 @@ fn is_shop_grant(f: &Flow, e: &Event) -> bool {
     }
 }
 
+/// The shop flow's item grants, in event order.
+pub fn shop_grants(f: &Flow) -> Vec<usize> {
+    (0..f.events.len()).filter(|&i| is_shop_grant(f, &f.events[i])).collect()
+}
+
 pub fn patch_shop(f: &mut Flow, packs: &BS<Pack>) -> Res<()> {
-    let grants: Vec<usize> = (0..f.events.len()).filter(|&i| is_shop_grant(f, &f.events[i])).collect();
+    let grants: Vec<usize> = shop_grants(f);
     if grants.len() != SHOP_GRANTS {
         return Err(E::Msg(format!("dungeon packs: the shop flow grants {} times and not {SHOP_GRANTS}, the game files differ", grants.len())));
     }

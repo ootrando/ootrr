@@ -123,7 +123,7 @@ pub const TIMER_ACTOR: &str = "ChallengeSystemActor";
 pub const TIMER: &str = "EventQueryMiniGameTimerIsCounting";
 const SYSTEM: &str = "GameSystemActor";
 
-fn system_actor(f: &mut Flow, name: &str) -> Res<()> {
+pub(crate) fn system_actor(f: &mut Flow, name: &str) -> Res<()> {
     if f.actors.iter().any(|a| a.name == name && a.sub.is_empty()) {
         return Ok(());
     }

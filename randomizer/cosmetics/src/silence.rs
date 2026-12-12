@@ -1,7 +1,9 @@
+use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 
 use crate::byml::{Byml, Node};
+use crate::cosmetic::BGM_FILE;
 use crate::error::{Error as E, Res};
 use crate::fanfare;
 use crate::romfs::Romfs;
@@ -39,41 +41,109 @@ pub fn mute(y: &mut Byml) -> Res<()> {
     Ok(())
 }
 
-/// Turns the fanfare sound groups (those that duck the music while they play) all the way down.
-/// Returns how many groups were muted.
+/// Turns the fanfare sound groups (those that duck the music while they play) all the way down,
+/// and stops them ducking the music. Returns how many groups were muted.
 pub fn mute_fanfares(y: &mut Byml) -> Res<usize> {
     let all: Vec<String> = fanfare::ducking_groups(y).into_iter().collect();
     if all.is_empty() {
         return Err(E::Format("music: no sound group ducks the music, so the fanfares cannot be found"));
     }
     for g in &all {
-        let set: bool = y.root.get_mut("GroupParam").and_then(|p| p.get_mut(g)).and_then(|e| e.get_mut("Default")).is_some_and(|d| d.set("Volume", Node::F32(0.0)));
-        if !set {
-            return Err(E::Msg(format!("music: the sound groups have no volume for {g}")));
+        let entry: Option<&mut Node> = y.root.get_mut("GroupParam").and_then(|p| p.get_mut(g));
+        let Some(entry) = entry else {
+            return Err(E::Msg(format!("music: the sound groups have no entry for {g}")));
+        };
+        let set: bool = entry.get_mut("Default").is_some_and(|d| d.set("Volume", Node::F32(0.0)));
+        let quiet: bool = entry.get_mut("Ducking").is_some_and(|d| d.set("ManualDuckerName", Node::Str(String::new())));
+        if !set || !quiet {
+            return Err(E::Msg(format!("music: the sound groups have no volume or ducker for {g}")));
         }
     }
     Ok(all.len())
 }
 
-/// Mutes the fanfares: item gets, puzzle solved, boss cleared and the like. The music they
-/// pause still waits for them, as their length is unchanged.
+/// How long a muted fanfare plays, in seconds. The game holds the area music while a fanfare
+/// plays, so a muted fanfare that kept its length would leave the music silent for it.
+pub const MUTED_FANFARE_SECONDS: f32 = 0.1;
+
+/// The music table events that play into the fanfare sound groups `duck` (see
+/// `fanfare::ducking_groups`).
+pub fn fanfare_events(table: &Byml, link: &Link, raw: &[u8], duck: &BS<String>) -> BS<String> {
+    let users: BS<u32> = link.calls.iter().filter(|c| link.group(raw, c).is_some_and(|g| duck.contains(&g))).map(|c| c.user).collect();
+    let Some(Node::Map(all)) = table.root.get("BGM") else {
+        return BS::new();
+    };
+    all.iter().filter(|(name, e)| users.contains(&rsizetable::hash(e.get("SLinkUserName").and_then(|u| u.as_str()).unwrap_or(name)))).map(|(name, _)| name.clone()).collect()
+}
+
+/// Cuts the fanfare clips of `events` to `MUTED_FANFARE_SECONDS`: every track node that plays
+/// for its track's own length. Nodes that wait on the game (an intro held until the item shows)
+/// and the callbacks that tell the game a fanfare ended are left as they are, so the events end
+/// the way they did, only sooner. Returns how many nodes were cut.
+pub fn shorten_fanfares(table: &mut Byml, events: &BS<String>) -> usize {
+    let mut n: usize = 0;
+    let Some(Node::Map(all)) = table.root.get_mut("BGM") else {
+        return n;
+    };
+    let short: Node = Node::Map(vec![("Type".to_string(), Node::Str("Second".to_string())), ("Value".to_string(), Node::F32(MUTED_FANFARE_SECONDS))]);
+    for (_, e) in all.iter_mut().filter(|(name, _)| events.contains(name)) {
+        let Some(nodes) = e.get_mut("Node").and_then(|x| x.as_arr_mut()) else {
+            continue;
+        };
+        for node in nodes.iter_mut() {
+            let track: bool = node.get("Type").and_then(|t| t.as_str()) == Some("Asset");
+            if !track || !matches!(node.get("IsDurationAuto"), Some(Node::Bool(true))) {
+                continue;
+            }
+            node.set("IsDurationAuto", Node::Bool(false));
+            node.set("IsDurationInfinity", Node::Bool(false));
+            node.set("Duration", short.clone());
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Mutes the fanfares: item gets, puzzle solved, boss cleared and the like. Their groups are
+/// turned down and no longer duck the music, and their clips are cut short, so the area music
+/// the game holds for a fanfare comes back at once instead of waiting out a silent one.
 pub fn apply_fanfares(mod_root: &P, rf: &mut Romfs) -> Res<Vec<String>> {
     let z: Vec<u8> = rf.read(GROUP_FILE)?;
     let old: Vec<u8> = rf.zs.decompress(&z)?;
     let mut y: Byml = Byml::parse(&old)?;
+    let duck: BS<String> = fanfare::ducking_groups(&y);
     mute_fanfares(&mut y)?;
     let new: Vec<u8> = y.write()?;
     put(mod_root, GROUP_FILE, &zs::compress_raw(&new, zs::dict_of(&z))?)?;
+
+    // The music shuffle may have written the music table already: cut the fanfares in its copy.
+    let tz: Vec<u8> = match fs::read(mod_root.join("romfs").join(BGM_FILE)) {
+        Ok(b) if !b.is_empty() => b,
+        _ => rf.read(BGM_FILE)?,
+    };
+    let told: Vec<u8> = rf.zs.decompress(&tz)?;
+    let mut table: Byml = Byml::parse(&told)?;
+    let raw: Vec<u8> = rf.read_zs(SLINK)?;
+    let link: Link = Link::read(&raw)?;
+    let events: BS<String> = fanfare_events(&table, &link, &raw, &duck);
+    if shorten_fanfares(&mut table, &events) == 0 {
+        return Err(E::Format("music: the music table has no fanfare to cut short"));
+    }
+    let tnew: Vec<u8> = table.write()?;
+    put(mod_root, BGM_FILE, &zs::compress_raw(&tnew, zs::dict_of(&tz))?)?;
+
     let at: PB = mod_root.join("romfs").join(rsizetable::TABLE_PATH);
     let mut t: Rst = match fs::read(&at) {
         Ok(b) if !b.is_empty() => Rst::parse(&rf.zs.decompress(&b)?)?,
         _ => rsizetable::load(rf)?,
     };
-    if t.grow(GROUP_FILE, old.len() as u64, new.len() as u64, MARGIN)?.is_none() {
-        return Err(E::Format("music: the size table has no entry for the sound groups"));
+    for (path, was, now) in [(GROUP_FILE, old.len(), new.len()), (BGM_FILE, told.len(), tnew.len())] {
+        if t.grow(path, was as u64, now as u64, MARGIN)?.is_none() {
+            return Err(E::Msg(format!("music: the size table has no entry for {path}")));
+        }
     }
     put(mod_root, rsizetable::TABLE_PATH, &t.to_zs()?)?;
-    Ok(vec!["Fanfares are muted.".to_string()])
+    Ok(vec!["Fanfares are muted, and the music no longer stops for them.".to_string()])
 }
 
 fn put(mod_root: &P, rel: &str, data: &[u8]) -> Res<()> {
@@ -159,6 +229,8 @@ mod tests {
         let mut y: Byml = groups(&[&QUIET[..], &["FanfareDefault"], &others[..]].concat());
         assert_eq!(mute_fanfares(&mut y).unwrap(), 1);
         assert_eq!(volume(&y, "FanfareDefault"), Some(Node::F32(0.0)));
+        let ducker = |g: &str| y.root.get("GroupParam").and_then(|p| p.get(g)).and_then(|e| e.get("Ducking")).and_then(|d| d.get("ManualDuckerName")).cloned();
+        assert_eq!(ducker("FanfareDefault"), Some(Node::Str(String::new())), "a muted fanfare no longer ducks the music");
         for g in QUIET.iter().chain(others.iter()) {
             assert_eq!(volume(&y, g), Some(Node::F32(1.0)), "{g}");
         }
@@ -183,6 +255,54 @@ mod tests {
         for m in ["BGM_GoronCity", "BGM_House", "BGM_EnemyBattle", "BGM_DungeonBoss"] {
             assert!(!heard.contains(m), "{m}");
         }
+    }
+
+    #[test]
+    fn muted_fanfares_are_cut_short_and_keep_their_callbacks() {
+        let Some(root) = ootrr_game::test_romfs::env_var().ok().map(PB::from).filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+            return;
+        };
+        let out: PB = std::env::temp_dir().join(format!("ootrr_fanfares_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&out);
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        apply_fanfares(&out, &mut rf).unwrap();
+        let game: Byml = rf.read_byml(BGM_FILE).unwrap();
+        let ours: Byml = Byml::parse(&rf.zs.decompress(&fs::read(out.join("romfs").join(BGM_FILE)).unwrap()).unwrap()).unwrap();
+        let raw: Vec<u8> = rf.read_zs(SLINK).unwrap();
+        let events: BS<String> = fanfare_events(&game, &Link::read(&raw).unwrap(), &raw, &fanfare::ducking_groups(&rf.read_byml(GROUP_FILE).unwrap()));
+        println!("fanfare events {events:?}");
+        for f in ["BGM_ItemGet_Small", "BGM_ItemGet_Large", "BGM_HeartGet", "BGM_ReadRiddle", "BGM_MedalGet", "BGM_GameOver"] {
+            assert!(events.contains(f), "{f}");
+        }
+        for m in ["BGM_GoronCity", "BGM_House", "BGM_EnemyBattle", "BGM_DungeonBoss", "BGM_KokiriForest"] {
+            assert!(!events.contains(m), "{m}");
+        }
+        let nodes = |y: &Byml, e: &str| -> Vec<Node> { y.root.get("BGM").and_then(|b| b.get(e)).and_then(|x| x.get("Node")).and_then(|n| n.as_arr()).unwrap().to_vec() };
+        let Some(Node::Map(all)) = game.root.get("BGM") else { panic!("no music table") };
+        for (name, _) in all {
+            let (a, b): (Vec<Node>, Vec<Node>) = (nodes(&game, name), nodes(&ours, name));
+            assert_eq!(a.len(), b.len(), "{name}");
+            for (x, y) in a.iter().zip(b.iter()) {
+                let cut: bool = events.contains(name) && x.get("Type").and_then(|t| t.as_str()) == Some("Asset") && x.get("IsDurationAuto") == Some(&Node::Bool(true));
+                if !cut {
+                    assert_eq!(x, y, "{name} changed a node that is not a fanfare clip");
+                    continue;
+                }
+                assert_eq!(y.get("IsDurationAuto"), Some(&Node::Bool(false)));
+                assert_eq!(y.get("IsDurationInfinity"), Some(&Node::Bool(false)));
+                assert_eq!(y.get("Duration").and_then(|d| d.get("Value")), Some(&Node::F32(MUTED_FANFARE_SECONDS)));
+                assert_eq!(x.get("Transition"), y.get("Transition"), "{name} keeps where its clip leads");
+            }
+        }
+        let small: Vec<Node> = nodes(&ours, "BGM_ItemGet_Small");
+        let kinds: Vec<&str> = small.iter().filter_map(|n| n.get("Type").and_then(|t| t.as_str())).collect();
+        assert_eq!(kinds.iter().filter(|k| **k == "Callback").count(), 2, "{kinds:?}");
+        assert!(small.iter().any(|n| n.get("Key").and_then(|k| k.as_str()) == Some("BGM_ItemGet_Intro") && n.get("IsDurationInfinity") == Some(&Node::Bool(true))), "the intro still waits for the item");
+        let table: Rst = Rst::parse(&rf.zs.decompress(&fs::read(out.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        let sizes: Rst = rsizetable::load(&mut rf).unwrap();
+        let grown: u64 = ours.write().unwrap().len() as u64 - rf.read_zs(BGM_FILE).unwrap().len() as u64;
+        assert!(u64::from(table.get(BGM_FILE).unwrap()) >= u64::from(sizes.get(BGM_FILE).unwrap()) + grown);
+        let _ = fs::remove_dir_all(&out);
     }
 
     #[test]

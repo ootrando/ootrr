@@ -159,6 +159,56 @@ fn kind(name: &str, s: Sort) -> Option<Kind> {
     Some(Kind::Theme)
 }
 
+/// The theme of Kaepora Gaebora: the owl's talks are cutscene events, but his theme loops and
+/// plays out in the fields and woods, so it is shuffled like an area theme.
+pub const KAEPORA: &str = "BGM_Kaepora";
+
+fn kind_of(name: &str, e: &Node, sort: Sorter) -> Option<Kind> {
+    let by: &str = user(name, e);
+    if by == KAEPORA {
+        return Some(Kind::Theme);
+    }
+    kind(name, sort(by))
+}
+
+/// Music that plays from an actor in the room rather than from the music table: the speakers of
+/// the shops and minigame shops (sound user, track key). Each shop has its own track, so each is
+/// its own place; the shuffle moves them by pointing the sound call at another track. The test
+/// `every_speaker_with_a_track_is_listed` keeps this list true to the game.
+pub const SPEAKERS: [(&str, &str); 13] = [
+    ("BGM_Shop", "BGM_Shop_KokiriForest"),
+    ("BGM_Shop", "BGM_Shop_Market"),
+    ("BGM_Shop", "BGM_Shop_Market_Bombchu"),
+    ("BGM_Shop", "BGM_Shop_Market_Mask"),
+    ("BGM_Shop", "BGM_Shop_Market_Medicine"),
+    ("BGM_Shop", "BGM_Shop_KakarikoVillage"),
+    ("BGM_Shop", "BGM_Shop_KakarikoVillage_Medicine"),
+    ("BGM_Shop", "BGM_Shop_GoronCity"),
+    ("BGM_Shop", "BGM_Shop_ZoraDomain"),
+    ("BGM_MiniGameShop", "BGM_MiniGameShop"),
+    ("BGM_MiniGameShop", "BGM_MiniGameShop_Bombchu"),
+    ("BGM_MiniGameShop", "BGM_MiniGameShop_KakarikoVillage_TargetGame"),
+    ("BGM_MiniGameShop", "BGM_MiniGameShop_TreasureBoxGame"),
+];
+
+const SPEAKER: char = '>';
+
+/// The shuffle's name for a speaker place: its sound user and track key.
+fn speaker_name(user: &str, key: &str) -> String {
+    format!("{user}{SPEAKER}{key}")
+}
+
+/// The speaker places whose tracks the game has, as shuffle events. Their own tracks loop, so
+/// they can be given to other places.
+fn speakers(have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool) -> Vec<Event> {
+    SPEAKERS.iter().filter(|(_, k)| have(k)).map(|(u, k)| (speaker_name(u, k), k.to_string(), Kind::Theme, loops(k))).collect()
+}
+
+/// The sound call moves of the speaker places in a plan: (user, key) to the new track.
+fn speaker_moves(to: &BM<String, (String, String)>) -> BM<(String, String), String> {
+    to.iter().filter_map(|(name, (_, new))| name.split_once(SPEAKER).map(|(u, k)| ((u.to_string(), k.to_string()), new.clone()))).collect()
+}
+
 fn asset_key(e: &Node, have: &dyn Fn(&str) -> bool) -> Option<String> {
     let nodes: &[Node] = e.get("Node")?.as_arr()?;
     let mut keys: Vec<&str> = Vec::new();
@@ -191,7 +241,7 @@ fn events(y: &Byml, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, s
     let one: BM<String, String> = one_track(all, have, sort);
     for (name, e) in all {
         let area: Option<(&str, bool)> = collapse::of(name).map(|(a, ambience)| (a.key, ambience));
-        let (Some(k), Some(key)) = (kind(name, sort(user(name, e))), area.map(|a| a.0.to_string()).or_else(|| one.get(name).cloned()).or_else(|| asset_key(e, have))) else {
+        let (Some(k), Some(key)) = (kind_of(name, e, sort), area.map(|a| a.0.to_string()).or_else(|| one.get(name).cloned()).or_else(|| asset_key(e, have))) else {
             continue;
         };
         if have(&key) {
@@ -204,7 +254,7 @@ fn events(y: &Byml, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, s
 
 fn one_track(all: &[(String, Node)], have: &dyn Fn(&str) -> bool, sort: Sorter) -> BM<String, String> {
     let mut by: BM<&str, Vec<(&str, &Node)>> = BM::new();
-    for (name, e) in all.iter().filter(|(name, e)| kind(name, sort(user(name, e))).is_some()) {
+    for (name, e) in all.iter().filter(|(name, e)| kind_of(name, e, sort).is_some()) {
         by.entry(user(name, e)).or_default().push((name, e));
     }
     let mut out: BM<String, String> = BM::new();
@@ -243,7 +293,7 @@ fn layered(y: &Byml, have: &dyn Fn(&str) -> bool, sort: Sorter) -> Vec<(String, 
     };
     let one: BM<String, String> = one_track(all, have, sort);
     for (name, e) in all.iter().filter(|(name, _)| !one.contains_key(name)) {
-        if let (Some(k), Some(set)) = (kind(name, sort(user(name, e))), stems(e, have)) {
+        if let (Some(k), Some(set)) = (kind_of(name, e, sort), stems(e, have)) {
             out.push((name.clone(), set, k));
         }
     }
@@ -482,18 +532,26 @@ pub fn roll_music(m: Music, seed: &str, songs: &BS<String>, blocked: &BS<String>
 /// With the shuffle off, only the picks move. `blocked` tracks are not dealt.
 #[allow(clippy::too_many_arguments)]
 pub fn shuffle_music_with(y: &mut Byml, m: Music, seed: &str, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, sort: Sorter, extra: &BS<String>, picks: &BM<String, String>, blocked: &BS<String>, secs: Seconds) -> usize {
+    shuffle_music_and(y, m, seed, have, loops, sort, extra, picks, blocked, secs, &[]).0
+}
+
+/// `shuffle_music_with` with places outside the music table (`more`, such as `speakers`) dealt
+/// in too. Returns how many table nodes moved and the plan, by event name.
+#[allow(clippy::too_many_arguments)]
+fn shuffle_music_and(y: &mut Byml, m: Music, seed: &str, have: &dyn Fn(&str) -> bool, loops: &dyn Fn(&str) -> bool, sort: Sorter, extra: &BS<String>, picks: &BM<String, String>, blocked: &BS<String>, secs: Seconds, more: &[Event]) -> (usize, BM<String, (String, String)>) {
     if m == Music::Silent || (!m.shuffles() && picks.is_empty()) {
-        return 0;
+        return (0, BM::new());
     }
-    let ev: Vec<Event> = events(y, have, loops, sort);
+    let mut ev: Vec<Event> = events(y, have, loops, sort);
+    ev.extend(more.iter().cloned());
     let mut rng: Rng = Rng::from_text(&format!("{seed} music {}", m.id()));
     let to: BM<String, (String, String)> = plan(&ev, m, &mut rng, extra, picks, blocked, secs);
     if !m.shuffles() {
-        return rewrite(y, &to);
+        return (rewrite(y, &to), to);
     }
     let lay: Vec<(String, Vec<String>, Kind)> = layered(y, have, sort);
     let sets: BM<String, BM<String, String>> = plan_layers(&lay, m, &mut rng, loops);
-    rewrite(y, &to) + rewrite_layers(y, &sets)
+    (rewrite(y, &to) + rewrite_layers(y, &sets), to)
 }
 
 const SEED_CHARS: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -688,7 +746,8 @@ pub fn places_of(romfs: &P) -> Res<Vec<Place>> {
     let raw: Vec<u8> = rf.zs.decompress(&rf.read(SLINK)?)?;
     let link: Link = Link::read(&raw)?;
     let sorts: Sorts = Sorts::read(&link, &raw, &rf.read_byml(silence::GROUP_FILE)?, &loops);
-    let ev: Vec<Event> = events(&old, &have, &loops, &|u| sorts.of(u));
+    let mut ev: Vec<Event> = events(&old, &have, &loops, &|u| sorts.of(u));
+    ev.extend(speakers(&have, &loops));
     streams.check()?;
     let mut by: BM<String, Place> = BM::new();
     for (name, key, k, gives) in ev {
@@ -806,8 +865,9 @@ fn apply_music(mod_root: &P, romfs: &P, c: &Cosmetics, text: &str) -> Res<(Vec<S
         let have = |k: &str| extra.contains(k) || streams.has(k);
         let loops = |k: &str| (extra.contains(k) && !music_pack::is_fanfare(k)) || streams.loops(k);
         let secs = |k: &str| pack.as_ref().filter(|_| k.starts_with(music_pack::PREFIX)).and_then(|p| p.seconds(k)).or_else(|| music_places::fanfare_seconds(k));
-        shuffle_music_with(&mut y, c.music, text, &have, &loops, &|u| sorts.of(u), &extra, &c.music_picks, &c.music_blocked, &secs);
-        let want: BM<(String, String), String> = moves(&old, &y);
+        let (_, to): (usize, BM<String, (String, String)>) = shuffle_music_and(&mut y, c.music, text, &have, &loops, &|u| sorts.of(u), &extra, &c.music_picks, &c.music_blocked, &secs, &speakers(&have, &loops));
+        let mut want: BM<(String, String), String> = moves(&old, &y);
+        want.extend(speaker_moves(&to));
         let used: BS<String> = want.values().filter(|n| extra.contains(*n)).cloned().collect();
         let Some(p) = pack.as_mut() else {
             break (want, used);
@@ -1076,9 +1136,9 @@ mod tests {
         let _ = fs::remove_dir_all(&out);
         let c: Cosmetics = Cosmetics { music: Music::Grouped, seed: "heard".to_string(), ..Cosmetics::default() };
         let (_, heard): (Vec<String>, Vec<Heard>) = apply_heard(&out, &root, &c).unwrap();
-        let themes: BS<String> = places_of(&root).unwrap().into_iter().filter(|p| p.kind == "theme").flat_map(|p| p.events).collect();
+        let themes: BS<String> = places_of(&root).unwrap().into_iter().filter(|p| p.kind == "theme").flat_map(|p| p.events).filter(|e| !e.contains(SPEAKER)).collect();
         let named: BS<String> = heard.iter().map(|h| h.event.clone()).collect();
-        assert_eq!(named, themes, "every area event and nothing else");
+        assert_eq!(named, themes, "every area event and nothing else (shop speakers have no music event to name)");
         let titles: BS<String> = music_places::SPOTS.iter().map(|s| music_places::title(s.key)).collect();
         assert!(heard.iter().all(|h| titles.contains(&h.title)), "game tracks take their titles");
         let kokiri: &Heard = heard.iter().find(|h| h.event == "BGM_KokiriForest").unwrap();
@@ -1112,8 +1172,11 @@ mod tests {
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(out.join("romfs").join(SLINK)).unwrap()).unwrap();
             assert_eq!(raw.len(), vanilla.len());
             let mut y: Byml = old.clone();
-            shuffle_music(&mut y, Music::Grouped, text, &|k| top.join(format!("{k}.bwav")).is_file(), &|k| file_loops(&top.join(format!("{k}.bwav"))), &|u| sorts.of(u));
-            let want: BM<(String, String), String> = moves(&old, &y);
+            let have = |k: &str| top.join(format!("{k}.bwav")).is_file();
+            let loops = |k: &str| file_loops(&top.join(format!("{k}.bwav")));
+            let (_, to) = shuffle_music_and(&mut y, Music::Grouped, text, &have, &loops, &|u| sorts.of(u), &BS::new(), &BM::new(), &BS::new(), &music_places::fanfare_seconds, &speakers(&have, &loops));
+            let mut want: BM<(String, String), String> = moves(&old, &y);
+            want.extend(speaker_moves(&to));
             let link: Link = Link::read(&raw).unwrap();
             let before: Link = Link::read(&vanilla).unwrap();
             let (mut moved, mut kept): (usize, usize) = (0, 0);
@@ -1524,10 +1587,14 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let old: Byml = rf.read_byml(BGM_FILE).unwrap();
         let names: BM<u32, String> = match old.root.get("BGM") {
-            Some(Node::Map(m)) => m.iter().flat_map(|(n, e)| [n.clone(), user(n, e).to_string()]).map(|n| (crate::rsizetable::hash(&n), n)).collect(),
+            Some(Node::Map(m)) => m.iter().flat_map(|(n, e)| [n.clone(), user(n, e).to_string()]).chain(SPEAKERS.iter().map(|x| x.0.to_string())).map(|n| (crate::rsizetable::hash(&n), n)).collect(),
             _ => BM::new(),
         };
-        let ours: BS<String> = places_of(&root).unwrap().into_iter().flat_map(|p| p.events).filter_map(|e| old.root.get("BGM").and_then(|b| b.get(&e)).map(|n| user(&e, n).to_string())).collect();
+        let mut ours: BS<String> = places_of(&root).unwrap().into_iter().flat_map(|p| p.events).filter_map(|e| old.root.get("BGM").and_then(|b| b.get(&e)).map(|n| user(&e, n).to_string())).collect();
+        ours.extend(SPEAKERS.iter().map(|x| x.0.to_string()));
+        for must in ["BGM_Shop", "BGM_MiniGameShop", KAEPORA, "BGM_LostWood"] {
+            assert!(ours.contains(must), "{must}");
+        }
         let vanilla: Vec<u8> = rf.read_zs(SLINK).unwrap();
         let vlink: Link = Link::read(&vanilla).unwrap();
         for m in [Music::Off, Music::Grouped, Music::Anywhere] {
@@ -1561,6 +1628,45 @@ mod tests {
             assert!(!notes.iter().any(|n| n.contains("skipped") || n.contains("Music picks")), "{notes:?}");
         }
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn every_speaker_with_a_track_is_listed() {
+        let Some(root) = real() else {
+            return;
+        };
+        let rf: Romfs = Romfs::open(&root).unwrap();
+        let streams: Streams = Streams::new(rf.again().unwrap());
+        let mut rf: Romfs = rf;
+        let raw: Vec<u8> = rf.read_zs(SLINK).unwrap();
+        let link: Link = Link::read(&raw).unwrap();
+        let users: BS<&str> = SPEAKERS.iter().map(|x| x.0).collect();
+        let mut game: BS<(String, String)> = BS::new();
+        for u in users {
+            for c in link.calls_of(u) {
+                let asset: String = link.asset(&raw, c).unwrap();
+                assert_eq!(asset, c.key, "{u} {}", c.key);
+                if streams.has(&c.key) {
+                    assert!(streams.loops(&c.key), "{} loops", c.key);
+                    game.insert((u.to_string(), c.key.clone()));
+                }
+            }
+        }
+        let ours: BS<(String, String)> = SPEAKERS.iter().map(|(u, k)| (u.to_string(), k.to_string())).collect();
+        assert_eq!(ours, game);
+        streams.check().unwrap();
+    }
+
+    #[test]
+    fn speaker_places_move_their_sound_calls() {
+        let ev: Vec<Event> = speakers(&|_| true, &|_| true);
+        assert_eq!(ev.len(), SPEAKERS.len());
+        let mut picks: BM<String, String> = BM::new();
+        picks.insert("BGM_Shop_Market".into(), "BGM_GoronCity".into());
+        let more: Vec<Event> = ev.into_iter().chain([("BGM_GoronCity".to_string(), "BGM_GoronCity".to_string(), Kind::Theme, true)]).collect();
+        let to: BM<String, (String, String)> = plan(&more, Music::Off, &mut Rng::from_text("a"), &BS::new(), &picks, &BS::new(), &music_places::fanfare_seconds);
+        let moves: BM<(String, String), String> = speaker_moves(&to);
+        assert_eq!(moves, [(("BGM_Shop".to_string(), "BGM_Shop_Market".to_string()), "BGM_GoronCity".to_string())].into_iter().collect());
     }
 
     #[test]

@@ -694,6 +694,10 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         crate::story_skip::stage_late(&mut rf, &mut late, &work, crate::story_skip::MIDO_FLOW, crate::story_skip::cut_mido_scene)?;
     }
     crate::crater_sheik::stage_flow(&mut rf, &mut late, &work)?;
+    if p.area_intros {
+        // The Market, Zora's Domain and Lon Lon Ranch intros: cut from their first-visit events.
+        crate::area_intros::stage_flows(&mut rf, &mut late, &work)?;
+    }
     crate::fairy_prices::stage(&mut rf, &mut late, &work, p.rewards.fairy_prices, seed)?;
     if p.bridge {
         late.extend(crate::deku_bridge::worked(&mut rf, &pk)?);

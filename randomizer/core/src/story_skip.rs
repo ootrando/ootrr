@@ -1261,6 +1261,12 @@ pub const BOSS_WARPS: [(&str, &str); 8] = [
     ("Dm_Awake_Spirit_Get", "SageOfSpirit_Clear"),
 ];
 
+/// Blue warps whose warp scene still asks whether to leave, so the give in front of it would run
+/// again each time the player says no and steps back in. Each skips the give once its flag is set:
+/// Ruto's scene in Jabu-Jabu (Dm_InsideJabu_Jabu_0050) sets InsideJabuJabuBelly_WarpPortal on its
+/// first run, before its choice, and nothing else writes it.
+pub const GIVE_ONCE: [(&str, &str); 1] = [("Get_StoneOfWater_LeaveFromJabuJabuBelly", "InsideJabuJabuBelly_WarpPortal")];
+
 pub const SAGE_STOPS: [(&str, &str); 5] = [
     ("ForestTemple_SageOfForest_SageRoom", "ForestTemple_SageOfForest_SageRoom"),
     ("FireTemple_SageOfFire_SageRoom", "FireTemple_SageOfFire_SageRoom"),
@@ -1309,7 +1315,22 @@ fn give_at_warp(f: &mut Flow, entry: &str, scene: &str, g: &SceneGive) -> Res<()
             let k1: Kind = player(f, "EventTriggerParticipateEvent", None)?;
             let k2: Kind = player(f, "EventPlayerUnequip", Some(Cont { items: vec![item("IsWaitEnd", Val::Bool(1))] }))?;
             let give: u16 = item_get(f, &format!("{REWARD_PREFIX}{scene}"), g, at, &[entry])?;
-            let head: u16 = chain(f, &format!("{REWARD_PREFIX}{scene}_Join_"), vec![k1, k2], give)?;
+            let mut head: u16 = chain(f, &format!("{REWARD_PREFIX}{scene}_Join_"), vec![k1, k2], give)?;
+            if let Some((_, given)) = GIVE_ONCE.iter().find(|(e, _)| *e == entry) {
+                let (a, q): (u16, u16) = crate::start_state::query_slot(f, DATA_ACTOR, "EventQueryIsGameDataBool")?;
+                let check: u16 = idx(f.events.len())?;
+                // Case 0 is true: the warp scene already started once, so the check was given.
+                f.events.push(Event {
+                    name: format!("{REWARD_PREFIX}{scene}_Once"),
+                    kind: Kind::Switch {
+                        actor: a,
+                        query: q,
+                        cases: vec![crate::bfevfl::Case { val: 0, ev: at }, crate::bfevfl::Case { val: 1, ev: head }],
+                        params: Some(Cont { items: vec![item("GameDataName", Val::Str(given.to_string())), item("Index", Val::Int(-1))] }),
+                    },
+                });
+                head = check;
+            }
             return redirect(f, p, at, head);
         }
         let next: u16 = match &f.events[i].kind {
@@ -2949,6 +2970,18 @@ mod tests {
                 .filter(|&i| entries_reaching(f, i).iter().any(|n| bosses.contains(&n.as_str())))
                 .count();
             assert_eq!(left, 0, "a blue warp still changes to {boot}");
+        }
+        // Jabu-Jabu's warp scene asks before leaving: stepping in again after saying no goes
+        // straight to Ruto's scene, and only the first time runs the item get.
+        for (entry, given) in GIVE_ONCE {
+            let main: u16 = f.entries.iter().find(|e| e.name == entry).unwrap().main;
+            let once: usize = reach(f, main).into_iter().find(|&i| text(&f.events[i], "GameDataName") == Some(given)).unwrap();
+            let Kind::Switch { cases, .. } = &f.events[once].kind else { panic!("{entry}") };
+            let to = |v: u32| cases.iter().find(|c| c.val == v).unwrap().ev;
+            assert_eq!(text(&f.events[to(0) as usize], "EventName"), Some("Dm_InsideJabu_Jabu_0050"), "{entry}");
+            let first: Vec<usize> = reach(f, to(1));
+            assert!(first.iter().any(|&i| matches!(&f.events[i].kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)), "{entry}");
+            assert!(!reach(f, to(0)).iter().any(|&i| matches!(&f.events[i].kind, Kind::Sub { flow, .. } if flow == ITEM_GET.0)), "{entry}");
         }
         Bf::parse(&b.write().unwrap()).unwrap();
     }

@@ -61,7 +61,11 @@ pub const DUNGEONS: Family = Family {
     ambience: true,
 };
 
-pub const FAMILIES: [&Family; 7] = [&TOWNS, &FIELDS, &RANCH, &SPIRIT, &DEKU_TREE, &CAVES, &DUNGEONS];
+/// The Lost Woods theme is laid in parts that fade in as Link nears the right path, and the
+/// ocarina lead joins it when he plays along. Both events play the same sound user's tracks.
+pub const LOST_WOODS: Family = Family { areas: &[area(&["BGM_LostWood", "BGM_LostWood_LeadOcarina"], "BGM_LostWood_1")], ambience: true };
+
+pub const FAMILIES: [&Family; 8] = [&TOWNS, &FIELDS, &RANCH, &SPIRIT, &DEKU_TREE, &CAVES, &DUNGEONS, &LOST_WOODS];
 
 pub fn areas() -> impl Iterator<Item = (&'static Area, bool)> {
     FAMILIES.iter().flat_map(|f| f.areas.iter().map(|a| (a, f.ambience)))
@@ -155,7 +159,10 @@ fn times<'a>(nodes: &'a [Node], key: &str) -> Res<(&'a [u8], &'a [u8])> {
 fn graph(nodes: &[Node], key: &str, quiet_at_night: bool) -> Res<Vec<Node>> {
     let missing = || E::Msg(format!("music table: no graph for {key}"));
     let start: &Node = nodes.iter().find(|n| kind(n) == Some("Start")).ok_or_else(missing)?;
-    let from: &Node = nodes.iter().find(|n| kind(n) == Some("Asset") && n.get("Key").and_then(|k| k.as_str()) == Some(key)).ok_or_else(missing)?;
+    // An event of the area that does not play the area's own key (an alternate layer set of
+    // the same sound user) takes the place of its first track.
+    let assets = || nodes.iter().filter(|n| kind(n) == Some("Asset"));
+    let from: &Node = assets().find(|n| n.get("Key").and_then(|k| k.as_str()) == Some(key)).or_else(|| assets().next()).ok_or_else(missing)?;
     let mut play: Node = asset(from, key)?;
     let mut first: Node = play.clone();
     let mut night: Vec<Node> = Vec::new();

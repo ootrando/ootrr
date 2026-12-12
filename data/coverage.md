@@ -231,7 +231,7 @@ Shops, songs, bosses, cutscenes, events, hints, event-reward NPCs, Wonderitems, 
 - **DeathMountainTrail / freestanding** (ambiguous: 1 oot vs 2 remake candidates of the same item class): DMT Rock Blue Rupee
 - **DeathMountainTrail / freestanding** (no remake counterpart in group): DMT Cow Grotto Recovery Heart 1, DMT Cow Grotto Recovery Heart 2, DMT Cow Grotto Recovery Heart 3, DMT Cow Grotto Recovery Heart 4
 - **DesertColossus / beehive** (no remake counterpart in group): Colossus Grotto Beehive
-- **DesertColossus / gs** (ambiguous pool with class conflicts): Colossus GS Tree, Colossus GS Hill
+- **DesertColossus / gs** (ambiguous pool with class conflicts): Colossus GS Cliff, Colossus GS Hill
 - **DesertColossus / scrub** (area has no remake counterpart in dump): Colossus Deku Scrub Grotto Front, Colossus Deku Scrub Grotto Rear
 - **DodongoCavern / chest** (ambiguous: 3 oot vs 6 remake candidates): Dodongos Cavern Bomb Flower Platform Chest, Dodongos Cavern End of Bridge Chest, Dodongos Cavern Boss Room Chest
 - **DodongoCavern / freestanding** (no remake counterpart in group): Dodongos Cavern Lizalfos Upper Recovery Heart 1, Dodongos Cavern Lizalfos Upper Recovery Heart 2, Dodongos Cavern Blade Room Behind Block Recovery Heart, Dodongos Cavern Lower Lizalfos Hidden Recovery Heart

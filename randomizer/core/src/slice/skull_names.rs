@@ -178,7 +178,7 @@ mod tests {
             let h: Vec<u64> = l.refs.iter().map(|r| r.hash).collect();
             assert_eq!(hashes(&d, &l.name), h, "{}", l.name);
         }
-        assert_eq!(extra(&d), vec!["LW GS Above Theater", "ZR GS Tree", "Colossus GS Hill", "Colossus GS Tree"]);
+        assert_eq!(extra(&d), vec!["LW GS Above Theater", "ZR GS Tree", "Colossus GS Hill", "Colossus GS Cliff"]);
     }
 
     #[test]
@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(verdict(Mode::Off, "LH GS Tree"), None);
         assert_eq!(verdict(Mode::Off, "LH GS Tree"), None);
         assert_eq!(verdict(Mode::All, "LH GS Tree"), Some(None));
-        assert_eq!(verdict(Mode::Dungeons, "Colossus GS Tree"), Some(None));
+        assert_eq!(verdict(Mode::Dungeons, "Colossus GS Cliff"), Some(None));
         assert_eq!(verdict(Mode::All, "KF GS Bean Patch"), None);
     }
 

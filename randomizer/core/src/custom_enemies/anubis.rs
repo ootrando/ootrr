@@ -1,5 +1,6 @@
 use std::collections::HashMap as Map;
 
+use super::floormaster_mini::{retitle, stem};
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node as Nd};
@@ -33,6 +34,10 @@ pub fn base_of(g: &str) -> Option<&'static str> {
 }
 
 const BRAIN: &str = "AI/Enemy_Anubis.root.ainb";
+const BRAIN_NEW: &str = "AI/Enemy_C_Anubis.root.ainb";
+const AI_INFO: &str = "AI/AIInfo/Enemy_Anubis.engine__actor__AIInfo.bgyml";
+const AI_INFO_NEW: &str = "AI/AIInfo/Enemy_C_Anubis.engine__actor__AIInfo.bgyml";
+const AI_INFO_REF: &str = "AIInfoRef";
 const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
 const LOGIC_BOOL: &str = "QueryLogicGetBool";
 const FORCE_POS: &str = "ExecuteActorForceSetPos";
@@ -181,6 +186,7 @@ pub fn patch_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     gate_spec.link_extra = 8;
     let gate: usize = a.add_node(&gate_spec)?;
     a.params[par].plugs[slot].a = gate as u32;
+    retitle(&mut a, stem(BRAIN_NEW));
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("enemy fix anubis: {}", bad.join("; "))));
@@ -193,15 +199,27 @@ pub fn patch_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
     Ok((out, true))
 }
 
+fn patch_ai_info(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let old_ai: String = format!("Work/AI/Root/{}.ain", stem(BRAIN));
+    if y.root.get("RootAIRef").and_then(Nd::as_str) != Some(old_ai.as_str()) {
+        return Err(E::Msg(format!("enemy fix anubis: AIInfo RootAIRef does not match {old_ai}")));
+    }
+    y.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{}.ain", stem(BRAIN_NEW))));
+    y.write()
+}
+
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("enemy fix anubis: the {from} pack already holds files named {class}")));
     }
     let mut es: Vec<Entry> = base.to_vec();
-    let pos_idx: usize = es.iter().position(|e: &Entry| e.name == BRAIN).ok_or(E::Format("enemy fix anubis: pack missing brain"))?;
-    let (next, _): (Vec<u8>, bool) = patch_brain(&es[pos_idx].data)?;
-    es[pos_idx].data = next;
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param(from)? });
+    let brain_e: &Entry = crate::sarc::get(base, BRAIN).ok_or(E::Format("enemy fix anubis: pack missing brain"))?;
+    let ai_e: &Entry = crate::sarc::get(base, AI_INFO).ok_or(E::Format("enemy fix anubis: pack missing AIInfo"))?;
+    let (next, _): (Vec<u8>, bool) = patch_brain(&brain_e.data)?;
+    es.push(Entry { name: BRAIN_NEW.to_string(), data: next });
+    es.push(Entry { name: AI_INFO_NEW.to_string(), data: patch_ai_info(&ai_e.data)? });
+    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(AI_INFO_REF, format!("?{AI_INFO_NEW}"))])? });
     Ok(es)
 }
 
@@ -210,7 +228,9 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
+    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[BRAIN_NEW, AI_INFO_NEW])?;
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -314,10 +334,16 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &rst).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let po: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&po.z).unwrap()).unwrap();
+        let orig: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        for b in &orig {
+            let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
         let mut ainbs: usize = 0;
         for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();
@@ -326,9 +352,16 @@ mod tests {
             ainbs += 1;
         }
         assert!(ainbs >= 2);
-        let brain: Ainb = Ainb::parse(&crate::sarc::get(&es, BRAIN).unwrap().data).unwrap();
+        let brain: Ainb = Ainb::parse(&crate::sarc::get(&es, BRAIN_NEW).unwrap().data).unwrap();
         assert_eq!(find_ref_by_links(&brain, HOME_LINK, CENTER).len(), 1);
         assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
+        for p in [BRAIN_NEW, AI_INFO_NEW] {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
+        }
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        for (p, sz) in &m.sizes {
+            assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
+        }
 
         let d: &ed::Data = ed::data().unwrap();
         let from: &Placement = d.placements.iter().find(|p: &&Placement| p.scope == Scope::Enemy && p.source == Src::Vanilla && p.kind == "Enemy_Keese" && p.can_be_swapped).unwrap();

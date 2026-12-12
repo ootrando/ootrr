@@ -93,7 +93,7 @@ pub struct Gate {
     pub scale: f32,
     pub closed_forest_only: bool,
     pub held: bool,
-    pub zone: Option<([f32; 3], [f32; 3])>,
+    pub zone: Option<([f32; 3], [f32; 3], f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +135,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
         while let Some(p) = d.placement(&format!("extra/gate/{n:02}/{}", spots.len())) {
             spots.push(f3(p.pos));
         }
-        let own: Option<[f32; 3]> = if b.held { b.spot } else { None };
+        let own: Option<[f32; 3]> = if b.held || b.guard_kind.is_none() { b.spot } else { None };
         let (spot, more): (&[f32; 3], &[[f32; 3]]) = match (spots.split_first(), own.as_ref()) {
             (Some((s, m)), _) => (s, m),
             (None, Some(s)) => (s, &[]),
@@ -161,7 +161,7 @@ fn build(d: &ed::Data) -> Res<Vec<Gate>> {
             scale: b.scale as f32,
             closed_forest_only: b.closed_forest_only,
             held: b.held,
-            zone: b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32])),
+            zone: b.zone.as_ref().map(|z| (f3(z.center), [z.half[0] as f32, z.height as f32, z.half[1] as f32], z.yaw as f32)),
         });
     }
     Ok(out)
@@ -327,7 +327,7 @@ pub fn area_half(g: &Gate) -> [f32; 2] {
 }
 
 pub fn area_at(g: &Gate) -> [f32; 3] {
-    if let Some((c, _)) = g.zone {
+    if let Some((c, _, _)) = g.zone {
         return c;
     }
     let c: [f32; 2] = area_box(g).0;
@@ -335,11 +335,18 @@ pub fn area_at(g: &Gate) -> [f32; 3] {
 }
 
 pub fn area_size(g: &Gate) -> [f32; 3] {
-    if let Some((_, s)) = g.zone {
+    if let Some((_, s, _)) = g.zone {
         return s;
     }
     let h: [f32; 2] = area_half(g);
     [h[0], HEIGHT, h[1]]
+}
+
+pub fn area_yaw(g: &Gate) -> f32 {
+    match g.zone {
+        Some((_, _, y)) => y,
+        None => 0.0,
+    }
 }
 
 pub fn approach(g: &Gate, back: f32) -> [f32; 3] {
@@ -580,7 +587,7 @@ pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan>
         area_hash = area_hash.wrapping_add(1);
     }
     used.push(area_hash);
-    let mut area: Node = actor(AREA, area_hash, area_at(g), euler(0.0, 0.0));
+    let mut area: Node = actor(AREA, area_hash, area_at(g), euler(0.0, area_yaw(g)));
     area.set("Scale", floats(area_size(g)));
     list(y, "Actors")?.push(area);
     refs.push(link(&plan.area, area_hash));
@@ -832,13 +839,48 @@ mod tests {
         assert_eq!(b.spot, Some([-6.5, 114.5, -70.0]));
         assert!(b.held && b.guard_kind.is_none());
         let real: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, ed::GATES).unwrap();
-        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none())));
+        assert!(real.gates.values().all(|g| g.barrier.as_ref().is_none_or(|b| b.spot.is_none() || b.guard_kind.is_none())));
         let built: Vec<Gate> = build(&d).unwrap();
         let old: Vec<Gate> = build(&real).unwrap();
         assert_eq!((old.len(), built.len()), (21, 22));
         let n: &Gate = built.iter().find(|g| g.id == 99).unwrap();
         assert!(n.held && !makes(n) && n.spot == [-6.5, 114.5, -70.0]);
+        assert_eq!(area_yaw(n), 0.0);
         assert!(built.iter().filter(|g| g.id != 99).zip(old.iter()).all(|(x, y)| x.id == y.id && x.spot == y.spot && x.held == y.held));
+    }
+
+    #[test]
+    fn the_trigger_area_uses_the_zone_yaw_when_set_and_stays_level_at_zero() {
+        assert_eq!(area_yaw(&G), 0.0);
+        let f: Found = found_two();
+        let mut y_none: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        place(&mut y_none, &[], &G, &f).unwrap();
+        let mut y_zero: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        let z0: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 0.0)), ..G };
+        place(&mut y_zero, &[], &z0, &f).unwrap();
+        let a_none: &Node = actors(&y_none).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        let a_zero: &Node = actors(&y_zero).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        assert_eq!(vec3(a_none, "Rotate"), Some([0.0, 0.0, 0.0]));
+        assert_eq!(a_none, a_zero);
+
+        let g98: &str = r#""extra/gate_98": {"source": "extra", "setting": "enemy_gates", "map": "SacredForestMeadow", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": false, "guards_cannot_be_swapped_reason": "test gate", "barrier": {"name": "t98", "map": "SacredForestMeadow_Child", "walls": [[[-8.13, 114.46, -82.57], [-5.03, 114.47, -82.57]]], "sink": 0.0, "radius": 10.0, "guard_kind": null, "more_kind": null, "loose": [], "scale": 1.0, "closed_forest_only": false, "held": true, "zone": {"center": [-6.4, 103.81, -53.4], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.75}, "spot": [-6.5, 114.5, -70.0]}}"#;
+        let base: &str = ed::GATES.trim_end().strip_suffix('}').unwrap().trim_end();
+        let src: String = format!("{base},\n{g98}\n}}");
+        let d: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &src).unwrap();
+        let built: Vec<Gate> = build(&d).unwrap();
+        let g: &Gate = built.iter().find(|x| x.id == 98).unwrap();
+        assert_eq!(area_yaw(g), 0.75);
+        let mut y_rot: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        place(&mut y_rot, &[], g, &f).unwrap();
+        let a_rot: &Node = actors(&y_rot).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        assert_eq!(vec3(a_rot, "Rotate"), Some([0.0, 0.75, 0.0]));
+
+        let wide: Gate = Gate { zone: Some((area_at(&G), area_size(&G), 2.0)), ..G };
+        assert_eq!(area_yaw(&wide), 2.0);
+        let mut y_wide: Byml = map(vec![actor("Other", 1, [0.0; 3], [0.0; 3])], true);
+        place(&mut y_wide, &[], &wide, &f).unwrap();
+        let a_wide: &Node = actors(&y_wide).iter().find(|a| text(a, "Gyaml") == AREA).unwrap();
+        assert_eq!(vec3(a_wide, "Rotate"), Some(euler(0.0, 2.0)));
     }
 
     fn foe(kind: &str, h: u64, at: [f32; 3], flag: bool) -> Node {
@@ -1167,6 +1209,7 @@ mod tests {
         assert_eq!(areas.len(), 1);
         assert_eq!(vec3(areas[0], "Translate"), Some(area_at(&G)));
         assert_eq!(vec3(areas[0], "Scale"), Some(area_size(&G)));
+        assert_eq!(vec3(areas[0], "Rotate"), Some([0.0, 0.0, 0.0]));
         for (b, (j, _)) in bars.iter().zip(plan.counters.iter()) {
             let l: &Node = &b.get("Links").unwrap().as_arr().unwrap()[0];
             assert_eq!(l.get("Src"), b.get("Hash"));

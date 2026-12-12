@@ -69,7 +69,9 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    pk::stage_with(rf, have, rst, &[CLASS], base_of, build)
+    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
+    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[BSA_DST])?;
+    Ok(m)
 }
 
 pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
@@ -166,10 +168,19 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &none, &rst).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let po: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let es: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&po.z).unwrap()).unwrap();
+        let orig: Vec<Entry> = crate::sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        for b in &orig {
+            let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
+        assert!(m.sizes.iter().any(|(k, _)| k == BSA_DST));
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        assert!(rst.get(BSA_DST).is_some());
         let mut ainbs: usize = 0;
         for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();

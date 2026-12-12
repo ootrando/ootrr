@@ -46,6 +46,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(song_models::SONGS.iter().map(|s| song_models::pack_of(s)));
     out.extend(crate::soul_model::sources());
     out.extend(crate::custom_enemies::sources());
+    out.extend(crate::enemy_rando::write::drown_packs());
     out.extend(bomb_lift::PACKS.iter().map(|s| bomb_lift::pack_of(s)));
     out.insert(crate::dungeon_credit::POUCH_TABLE.to_string());
     out.insert("Pack/ZsDic.pack.zs".to_string());
@@ -70,6 +71,9 @@ mod tests {
         assert!(l.iter().any(|x| x == TABLE_PATH));
         assert!(l.iter().any(|x| x.starts_with("Banc/")));
         assert!(l.iter().any(|x| x.contains("Enemy_Scrub_Business_Common")));
+        for p in crate::enemy_rando::write::drown_packs() {
+            assert!(l.iter().any(|x| *x == p), "missing {p}");
+        }
         assert!(l.windows(2).all(|w| w[0] < w[1]));
     }
 

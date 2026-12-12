@@ -17,7 +17,7 @@ const ALIASES = {
   skip_story_scenes: "cutscene",
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
-  enemy_randomizer: "enemy rando randomizer mix shuffle swap even easier harder nightmare kinds",
+  enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
 };
 
 function hay(label, tip, choices, extra) {

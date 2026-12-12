@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use super::floormaster_mini::{retitle, stem};
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
@@ -17,11 +18,19 @@ pub const CLASS: &str = "Enemy_C_BigOcto";
 pub const KIND: &str = CLASS;
 
 pub const BRAIN: &str = "AI/Enemy_MiddleBoss_BigOcto.brain.root.ainb";
+pub const BRAIN_NEW: &str = "AI/Enemy_C_BigOcto.brain.root.ainb";
 pub const BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Enemy_MiddleBoss_BigOcto.engine__component__BlackboardParamTable.bgyml";
+pub const BB_TABLE_NEW: &str = "Component/Blackboard/BlackboardParamTable/Enemy_C_BigOcto.engine__component__BlackboardParamTable.bgyml";
+pub const BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Enemy_MiddleBoss_BigOcto.engine__component__BlackboardInfo.bgyml";
+pub const BB_INFO_NEW: &str = "Component/Blackboard/BlackboardInfo/Enemy_C_BigOcto.engine__component__BlackboardInfo.bgyml";
+pub const BSA: &str = "Component/BSAParam/Enemy_MiddleBoss_BigOcto.game__component__BSAParam.bgyml";
+pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_BigOcto.game__component__BSAParam.bgyml";
 pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_MiddleBoss_BigOcto.game__component__PerceptionReceiverParam.bgyml";
 
 pub const ORBIT_RADIUS: f32 = 2.5;
 const PERC_REF: &str = "PerceptionReceiverRef";
+const BSA_REF: &str = "BSARef";
+const BB_REF: &str = "BlackboardRef";
 const USE_INTUITION: &str = "UseIntuition";
 const SIGHT_PARAM: &str = "SightParam";
 const DISCOVER_ANGLE: &str = "DiscoverAngle";
@@ -140,6 +149,7 @@ pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
     let empty: u32 = a.pool.add("");
     let pos: usize = a.params[false_branch].group(2).len();
     a.params[false_branch].add_plug(2, pos, Plug { a: set_home as u32, b: empty, extra: Vec::new() })?;
+    retitle(&mut a, stem(BRAIN_NEW));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
         return Err(E::Msg(format!("big octo fix: brain failed audit: {}", errs.join("; "))));
@@ -152,27 +162,68 @@ pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_bb_info(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let tables: &mut Vec<Nd> = y
+        .root
+        .get_mut("BlackboardParamTables")
+        .and_then(|v: &mut Nd| v.as_arr_mut())
+        .ok_or(E::Format("big octo fix: BlackboardInfo missing BlackboardParamTables"))?;
+    let want: String = pk::work(BB_TABLE);
+    let next: String = pk::work(BB_TABLE_NEW);
+    let mut hit: usize = 0;
+    for item in tables.iter_mut() {
+        if item.as_str() == Some(want.as_str()) {
+            *item = Nd::Str(next.clone());
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("big octo fix: BlackboardInfo does not reference {want} once")));
+    }
+    y.write()
+}
+
+fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN));
+    if y.root.get("BrainAinPath").and_then(Nd::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("big octo fix: BSAParam BrainAinPath does not match {want}")));
+    }
+    y.root.set("BrainAinPath", Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN_NEW))));
+    y.write()
+}
+
+fn entry<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
+    base.iter().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("big octo fix: pack lacks {path}")))
+}
+
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("big octo copy: the {from} pack already holds files named {class}")));
     }
     let mut out: Vec<Entry> = base.to_vec();
-    let br: &mut Entry = out.iter_mut().find(|e| e.name == BRAIN).ok_or(E::Format("big octo fix: pack lacks brain root"))?;
-    br.data = patch_brain(&br.data)?;
-    let bb: &mut Entry = out.iter_mut().find(|e| e.name == BB_TABLE).ok_or(E::Format("big octo fix: pack lacks blackboard table"))?;
-    bb.data = patch_blackboard(&bb.data)?;
-    let sp: &Entry = base.iter().find(|e| e.name == SRC_PERC).ok_or(E::Format("big octo fix: pack lacks perception file"))?;
+    out.push(Entry { name: BRAIN_NEW.to_string(), data: patch_brain(&entry(base, BRAIN)?.data)? });
+    out.push(Entry { name: BB_TABLE_NEW.to_string(), data: patch_blackboard(&entry(base, BB_TABLE)?.data)? });
+    out.push(Entry { name: BB_INFO_NEW.to_string(), data: patch_bb_info(&entry(base, BB_INFO)?.data)? });
+    out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
     let dst_perc: String = pk::perception_file(class);
-    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&sp.data)? });
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
+    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&entry(base, SRC_PERC)?.data)? });
+    out.push(Entry {
+        name: pk::actor_file(class),
+        data: pk::actor_param_with(
+            from,
+            &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{BSA_NEW}")), (BB_REF, format!("?{BB_INFO_NEW}"))],
+        )?,
+    });
     Ok(out)
 }
 
 pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
     let mut m: Made = pk::stage_with(rf, have, rst, classes, base_of, build)?;
-    let parent: u32 = rst.get(SRC_PERC).ok_or(E::Format("big octo copy: the perception file has no size table entry"))?;
     for c in classes {
-        m.sizes.push((pk::perception_file(c), parent));
+        let perc: String = pk::perception_file(c);
+        pk::size_new(rf, have, rst, &mut m, BASE, c, &[&perc, BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW])?;
     }
     Ok(m)
 }
@@ -210,13 +261,19 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst, &[CLASS]).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
         let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let orig: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        for b in &orig {
+            let got: &Entry = es.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
         assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
-        let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN).unwrap().data).unwrap();
+        let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN_NEW).unwrap().data).unwrap();
         assert!(audit(&br).is_empty());
         assert_eq!(br.find_els(SET_HOME).len(), 2);
         let mul: usize = br.find_els(MUL_VEC)[0];
@@ -225,6 +282,13 @@ mod tests {
         let perc: By = By::parse(&es.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(perc.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
         assert_eq!(perc.root.get(SIGHT_PARAM).and_then(|s| s.get(DISCOVER_ANGLE)), Some(&Nd::F32(FULL_ANGLE)));
-        assert!(m.sizes.iter().any(|(k, _)| k == &pk::perception_file(CLASS)));
+        let perc_file: String = pk::perception_file(CLASS);
+        for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW] {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
+        }
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        for (p, sz) in &m.sizes {
+            assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
+        }
     }
 }

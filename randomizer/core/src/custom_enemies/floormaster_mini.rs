@@ -2,6 +2,7 @@ use std::fs;
 use std::path::PathBuf as PB;
 
 use super::leevers::{current, sized, Made};
+use super::pack;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
@@ -246,6 +247,10 @@ pub fn tags(t: &mut Table) -> Res<()> {
 
 pub fn pack_of() -> String {
     format!("Pack/Actor/{CLASS}.pack.zs")
+}
+
+pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
+    pack::placed_of(rf, outs, &[CLASS])
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {

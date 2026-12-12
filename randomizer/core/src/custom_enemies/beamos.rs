@@ -132,7 +132,7 @@ pub fn recolor_model(raw: &[u8], keys: &BM<String, u64>) -> Res<Vec<u8>> {
     rename_bfres_str(&mut out, BASE, FMDB)?;
     let pair_old: String = format!("{BASE}.{BASE}");
     let pair_new: String = format!("{BASE}.{FMDB}");
-    let _ = rename_bfres_str(&mut out, &pair_old, &pair_new);
+    rename_bfres_str(&mut out, &pair_old, &pair_new)?;
     Ok(out)
 }
 

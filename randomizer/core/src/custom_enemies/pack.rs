@@ -169,6 +169,24 @@ pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &
     Ok(m)
 }
 
+pub fn size_new(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, m: &mut Made, from: &str, class: &str, paths: &[&str]) -> Res<()> {
+    let bz: Vec<u8> = match have(&pack_of(from)) {
+        Some(z) => z,
+        None => rf.read(&pack_of(from))?,
+    };
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let out_pack: &Out = m.outs.iter().find(|o| o.path == pack_of(class)).ok_or_else(|| E::Msg(format!("custom enemy: missing staged pack for {class}")))?;
+    let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
+    let es: Vec<Entry> = sarc::parse(&raw)?;
+    for p in paths {
+        let len: usize = get(&es, p)?.data.len();
+        m.sizes.push(((*p).to_string(), file_size(rst, &near, p, len)?));
+    }
+    Ok(())
+}
+
 pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
     let mut n: usize = 0;
     for (p, sz) in &m.sizes {

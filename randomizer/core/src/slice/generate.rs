@@ -357,13 +357,18 @@ pub fn world_for(d: &Data, p: &Plan, lay: Option<&crate::shops::Layout>, seed: &
         Vec::new()
     };
     let gate: Vec<EP> = crate::difficulty::gate_picks(&p.difficulty, seed, &picks)?;
-    picks.extend(gate);
+    for g in gate {
+        if !picks.iter().any(|x| x.id == g.id) {
+            picks.push(g);
+        }
+    }
+    let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
     let mut over: Vec<(&str, &str)> = p.logic();
     if !over.contains(&(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)) {
         over.push((crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON));
     }
     let mut s: crate::world::Spec = crate::slice::logic::world_spec(d, &over, lay, &priced)?;
-    crate::slice::enemy_rules::patch_plan(&mut s, &picks, crate::enemy_rando::data::data()?)?;
+    crate::slice::enemy_rules::patch_plan_with(&mut s, &picks, &active_gates, crate::enemy_rando::data::data()?)?;
     Ok((crate::slice::logic::world_from(s)?, picks))
 }
 
@@ -436,7 +441,8 @@ pub fn shuffled(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed
 pub fn shuffled_with(d: &Data, p: &mut Plan, lay: Option<&crate::shops::Layout>, seed: &str, enemies: &[ep::Entry]) -> Res<(World, Placement, Pick)> {
     let (mut w, picks): (World, Vec<EP>) = world_for(d, p, lay, seed, enemies)?;
     if !picks.is_empty() {
-        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms(&picks, crate::enemy_rando::data::data()?)?));
+        let active_gates: Vec<u8> = p.difficulty.gate_list().into_iter().map(|g| g.id).collect();
+        p.notes.push(crate::slice::enemy_rules::summary(&picks, &crate::slice::enemy_rules::terms_with(&picks, &active_gates, crate::enemy_rando::data::data()?)?));
     }
     let mut named: Vec<String> = Vec::with_capacity(p.excluded.len());
     for e in &p.excluded {

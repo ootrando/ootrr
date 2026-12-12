@@ -11,7 +11,7 @@
     "kind": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
+      "required": ["name", "source", "type", "base", "family", "soul", "can_kill", "dies_by_sword", "dies_by_bomb", "dies_by_boomerang", "dies_by_stick", "dies_by_slingshot", "dies_by_hammer", "dies_by_dins_fire", "dies_by_hookshot", "dies_by_shield", "dies_by_bow", "dies_by_fire_arrows", "movement", "anchors", "body", "scale", "needs", "enters_voids", "spawns_alone", "companions", "max_per_room", "drops", "outputs", "can_be_placed"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "rank": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How hard the kind is to fight, 1 (easiest) to 10. The Enemy mix settings weigh kinds by it. A kind with no rank counts as rank 5." },
@@ -31,7 +31,8 @@
         "dies_by_hookshot": { "$ref": "#/$defs/dies" },
         "dies_by_shield": { "$ref": "#/$defs/dies" },
         "dies_by_bow": { "$ref": "#/$defs/dies" },
-        "dies_by_combo": { "type": "array", "description": "Optional. Pairs of weapons that kill the kind only when used together (each pair needs both). The kill helper gets one term per pair beside the single-weapon terms.", "items": { "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": { "enum": ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow"] } } },
+        "dies_by_fire_arrows": { "$ref": "#/$defs/dies" },
+        "dies_by_combo": { "type": "array", "description": "Optional. Pairs of weapons that kill the kind only when used together (each pair needs both). The kill helper gets one term per pair beside the single-weapon terms.", "items": { "type": "array", "minItems": 2, "maxItems": 2, "uniqueItems": true, "items": { "enum": ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"] } } },
         "movement": { "enum": ["walks", "hops", "flies", "swims", "hangs", "burrows", "fixed", null], "description": "How the kind moves. A spot in the air (over 0.6 m above the floor, no water) takes only a kind that flies, hangs, swims, or walks or hops and so falls to the floor: set walks or hops only where the kind was seen landing from such a spot or the game itself places it in the air. Fixed (rooted), burrows and null are refused there." },
         "anchors": { "type": "array", "items": { "$ref": "#/$defs/anchor" }, "uniqueItems": true },
         "body": {

@@ -22,27 +22,6 @@ pub enum Why {
     GateGuards,
 }
 
-#[cfg(test)]
-pub const ALL: &[Why] = &[
-    Why::FitMedium,
-    Why::FitWide,
-    Why::FitTall,
-    Why::FitRoof,
-    Why::FitUnmeasured,
-    Why::FitNoSize,
-    Why::FitVoid,
-    Why::FitAir,
-    Why::FitWater,
-    Why::FitRail,
-    Why::SameKind,
-    Why::Percher,
-    Why::NoFloor,
-    Why::PointRoom,
-    Why::PointUnchecked,
-    Why::Keep,
-    Why::GateGuards,
-];
-
 impl Why {
     pub fn key(self) -> &'static str {
         match self {
@@ -93,6 +72,26 @@ impl Why {
 mod tests {
     use super::*;
     use std::collections::HashSet as Set;
+
+    const ALL: &[Why] = &[
+        Why::FitMedium,
+        Why::FitWide,
+        Why::FitTall,
+        Why::FitRoof,
+        Why::FitUnmeasured,
+        Why::FitNoSize,
+        Why::FitVoid,
+        Why::FitAir,
+        Why::FitWater,
+        Why::FitRail,
+        Why::SameKind,
+        Why::Percher,
+        Why::NoFloor,
+        Why::PointRoom,
+        Why::PointUnchecked,
+        Why::Keep,
+        Why::GateGuards,
+    ];
 
     #[test]
     fn every_reason_has_its_own_key_and_a_text() {

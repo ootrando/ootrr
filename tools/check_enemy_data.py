@@ -220,10 +220,29 @@ def main():
         nothing = sum(1 for o in opens if isinstance(o, dict) and not any(o.get(f) for f in ("locations", "exits", "entries")))
         print("gates: %d not traced (opens null), %d traced as guarding nothing, %d name what they open" % (untraced, nothing, len(opens) - untraced - nothing))
     if gates is not None and places is not None:
+        by_id = {p.get("id"): p for p in places if isinstance(p, dict)}
         for g, v in gates.items():
-            for w in (v.get("watches") or []) if isinstance(v, dict) else []:
+            if not isinstance(v, dict):
+                continue
+            for w in v.get("watches") or []:
                 if w.get("placement") not in ids:
                     errors.append("gates.json %s: watches placement %s, not in enemy_placements.json" % (g, w.get("placement")))
+            if g.startswith("extra/gate_") and isinstance(v.get("barrier"), dict):
+                b = v["barrier"]
+                gk = b.get("guard_kind")
+                mk = b.get("more_kind")
+                if gk is None and b.get("spot") is None:
+                    errors.append("gates.json %s: guard_kind is null and barrier.spot is missing" % g)
+                for j, w in enumerate(v.get("watches") or []):
+                    pid = w.get("placement") or ""
+                    if gk is None:
+                        if pid.startswith("extra/gate/"):
+                            errors.append("gates.json %s: guard_kind is null but watches synthetic placement %s" % (g, pid))
+                    elif pid.startswith("extra/gate/"):
+                        want = gk if (j == 0 or not mk) else mk
+                        p = by_id.get(pid)
+                        if p is not None and p.get("kind") != want:
+                            errors.append("gates.json %s: watched %s has kind %s, expected %s from barrier" % (g, pid, p.get("kind"), want))
     if kinds is not None and places is not None:
         misfits = self_fit(kinds, places)
         for m in misfits if "--fit" in sys.argv else []:

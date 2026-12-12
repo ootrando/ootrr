@@ -1,15 +1,17 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use super::floormaster_mini::{file, rename, repoint, retitle, stem};
 use super::poe;
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
+use crate::pickup_pack::sizes::file_size;
 use crate::romfs::Romfs as Rf;
 use crate::rsizetable::{self, Rst};
-use crate::sarc::Entry;
+use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_SkullKid";
@@ -17,13 +19,32 @@ pub const CLASS: &str = "Enemy_C_SkullKid";
 pub const KIND: &str = CLASS;
 
 pub const BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Enemy_SkullKid.engine__component__BlackboardParamTable.bgyml";
+pub const BB_TABLE_NEW: &str = "Component/Blackboard/BlackboardParamTable/Enemy_C_SkullKid.engine__component__BlackboardParamTable.bgyml";
+pub const BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Enemy_SkullKid.engine__component__BlackboardInfo.bgyml";
+pub const BB_INFO_NEW: &str = "Component/Blackboard/BlackboardInfo/Enemy_C_SkullKid.engine__component__BlackboardInfo.bgyml";
 pub const BREAKING_UP: &str = "Game/BSA/ActionSeqContainer/Enemy_SkullKid_BreakingUp.game__bsa__ActionSeqContainer.bgyml";
+pub const BREAKING_UP_NEW: &str = "Game/BSA/ActionSeqContainer/Enemy_C_SkullKid_BreakingUp.game__bsa__ActionSeqContainer.bgyml";
+pub const SCHED: &str = "BSA/SchedulerParam/Enemy_SkullKid.game__bsa__SchedulerParam.bgyml";
+pub const SCHED_NEW: &str = "BSA/SchedulerParam/Enemy_C_SkullKid.game__bsa__SchedulerParam.bgyml";
 pub const BRAIN_ROOT: &str = "AI/Enemy_SkullKid.brain.root.ainb";
+pub const BRAIN_ROOT_NEW: &str = "AI/Enemy_C_SkullKid.brain.root.ainb";
 pub const BRAIN_BATTLE: &str = "AI/SkullKid.brain.landbattle.module.ainb";
+pub const BRAIN_BATTLE_NEW: &str = "AI/SkullKidC.brain.landbattle.module.ainb";
 pub const BRAIN_DMG: &str = "AI/SkullKid.brain.returnfromdamage.module.ainb";
+pub const BRAIN_DMG_NEW: &str = "AI/SkullKidC.brain.returnfromdamage.module.ainb";
 pub const UTIL_ROOT: &str = "AI/Enemy_SkullKid.utility.root.ainb";
+pub const UTIL_ROOT_NEW: &str = "AI/Enemy_C_SkullKid.utility.root.ainb";
+pub const BSA: &str = "Component/BSAParam/Enemy_SkullKid.game__component__BSAParam.bgyml";
+pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_SkullKid.game__component__BSAParam.bgyml";
+pub const COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_SkullKid.game__enemy__EnemyCommonParam.bgyml";
+pub const COMMON_NEW: &str = "GameParameter/EnemyCommonParam/Enemy_C_SkullKid.game__enemy__EnemyCommonParam.bgyml";
+pub const GPT: &str = "GameParameter/GameParameterTable/Enemy_SkullKid.engine__actor__GameParameterTable.bgyml";
+pub const GPT_NEW: &str = "GameParameter/GameParameterTable/Enemy_C_SkullKid.engine__actor__GameParameterTable.bgyml";
 pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_SkullKid.game__component__PerceptionReceiverParam.bgyml";
 const PERC_REF: &str = "PerceptionReceiverRef";
+const BSA_REF: &str = "BSARef";
+const GPT_REF: &str = "GameParameterTableRef";
+const BB_REF: &str = "BlackboardRef";
 const SIGHT_RANGE: f32 = 24.0;
 const VERT_MIN: f32 = -30.0;
 
@@ -43,7 +64,6 @@ const VERB_SETTER: &str = "OneShotBSABrainVerbSetter";
 const BRAIN_VERB_PROP: &str = "BrainVerb";
 const DISAPPEAR_BRAIN: i32 = 39;
 const BATTLE_BRAIN: i32 = 12;
-const RETURN_BRAIN: i32 = 16;
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -82,6 +102,28 @@ fn patch_blackboard(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_bb_info(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let tables: &mut Vec<Nd> = y
+        .root
+        .get_mut("BlackboardParamTables")
+        .and_then(|v: &mut Nd| v.as_arr_mut())
+        .ok_or(E::Format("skull kid fix: BlackboardInfo missing BlackboardParamTables"))?;
+    let want: String = pk::work(BB_TABLE);
+    let next: String = pk::work(BB_TABLE_NEW);
+    let mut hit: usize = 0;
+    for item in tables.iter_mut() {
+        if item.as_str() == Some(want.as_str()) {
+            *item = Nd::Str(next.clone());
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("skull kid fix: BlackboardInfo does not reference {want} once")));
+    }
+    y.write()
+}
+
 fn patch_breaking_up(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
     let Nd::Map(root) = &mut y.root else {
@@ -103,18 +145,50 @@ fn patch_breaking_up(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_scheduler(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("skull kid fix: SchedulerParam has no BrainVerbs"))? else {
+        return Err(E::Format("skull kid fix: BrainVerbs is not an array"));
+    };
+    let old_asc: String = pk::work(BREAKING_UP);
+    let new_asc: String = pk::work(BREAKING_UP_NEW);
+    let mut hit: usize = 0;
+    for v in verbs.iter_mut() {
+        if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(old_asc.as_str()) {
+            v.set("ActionSeqContainer", Nd::Str(new_asc.clone()));
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("skull kid fix: SchedulerParam does not reference {old_asc} once")));
+    }
+    y.write()
+}
+
 fn patch_brain_root(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let mods: Vec<usize> = a.find_els(BATTLE_MODULE);
     let [i] = mods.as_slice() else {
         return Err(E::Format("skull kid fix: brain root lacks unique landbattle module"));
     };
+    let battle_el: usize = *i;
     for prop in [LOST_SIGHT_PROP, TERRITORY_PROP] {
-        if a.prop_s32(*i, prop) != Some(DISAPPEAR_BRAIN) {
+        if a.prop_s32(battle_el, prop) != Some(DISAPPEAR_BRAIN) {
             return Err(E::Msg(format!("skull kid fix: brain root {prop} is not {DISAPPEAR_BRAIN}")));
         }
-        a.set_prop_s32(*i, prop, RETURN_BRAIN)?;
+        a.set_prop_s32(battle_el, prop, BATTLE_BRAIN)?;
     }
+    rename(&mut a, battle_el, stem(BRAIN_BATTLE_NEW));
+    repoint(&mut a, file(BRAIN_BATTLE), file(BRAIN_BATTLE_NEW))?;
+    let dmgs: Vec<usize> = a.find_els(stem(BRAIN_DMG));
+    if dmgs.is_empty() {
+        return Err(E::Format("skull kid fix: brain root lacks returnfromdamage module"));
+    }
+    for j in dmgs {
+        rename(&mut a, j, stem(BRAIN_DMG_NEW));
+    }
+    repoint(&mut a, file(BRAIN_DMG), file(BRAIN_DMG_NEW))?;
+    retitle(&mut a, stem(BRAIN_ROOT_NEW));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
         return Err(E::Msg(format!("skull kid fix: brain root failed audit: {}", errs.join("; "))));
@@ -127,7 +201,7 @@ fn patch_brain_root(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn patch_brain_module(raw: &[u8]) -> Res<Vec<u8>> {
+fn patch_brain_module(raw: &[u8], new_path: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let mut count: usize = 0;
     for i in a.find_els(VERB_SETTER) {
@@ -139,6 +213,7 @@ fn patch_brain_module(raw: &[u8]) -> Res<Vec<u8>> {
     if count == 0 {
         return Err(E::Format("skull kid fix: brain module has no disappear BrainVerb setter"));
     }
+    retitle(&mut a, stem(new_path));
     let errs: Vec<String> = audit(&a);
     if !errs.is_empty() {
         return Err(E::Msg(format!("skull kid fix: brain module failed audit: {}", errs.join("; "))));
@@ -151,15 +226,77 @@ fn patch_brain_module(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_util(raw: &[u8]) -> Res<Vec<u8>> {
+    let cleaned: Vec<u8> = poe::patch_utility_anchor(raw, UTIL_ROOT)?.0;
+    let mut a: Ainb = Ainb::parse(&cleaned)?;
+    retitle(&mut a, stem(UTIL_ROOT_NEW));
+    let errs: Vec<String> = audit(&a);
+    if !errs.is_empty() {
+        return Err(E::Msg(format!("skull kid fix: utility root failed audit: {}", errs.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params {
+        return Err(E::Format("skull kid fix: utility root does not read back"));
+    }
+    Ok(out)
+}
+
+fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let updates: [(&str, &str, &str); 2] = [
+        ("BrainAinPath", BRAIN_ROOT, BRAIN_ROOT_NEW),
+        ("UtilityAinPath", UTIL_ROOT, UTIL_ROOT_NEW),
+    ];
+    for (key, old_path, new_path) in updates {
+        let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(old_path));
+        if y.root.get(key).and_then(Nd::as_str) != Some(want.as_str()) {
+            return Err(E::Msg(format!("skull kid fix: BSAParam {key} does not match {want}")));
+        }
+        y.root.set(key, Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(new_path))));
+    }
+    let old_sched: String = pk::work(SCHED);
+    if y.root.get("SchedulerParamPath").and_then(Nd::as_str) != Some(old_sched.as_str()) {
+        return Err(E::Msg(format!("skull kid fix: BSAParam SchedulerParamPath does not match {old_sched}")));
+    }
+    y.root.set("SchedulerParamPath", Nd::Str(pk::work(SCHED_NEW)));
+    y.write()
+}
+
+fn patch_common(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    y.root.set("IsEnableOutRoomHomePos", Nd::Bool(true));
+    y.root.set("IsReturnToHomePosition", Nd::Bool(false));
+    y.write()
+}
+
+fn patch_gpt(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let comps: &mut Nd = y.root.get_mut("Components").ok_or(E::Format("skull kid fix: GameParameterTable has no Components"))?;
+    let want: String = format!("?{COMMON}");
+    if comps.get("EnemyCommonParam").and_then(Nd::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("skull kid fix: GameParameterTable EnemyCommonParam does not match {want}")));
+    }
+    comps.set("EnemyCommonParam", Nd::Str(format!("?{COMMON_NEW}")));
+    y.write()
+}
+
+fn patch_sight(sight: &mut Nd) {
+    sight.set("DiscoverHorizontalRange", Nd::F32(SIGHT_RANGE));
+    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
+    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_MIN));
+}
+
 fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: By = By::parse(raw)?;
     y.root.set("DisableIfInsideEnemyForbidArea", Nd::Bool(false));
     y.root.set("NoReceiveEmitInEnemyForbidArea", Nd::Bool(false));
     y.root.set("UseIntuition", Nd::Bool(true));
     let sight: &mut Nd = y.root.get_mut("SightParam").ok_or(E::Format("skull kid fix: perception lacks SightParam"))?;
-    sight.set("DiscoverHorizontalRange", Nd::F32(SIGHT_RANGE));
-    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
-    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_MIN));
+    patch_sight(sight);
+    let custom: &mut Nd = y.root.get_mut("CustomSightParam").ok_or(E::Format("skull kid fix: perception lacks CustomSightParam"))?;
+    let ret: &mut Nd = custom.get_mut("ReturnFromDamage").ok_or(E::Format("skull kid fix: CustomSightParam lacks ReturnFromDamage"))?;
+    patch_sight(ret);
     let out: Vec<u8> = y.write()?;
     if By::parse(&out)?.root != y.root {
         return Err(E::Format("skull kid fix: perception does not read back"));
@@ -167,8 +304,8 @@ fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn entry<'a>(out: &'a mut [Entry], path: &str) -> Res<&'a mut Entry> {
-    out.iter_mut().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("skull kid fix: pack lacks {path}")))
+fn entry<'a>(es: &'a [Entry], path: &str) -> Res<&'a Entry> {
+    es.iter().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("skull kid fix: pack lacks {path}")))
 }
 
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
@@ -176,31 +313,65 @@ pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
         return Err(E::Msg(format!("skull kid copy: the {from} pack already holds files named {class}")));
     }
     let mut out: Vec<Entry> = base.to_vec();
-    let bb: &mut Entry = entry(&mut out, BB_TABLE)?;
-    bb.data = patch_blackboard(&bb.data)?;
-    let bu: &mut Entry = entry(&mut out, BREAKING_UP)?;
-    bu.data = patch_breaking_up(&bu.data)?;
-    let br: &mut Entry = entry(&mut out, BRAIN_ROOT)?;
-    br.data = patch_brain_root(&br.data)?;
-    for m in [BRAIN_BATTLE, BRAIN_DMG] {
-        let e: &mut Entry = entry(&mut out, m)?;
-        e.data = patch_brain_module(&e.data)?;
-    }
-    let bb_room: &mut Entry = entry(&mut out, BRAIN_BATTLE)?;
-    bb_room.data = poe::patch_land_room(&bb_room.data, BRAIN_BATTLE)?.0;
-    let util: &mut Entry = entry(&mut out, UTIL_ROOT)?;
-    util.data = poe::patch_utility_anchor(&util.data, UTIL_ROOT)?.0;
-    let sp: &Entry = base.iter().find(|e| e.name == SRC_PERC).ok_or(E::Format("skull kid fix: pack lacks perception file"))?;
+    out.push(Entry { name: BB_TABLE_NEW.to_string(), data: patch_blackboard(&entry(base, BB_TABLE)?.data)? });
+    out.push(Entry { name: BB_INFO_NEW.to_string(), data: patch_bb_info(&entry(base, BB_INFO)?.data)? });
+    out.push(Entry { name: BREAKING_UP_NEW.to_string(), data: patch_breaking_up(&entry(base, BREAKING_UP)?.data)? });
+    out.push(Entry { name: SCHED_NEW.to_string(), data: patch_scheduler(&entry(base, SCHED)?.data)? });
+    out.push(Entry { name: BRAIN_ROOT_NEW.to_string(), data: patch_brain_root(&entry(base, BRAIN_ROOT)?.data)? });
+    let room_cut: Vec<u8> = poe::patch_land_room(&entry(base, BRAIN_BATTLE)?.data, BRAIN_BATTLE)?.0;
+    out.push(Entry { name: BRAIN_BATTLE_NEW.to_string(), data: patch_brain_module(&room_cut, BRAIN_BATTLE_NEW)? });
+    out.push(Entry { name: BRAIN_DMG_NEW.to_string(), data: patch_brain_module(&entry(base, BRAIN_DMG)?.data, BRAIN_DMG_NEW)? });
+    out.push(Entry { name: UTIL_ROOT_NEW.to_string(), data: patch_util(&entry(base, UTIL_ROOT)?.data)? });
+    out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
+    out.push(Entry { name: COMMON_NEW.to_string(), data: patch_common(&entry(base, COMMON)?.data)? });
+    out.push(Entry { name: GPT_NEW.to_string(), data: patch_gpt(&entry(base, GPT)?.data)? });
     let dst_perc: String = pk::perception_file(class);
-    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&sp.data)? });
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}"))])? });
+    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&entry(base, SRC_PERC)?.data)? });
+    out.push(Entry {
+        name: pk::actor_file(class),
+        data: pk::actor_param_with(
+            from,
+            &[
+                (PERC_REF, format!("?{dst_perc}")),
+                (BSA_REF, format!("?{BSA_NEW}")),
+                (GPT_REF, format!("?{GPT_NEW}")),
+                (BB_REF, format!("?{BB_INFO_NEW}")),
+            ],
+        )?,
+    });
     Ok(out)
 }
 
 pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
-    let parent: u32 = rst.get(SRC_PERC).ok_or(E::Format("skull kid copy: perception has no size table entry"))?;
-    m.sizes.push((pk::perception_file(CLASS), parent));
+    let bz: Vec<u8> = match have(&pk::pack_of(BASE)) {
+        Some(z) => z,
+        None => rf.read(&pk::pack_of(BASE))?,
+    };
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let out_pack: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).ok_or(E::Format("skull kid fix: missing staged pack"))?;
+    let raw: Vec<u8> = rf.zs.decompress(&out_pack.z)?;
+    let es: Vec<Entry> = sarc::parse(&raw)?;
+    let new_paths: [String; 12] = [
+        pk::perception_file(CLASS),
+        BB_TABLE_NEW.to_string(),
+        BB_INFO_NEW.to_string(),
+        BREAKING_UP_NEW.to_string(),
+        SCHED_NEW.to_string(),
+        BRAIN_ROOT_NEW.to_string(),
+        BRAIN_BATTLE_NEW.to_string(),
+        BRAIN_DMG_NEW.to_string(),
+        UTIL_ROOT_NEW.to_string(),
+        BSA_NEW.to_string(),
+        COMMON_NEW.to_string(),
+        GPT_NEW.to_string(),
+    ];
+    for p in new_paths {
+        let len: usize = entry(&es, &p)?.data.len();
+        m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
+    }
     Ok(m)
 }
 
@@ -225,7 +396,6 @@ pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sarc;
     use std::path::PathBuf as PB;
 
     fn game() -> Option<Rf> {
@@ -238,31 +408,128 @@ mod tests {
         let Some(mut rf) = game() else {
             return;
         };
-        let es: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
-        let made: Vec<Entry> = build(&es, BASE, CLASS).unwrap();
-        assert!(made.iter().any(|e| e.name == pk::actor_file(CLASS)));
-        let bb: By = By::parse(&made.iter().find(|e| e.name == BB_TABLE).unwrap().data).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let m1: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        let m2: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        let p1: &Out = m1.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        let p2: &Out = m2.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
+        assert_eq!(p1.z, p2.z);
+        assert!(m1.grown.is_empty(), "unexpected grown vanilla files: {:?}", m1.grown);
+
+        let raw: Vec<u8> = rf.zs.decompress(&p1.z).unwrap();
+        let made: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let vanilla: Vec<Entry> = sarc::parse(&rf.read_zs(&pk::pack_of(BASE)).unwrap()).unwrap();
+        for b in &vanilla {
+            let got: &Entry = made.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
+
+        let act: By = By::parse(&made.iter().find(|e| e.name == pk::actor_file(CLASS)).unwrap().data).unwrap();
+        assert_eq!(act.root.get("Components").and_then(|c| c.get(PERC_REF)).and_then(Nd::as_str), Some(format!("?{}", pk::perception_file(CLASS)).as_str()));
+        assert_eq!(act.root.get("Components").and_then(|c| c.get(BSA_REF)).and_then(Nd::as_str), Some(format!("?{BSA_NEW}").as_str()));
+        assert_eq!(act.root.get("Components").and_then(|c| c.get(GPT_REF)).and_then(Nd::as_str), Some(format!("?{GPT_NEW}").as_str()));
+        assert_eq!(act.root.get("Components").and_then(|c| c.get(BB_REF)).and_then(Nd::as_str), Some(format!("?{BB_INFO_NEW}").as_str()));
+
+        let bb: By = By::parse(&made.iter().find(|e| e.name == BB_TABLE_NEW).unwrap().data).unwrap();
         let Some(Nd::Arr(items)) = bb.root.get(BOOL_ARR) else {
             panic!("missing bool array");
         };
         let row: &Nd = items.iter().find(|i| i.get(BB_KEY) == Some(&Nd::Str(FORCE_NOT_DISAPPEAR.to_string()))).unwrap();
         assert_eq!(row.get(INIT_VAL), Some(&Nd::Bool(true)));
-        let bu: By = By::parse(&made.iter().find(|e| e.name == BREAKING_UP).unwrap().data).unwrap();
+
+        let bb_info: By = By::parse(&made.iter().find(|e| e.name == BB_INFO_NEW).unwrap().data).unwrap();
+        let Some(Nd::Arr(tables)) = bb_info.root.get("BlackboardParamTables") else {
+            panic!("missing BlackboardParamTables");
+        };
+        assert!(tables.iter().any(|t| t.as_str() == Some(pk::work(BB_TABLE_NEW).as_str())));
+        assert!(!tables.iter().any(|t| t.as_str() == Some(pk::work(BB_TABLE).as_str())));
+
+        let bu: By = By::parse(&made.iter().find(|e| e.name == BREAKING_UP_NEW).unwrap().data).unwrap();
         let Some(Nd::Arr(seqs)) = bu.root.get(SEQS_KEY) else {
             panic!("missing ActionSeqs");
         };
         assert_eq!(seqs[0].get(ACTION_VERB), Some(&Nd::U32(WAIT_ACTION)));
-        let br: Ainb = Ainb::parse(&made.iter().find(|e| e.name == BRAIN_ROOT).unwrap().data).unwrap();
-        assert!(audit(&br).is_empty());
-        let bm: usize = br.find_els(BATTLE_MODULE)[0];
-        assert_eq!(br.prop_s32(bm, LOST_SIGHT_PROP), Some(RETURN_BRAIN));
-        assert_eq!(br.prop_s32(bm, TERRITORY_PROP), Some(RETURN_BRAIN));
-        for p in [BRAIN_BATTLE, BRAIN_DMG] {
+
+        let sched: By = By::parse(&made.iter().find(|e| e.name == SCHED_NEW).unwrap().data).unwrap();
+        let Some(Nd::Arr(verbs)) = sched.root.get("BrainVerbs") else {
+            panic!("missing BrainVerbs");
+        };
+        assert!(verbs.iter().any(|v| v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(pk::work(BREAKING_UP_NEW).as_str())));
+        assert!(!verbs.iter().any(|v| v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(pk::work(BREAKING_UP).as_str())));
+
+        let bsa: By = By::parse(&made.iter().find(|e| e.name == BSA_NEW).unwrap().data).unwrap();
+        assert_eq!(bsa.root.get("BrainAinPath").and_then(Nd::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN_ROOT_NEW)).as_str()));
+        assert_eq!(bsa.root.get("UtilityAinPath").and_then(Nd::as_str), Some(format!("Work/AI/Root/Enemy/{}.ain", stem(UTIL_ROOT_NEW)).as_str()));
+        assert_eq!(bsa.root.get("SchedulerParamPath").and_then(Nd::as_str), Some(pk::work(SCHED_NEW).as_str()));
+
+        let common: By = By::parse(&made.iter().find(|e| e.name == COMMON_NEW).unwrap().data).unwrap();
+        assert_eq!(common.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
+        assert_eq!(common.root.get("IsReturnToHomePosition"), Some(&Nd::Bool(false)));
+
+        let gpt: By = By::parse(&made.iter().find(|e| e.name == GPT_NEW).unwrap().data).unwrap();
+        assert_eq!(gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Nd::as_str), Some(format!("?{COMMON_NEW}").as_str()));
+
+        let perc: By = By::parse(&made.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap().data).unwrap();
+        assert_eq!(perc.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
+        assert_eq!(perc.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Nd::Bool(false)));
+        assert_eq!(perc.root.get("UseIntuition"), Some(&Nd::Bool(true)));
+        let sight: &Nd = perc.root.get("SightParam").unwrap();
+        assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(SIGHT_RANGE)));
+        assert_eq!(sight.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(VERT_MIN)));
+        assert_eq!(sight.get("DiscoverVerticalCloseRangeMin"), Some(&Nd::F32(VERT_MIN)));
+        let ret_sight: &Nd = perc.root.get("CustomSightParam").and_then(|c| c.get("ReturnFromDamage")).unwrap();
+        assert_eq!(ret_sight.get("DiscoverHorizontalRange"), Some(&Nd::F32(SIGHT_RANGE)));
+        assert_eq!(ret_sight.get("DiscoverVerticalRangeMin"), Some(&Nd::F32(VERT_MIN)));
+        assert_eq!(ret_sight.get("DiscoverVerticalCloseRangeMin"), Some(&Nd::F32(VERT_MIN)));
+
+        let br: Ainb = Ainb::parse(&made.iter().find(|e| e.name == BRAIN_ROOT_NEW).unwrap().data).unwrap();
+        assert!(audit(&br).is_empty(), "{:?}", audit(&br));
+        let bm: usize = br.find_els(stem(BRAIN_BATTLE_NEW))[0];
+        assert_eq!(br.prop_s32(bm, LOST_SIGHT_PROP), Some(BATTLE_BRAIN));
+        assert_eq!(br.prop_s32(bm, TERRITORY_PROP), Some(BATTLE_BRAIN));
+        assert!(br.find_els(BATTLE_MODULE).is_empty());
+        assert!(br.find_els(stem(BRAIN_DMG)).is_empty());
+        assert!(!br.find_els(stem(BRAIN_DMG_NEW)).is_empty());
+        let br_files: Vec<&str> = super::super::floormaster_mini::files(&br);
+        assert!(br_files.contains(&file(BRAIN_BATTLE_NEW)));
+        assert!(br_files.contains(&file(BRAIN_DMG_NEW)));
+        assert!(!br_files.contains(&file(BRAIN_BATTLE)));
+        assert!(!br_files.contains(&file(BRAIN_DMG)));
+
+        for p in [BRAIN_BATTLE_NEW, BRAIN_DMG_NEW] {
             let a: Ainb = Ainb::parse(&made.iter().find(|e| e.name == p).unwrap().data).unwrap();
             assert!(audit(&a).is_empty(), "{p}");
             for i in a.find_els(VERB_SETTER) {
                 assert_ne!(a.prop_s32(i, BRAIN_VERB_PROP), Some(DISAPPEAR_BRAIN), "{p} node {i}");
             }
+        }
+
+        for e in made.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(audit(&a).is_empty(), "{CLASS} {}: {:?}", e.name, audit(&a));
+        }
+
+        for p in [
+            pk::actor_file(CLASS),
+            pk::perception_file(CLASS),
+            pk::pack_of(CLASS),
+            BB_TABLE_NEW.to_string(),
+            BB_INFO_NEW.to_string(),
+            BREAKING_UP_NEW.to_string(),
+            SCHED_NEW.to_string(),
+            BRAIN_ROOT_NEW.to_string(),
+            BRAIN_BATTLE_NEW.to_string(),
+            BRAIN_DMG_NEW.to_string(),
+            UTIL_ROOT_NEW.to_string(),
+            BSA_NEW.to_string(),
+            COMMON_NEW.to_string(),
+            GPT_NEW.to_string(),
+        ] {
+            assert!(m1.sizes.iter().any(|(k, _)| k == &p), "missing size for {p}");
+        }
+        assert!(pk::sized(&mut rf, &mut rst, &m1).unwrap() >= m1.sizes.len());
+        for (p, sz) in &m1.sizes {
+            assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
         }
     }
 }

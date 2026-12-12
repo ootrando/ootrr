@@ -76,12 +76,21 @@ pub fn gate_refusal(d: &Data, k: &Kind, p: &Placement) -> Option<String> {
 }
 
 pub fn fits_of(d: &Data) -> Fits<'_> {
+    fits_of_with(d, true)
+}
+
+pub fn fits_of_with(d: &Data, minibosses_anywhere: bool) -> Fits<'_> {
     let pool: Vec<&Kind> = d.placeable();
     let watched: Set<&str> = termed(d);
     let mut at: Vec<Vec<&Kind>> = vec![Vec::new(); d.placements.len()];
     for (i, p) in present(d) {
         let gated: bool = watched.contains(p.id.as_str());
-        at[i] = pool.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+        let spot_mb: bool = d.kind(&p.kind).is_some_and(Kind::is_miniboss);
+        at[i] = pool
+            .iter()
+            .copied()
+            .filter(|k| (minibosses_anywhere || k.is_miniboss() == spot_mb) && gate_refusal(d, k, p).is_none() && age_fits(k, p, gated) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p))
+            .collect();
     }
     Fits { at }
 }
@@ -96,8 +105,8 @@ fn weigh(w: &[u32; RANKS], ks: &[&Kind]) -> Vec<u64> {
 
 fn adult_ok(k: &Kind) -> bool {
     let w: ed::Dies = k.dies_by;
-    let single: bool = [w.sword, w.bomb, w.hammer, w.dins_fire, w.hookshot, w.shield, w.bow].contains(&Some(true));
-    let combo: bool = k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "hammer" | "dins_fire" | "hookshot" | "shield" | "bow")));
+    let single: bool = [w.sword, w.bomb, w.hammer, w.dins_fire, w.hookshot, w.shield, w.bow, w.fire_arrows].contains(&Some(true));
+    let combo: bool = k.dies_by_combo.iter().any(|c| c.iter().all(|x| matches!(*x, "sword" | "bomb" | "hammer" | "dins_fire" | "hookshot" | "shield" | "bow" | "fire_arrows")));
     single || combo
 }
 
@@ -123,13 +132,23 @@ pub fn rails(k: &Kind, p: &Placement) -> bool {
     !rl::walks(k) || p.spot.as_ref().is_some_and(rl::room_for)
 }
 
+fn open_for(k: &Kind, p: &Placement) -> bool {
+    p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor))
+}
+
+fn wall_spot(d: &Data, p: &Placement) -> bool {
+    d.kind(&p.kind).is_some_and(|f| !f.anchors.contains(&ed::Anchor::Floor) && (f.anchors.contains(&ed::Anchor::Wall) || p.spot.as_ref().is_some_and(|s| s.offers.iter().any(|o| o.anchor == ed::Anchor::Wall))))
+}
+
 pub fn holds(d: &Data, k: &Kind, p: &Placement) -> bool {
-    if !cl(k) {
-        return true;
+    if cl(k) {
+        let own: bool = d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
+        return own || open_for(k, p);
     }
-    let own: bool = d.kind(&p.kind).is_some_and(|f| cl(f) && f.anchors.iter().all(|a| k.anchors.contains(a)));
-    let near: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
-    own || near
+    if k.anchors.contains(&ed::Anchor::Floor) && wall_spot(d, p) {
+        return open_for(k, p);
+    }
+    true
 }
 
 pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
@@ -154,7 +173,11 @@ pub fn gate_keeps(d: &Data) -> Map<&str, Keep> {
 }
 
 pub fn plan(seed: &str, mix: Mix, d: &Data, forced: &[Entry]) -> Res<Vec<Pick>> {
-    Ok(planned(seed, mix, d, &fits_of(d), forced)?.picks)
+    plan_with(seed, mix, d, forced, true)
+}
+
+pub fn plan_with(seed: &str, mix: Mix, d: &Data, forced: &[Entry], minibosses_anywhere: bool) -> Res<Vec<Pick>> {
+    Ok(planned(seed, mix, d, &fits_of_with(d, minibosses_anywhere), forced)?.picks)
 }
 
 fn cap(d: &Data, kind: &str) -> u32 {
@@ -348,13 +371,107 @@ pub struct Add {
 }
 
 pub const MAX_EXTRAS_PER_ROOM: usize = 12;
+pub const NEAR_RADIUS_SQ: f64 = 80.0 * 80.0;
+pub const MAX_NEAR_ENEMIES: usize = 120;
+
+struct Near<'a> {
+    pts: Map<(&'a str, u8), Vec<([f64; 3], usize)>>,
+}
+
+fn near_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dx: f64 = a[0] - b[0];
+    let dy: f64 = a[1] - b[1];
+    let dz: f64 = a[2] - b[2];
+    dx * dx + dy * dy + dz * dz
+}
+
+impl<'a> Near<'a> {
+    fn of(d: &'a Data, always: &[&'a Placement]) -> Near<'a> {
+        let mut out: Near<'a> = Near { pts: Map::new() };
+        for (_, p) in present(d) {
+            out.push(p.map.as_str(), p.age, p.pos);
+        }
+        for p in always {
+            out.push(p.map.as_str(), p.age, p.pos);
+        }
+        out
+    }
+
+    fn allows(&self, map: &'a str, age: Age, pos: [f64; 3]) -> bool {
+        ages(age).iter().all(|g| {
+            let Some(v) = self.pts.get(&(map, *g)) else {
+                return true;
+            };
+            let mut n: usize = 0;
+            for &(q, c) in v {
+                if near_sq(q, pos) <= NEAR_RADIUS_SQ {
+                    if c >= MAX_NEAR_ENEMIES {
+                        return false;
+                    }
+                    n += 1;
+                    if n >= MAX_NEAR_ENEMIES {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+    }
+
+    fn push(&mut self, map: &'a str, age: Age, pos: [f64; 3]) {
+        for g in ages(age) {
+            let v: &mut Vec<([f64; 3], usize)> = self.pts.entry((map, *g)).or_default();
+            let mut n: usize = 1;
+            for (q, c) in v.iter_mut() {
+                if near_sq(*q, pos) <= NEAR_RADIUS_SQ {
+                    *c += 1;
+                    n += 1;
+                }
+            }
+            v.push((pos, n));
+        }
+    }
+}
 
 pub fn extra_fill_index(seed: &str) -> usize {
     let mut rng: Rng = Rng::from_text(&format!("enemy-extra-fill|{seed}"));
     rng.below(ed::extra_fill_count() as u64) as usize
 }
 
-pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, _picks: &[Pick], _gate: &[Pick]) -> Res<Vec<Add>> {
+struct ExtraCaps<'a> {
+    n: Tree<(&'a str, Option<i64>, u8), Tree<&'a str, u32>>,
+}
+
+fn ages(a: Age) -> &'static [u8] {
+    match a {
+        Age::Child => &[0],
+        Age::Adult => &[1],
+        Age::Both => &[0, 1],
+    }
+}
+
+impl<'a> ExtraCaps<'a> {
+    fn of(d: &'a Data) -> ExtraCaps<'a> {
+        let mut out: ExtraCaps<'a> = ExtraCaps { n: Tree::new() };
+        for (_, p) in present(d) {
+            out.put(p.map.as_str(), p.room, p.age, p.kind.as_str());
+        }
+        out
+    }
+
+    fn allows(&self, d: &Data, map: &'a str, room: Option<i64>, age: Age, kind: &str) -> bool {
+        let c: u32 = cap(d, kind);
+        ages(age).iter().all(|g| self.n.get(&(map, room, *g)).and_then(|m| m.get(kind)).copied().unwrap_or(0) < c)
+    }
+
+    fn put(&mut self, map: &'a str, room: Option<i64>, age: Age, kind: &'a str) {
+        for g in ages(age) {
+            *self.n.entry((map, room, *g)).or_default().entry(kind).or_insert(0) += 1;
+        }
+    }
+}
+
+pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<Add>> {
     if extra_pct <= 0 {
         return Ok(Vec::new());
     }
@@ -370,32 +487,50 @@ pub fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data, _picks: &[Pick], _
     rng.shuffle(&mut pool);
     let share: f64 = (extra_pct as f64 / 900.0).clamp(0.0, 1.0);
     let take: usize = ((pool.len() as f64) * share).round() as usize;
-    let active: Vec<&Placement> = always.into_iter().chain(pool.into_iter().take(take)).collect();
+    let mut near: Near<'_> = Near::of(d, &always);
+    let mut active: Vec<&Placement> = Vec::with_capacity(always.len() + take);
+    active.extend(always);
+    for p in pool.into_iter().take(take) {
+        if near.allows(p.map.as_str(), p.age, p.pos) {
+            near.push(p.map.as_str(), p.age, p.pos);
+            active.push(p);
+        }
+    }
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
+    let mut caps: ExtraCaps<'_> = ExtraCaps::of(d);
+    if mix.on() {
+        for p in &active {
+            if !p.can_be_swapped {
+                caps.put(p.map.as_str(), p.room, p.age, p.kind.as_str());
+            }
+        }
+    }
     let mut out: Vec<Add> = Vec::with_capacity(active.len());
     for p in active {
         let mut kind: &str = p.kind.as_str();
         let mut r: Rng = Rng::from_text(&format!("enemy-extra|{seed}|{}", p.id));
         if mix.on() && p.can_be_swapped {
-            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
+            let ok: Vec<&Kind> = bag.iter().copied().filter(|k| gate_refusal(d, k, p).is_none() && age_fits(k, p, false) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p) && caps.allows(d, p.map.as_str(), p.room, p.age, &k.id)).collect();
             let ws: Vec<u64> = weigh(&w, &ok);
             let total: u64 = ws.iter().sum();
             if total > 0 {
                 kind = ok[mx::at(&ws, r.below(total))].id.as_str();
             }
+            caps.put(p.map.as_str(), p.room, p.age, kind);
         }
         out.push(Add { id: p.id.clone(), map: p.map.clone(), age: p.age, room: p.room, kind: kind.to_string(), pos: [p.pos[0], d.lifted_on(kind, p), p.pos[2]], rot_y: p.rot_y, scale: p.scale, behavior: p.behavior.clone() });
     }
     Ok(out)
 }
 
-pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, _base: &[Pick]) -> Res<Vec<Pick>> {
+pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, base: &[Pick]) -> Res<Vec<Pick>> {
     if active_ids.is_empty() {
         return Ok(Vec::new());
     }
     let bag: Vec<&Kind> = d.placeable();
     let w: [u32; RANKS] = row(mix)?;
+    let by: Map<&str, &Pick> = base.iter().map(|p| (p.id.as_str(), p)).collect();
     let mut guards: Vec<(&Placement, bool)> = Vec::new();
     for &id in active_ids {
         let gid: String = format!("extra/gate_{id:02}");
@@ -410,6 +545,14 @@ pub fn extra_gate_picks(seed: &str, mix: Mix, active_ids: &[u8], d: &Data, _base
     }
     let mut out: Vec<Pick> = Vec::new();
     for (p, swap) in guards {
+        if p.source == Source::Vanilla {
+            if let Some(k) = by.get(p.id.as_str()) {
+                out.push((*k).clone());
+            } else {
+                out.push(pick(p, p.kind.as_str()));
+            }
+            continue;
+        }
         let mut kind: &str = p.kind.as_str();
         if mix.on() && swap && p.can_be_swapped {
             let ok: Vec<&Kind> = bag.iter().copied().filter(|k| k.can_kill.is_some() && age_fits(k, p, true) && ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() && holds(d, k, p) && rails(k, p)).collect();
@@ -430,7 +573,7 @@ mod tests {
     use super::*;
     use crate::enemy_rando::data::Gate;
 
-    const DRAWN: &[Mix] = &[Mix::Shuffle, Mix::PureRandom, Mix::Easier, Mix::Harder, Mix::Nightmare];
+    const DRAWN: &[Mix] = &[Mix::VeryEasy, Mix::Easy, Mix::Shuffle, Mix::Hard, Mix::VeryHard, Mix::PureRandom];
 
     fn data() -> &'static Data {
         ed::data().unwrap()
@@ -707,16 +850,16 @@ mod tests {
     }
 
     #[test]
-    fn mean_rank_rises_from_easier_to_nightmare() {
+    fn mean_rank_rises_from_very_easy_to_very_hard() {
         let d: &Data = data();
         let f: Fits = fits_of(d);
         let at = |mix: Mix| -> f64 {
             let picks: Vec<Pick> = (0..10).flat_map(|s| planned(&format!("rank-{s}"), mix, d, &f, &[]).unwrap().picks).collect();
             mean_rank(d, &picks)
         };
-        let m: Vec<f64> = [Mix::Easier, Mix::PureRandom, Mix::Harder, Mix::Nightmare].iter().map(|x| at(*x)).collect();
-        println!("MEAN RANK easier {:.2} random {:.2} harder {:.2} nightmare {:.2}", m[0], m[1], m[2], m[3]);
-        assert!(m[0] < m[1] && m[1] < m[2] && m[2] < m[3], "{m:?}");
+        let m: Vec<f64> = [Mix::VeryEasy, Mix::Easy, Mix::Hard, Mix::PureRandom, Mix::VeryHard].iter().map(|x| at(*x)).collect();
+        println!("MEAN RANK very_easy {:.2} easy {:.2} hard {:.2} random {:.2} very_hard {:.2}", m[0], m[1], m[2], m[3], m[4]);
+        assert!(m[0] < m[1] && m[1] < m[2] && m[2] < m[3] && m[3] < m[4], "{m:?}");
     }
 
     #[test]
@@ -855,20 +998,20 @@ mod tests {
     #[test]
     fn extras_includes_always_spots_and_scales_pool_with_extra_pct() {
         let d: &Data = data();
-        assert!(extras("s1", Mix::Vanilla, 0, d, &[], &[]).unwrap().is_empty());
+        assert!(extras("s1", Mix::Vanilla, 0, d).unwrap().is_empty());
         let g1: Map<String, Placement> = fill_map("s1");
-        let low: Vec<Add> = extras("s1", Mix::Vanilla, 100, d, &[], &[]).unwrap();
-        let high: Vec<Add> = extras("s1", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let low: Vec<Add> = extras("s1", Mix::Vanilla, 100, d).unwrap();
+        let high: Vec<Add> = extras("s1", Mix::Vanilla, 900, d).unwrap();
         let always_n: usize = d.placements.iter().filter(|p| p.source == Source::Extra && p.setting.as_deref() == Some("more_enemies") && p.always).count();
         assert!(low.len() > always_n && high.len() > low.len());
         assert_eq!(low.iter().take(always_n).count(), always_n);
         assert!(low.iter().all(|a| a.kind == find_extra(d, &g1, &a.id).kind));
-        for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle] {
+        for mix in [Mix::PureRandom, Mix::Hard, Mix::Shuffle] {
             for seed in ["s1", "s2", "s3"] {
                 let gs: Map<String, Placement> = fill_map(seed);
                 for pct in [100, 900] {
-                    let van: Vec<Add> = extras(seed, Mix::Vanilla, pct, d, &[], &[]).unwrap();
-                    let rand: Vec<Add> = extras(seed, mix, pct, d, &[], &[]).unwrap();
+                    let van: Vec<Add> = extras(seed, Mix::Vanilla, pct, d).unwrap();
+                    let rand: Vec<Add> = extras(seed, mix, pct, d).unwrap();
                     let always: Vec<&Add> = rand.iter().filter(|a| find_extra(d, &gs, &a.id).always).collect();
                     assert_eq!(always.len(), always_n, "{seed} {mix:?} {pct}: an always extra was dropped");
                     assert!(rand.len() * 10 >= van.len() * 9, "{} {}", rand.len(), van.len());
@@ -876,7 +1019,7 @@ mod tests {
                 }
             }
         }
-        let rand: Vec<Add> = extras("s1", Mix::PureRandom, 100, d, &[], &[]).unwrap();
+        let rand: Vec<Add> = extras("s1", Mix::PureRandom, 100, d).unwrap();
         assert!(rand.iter().any(|a| a.kind != find_extra(d, &g1, &a.id).kind));
     }
 
@@ -900,8 +1043,8 @@ mod tests {
         }
         assert_eq!(seen.len(), ed::extra_fill_count());
         let (a, b): (String, String) = pair.unwrap();
-        let ea: Vec<Add> = extras(&a, Mix::Vanilla, 900, d, &[], &[]).unwrap();
-        let eb: Vec<Add> = extras(&b, Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let ea: Vec<Add> = extras(&a, Mix::Vanilla, 900, d).unwrap();
+        let eb: Vec<Add> = extras(&b, Mix::Vanilla, 900, d).unwrap();
         let pa: Vec<[f64; 3]> = ea.iter().map(|x| x.pos).collect();
         let pb: Vec<[f64; 3]> = eb.iter().map(|x| x.pos).collect();
         assert_ne!(pa, pb);
@@ -928,7 +1071,7 @@ mod tests {
         let mut got: Tree<String, String> = Tree::new();
         let ge: Map<String, Placement> = fill_map("every1");
         for pct in [400, 900] {
-            let adds: Vec<Add> = extras("every1", Mix::Vanilla, pct, d, &[], &[]).unwrap();
+            let adds: Vec<Add> = extras("every1", Mix::Vanilla, pct, d).unwrap();
             assert!(adds.iter().all(|a| a.kind == find_extra(d, &ge, &a.id).kind));
             got.insert(format!("extras_{pct}"), format!("{} {}", adds.len(), fnv(&format!("{adds:?}"))));
         }
@@ -946,7 +1089,7 @@ mod tests {
         let ids: Vec<u8> = all_gates();
         let van: Vec<Pick> = extra_gate_picks("s", Mix::Vanilla, &ids, d, &[]).unwrap();
         let f: Fits = fits_of(d);
-        for mix in [Mix::PureRandom, Mix::Harder, Mix::Shuffle, Mix::Easier, Mix::Nightmare] {
+        for mix in [Mix::PureRandom, Mix::Hard, Mix::Shuffle, Mix::VeryEasy, Mix::Easy, Mix::VeryHard] {
             for n in 0..10 {
                 let seed: String = format!("gate-limit-{n}");
                 let plan: Plan = planned(&seed, mix, d, &f, &[]).unwrap();
@@ -975,7 +1118,7 @@ mod tests {
                 assert!(d.kind(&p.to).unwrap().can_kill.is_some());
             }
         }
-        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms(&rnd, d).unwrap();
+        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_with(&rnd, &ids, d).unwrap();
         let traced: usize = ids
             .iter()
             .filter(|id| d.gates.get(&format!("extra/gate_{id:02}")).is_some_and(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))))
@@ -999,7 +1142,7 @@ mod tests {
         }
         println!("PEAHAT-FIT places with under 12 m of room: {low}");
         assert!(low > 100);
-        for id in ["2aeff97ee0b5388c", "fc29187ae9e8945e", "extra/gate/06/0"] {
+        for id in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
             let p: &Placement = d.placement(id).unwrap();
             for k in ["Enemy_Peahat", "Enemy_Peahat_AircraftCarrier"] {
                 assert!(ed::fit_why(d.kind(k).unwrap(), p.spot.as_ref(), 1.0).is_err(), "{id} {k}");
@@ -1021,7 +1164,7 @@ mod tests {
         for seed in ["every1", "bari-2", "bari-3", "bari-4"] {
             let gs: Map<String, Placement> = fill_map(seed);
             for pct in [500, 900] {
-                for a in extras(seed, Mix::PureRandom, pct, d, &[], &[]).unwrap().iter().filter(|a| a.kind == "Enemy_Bari") {
+                for a in extras(seed, Mix::PureRandom, pct, d).unwrap().iter().filter(|a| a.kind == "Enemy_Bari") {
                     let p: &Placement = find_extra(d, &gs, &a.id);
                     let floor: f64 = p.pos[1] - p.spot.as_ref().unwrap().floor_drop.unwrap();
                     seen += 1;
@@ -1043,7 +1186,7 @@ mod tests {
     #[test]
     fn large_dungeon_rooms_receive_more_than_twelve_extras_at_ten_x() {
         let d: &Data = data();
-        let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d, &[], &[]).unwrap();
+        let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d).unwrap();
         let mut by: Tree<(&str, i64), usize> = Tree::new();
         for a in &adds {
             if let Some(rm) = a.room {
@@ -1053,5 +1196,283 @@ mod tests {
         let best: usize = by.values().copied().max().unwrap_or(0);
         println!("MAX-ROOM-EXTRAS at 10x: {best}");
         assert!(best > MAX_EXTRAS_PER_ROOM, "expected a dungeon room with more than {MAX_EXTRAS_PER_ROOM} extras, got {best}");
+    }
+
+    fn extras_over_cap(d: &Data, adds: &[Add], kind: &str, limit: usize) -> usize {
+        let mut n: Tree<(&str, Option<i64>, u8), usize> = Tree::new();
+        let mut start: Tree<(&str, Option<i64>, u8), usize> = Tree::new();
+        for (_, p) in present(d).filter(|(_, p)| p.kind == kind) {
+            for g in ages(p.age) {
+                *start.entry((p.map.as_str(), p.room, *g)).or_insert(0) += 1;
+            }
+        }
+        n.extend(start.iter().map(|(k, v)| (*k, *v)));
+        for a in adds.iter().filter(|a| a.kind == kind) {
+            for g in ages(a.age) {
+                *n.entry((a.map.as_str(), a.room, *g)).or_insert(0) += 1;
+            }
+        }
+        n.iter().filter(|(k, c)| **c > (*start.get(*k).unwrap_or(&0)).max(limit)).count()
+    }
+
+    #[test]
+    fn extras_respects_max_per_room_and_per_map_age_cap() {
+        let d: &Data = data();
+        let mut counts: Tree<String, usize> = Tree::new();
+        for a in extras("cap-probe", Mix::PureRandom, 900, d).unwrap() {
+            *counts.entry(a.kind).or_insert(0) += 1;
+        }
+        let kind: &str = d.placeable().iter().filter(|k| k.source == Source::Custom).map(|k| k.id.as_str()).max_by_key(|k| counts.get(*k).copied().unwrap_or(0)).unwrap();
+        let mut alt: Data = d.clone();
+        alt.kinds.get_mut(kind).unwrap().max_per_room = Some(1);
+        let (mut free, mut capped, mut dark): (usize, usize, usize) = (0, 0, 0);
+        let dark_cap: usize = cap(d, "Enemy_C_DarkLink") as usize;
+        for s in 0..10 {
+            let seed: String = format!("extra-cap-{s}");
+            let base: Vec<Add> = extras(&seed, Mix::PureRandom, 900, d).unwrap();
+            free += extras_over_cap(d, &base, kind, 1);
+            dark += extras_over_cap(d, &base, "Enemy_C_DarkLink", dark_cap);
+            capped += extras_over_cap(&alt, &extras(&seed, Mix::PureRandom, 900, &alt).unwrap(), kind, 1);
+        }
+        assert!(free > 0, "the cap never binds for {kind}");
+        assert_eq!(capped, 0, "{kind} exceeded cap of 1 in extras");
+        assert_eq!(dark, 0, "Enemy_C_DarkLink exceeded cap of {dark_cap} in extras");
+    }
+
+    #[test]
+    fn extras_caps_3d_80m_neighborhood_density_at_ten_x() {
+        let d: &Data = data();
+        let adds: Vec<Add> = extras("every1", Mix::Vanilla, 900, d).unwrap();
+        let mut by: Map<(&str, u8), Vec<[f64; 3]>> = Map::new();
+        for (_, p) in present(d) {
+            for g in ages(p.age) {
+                by.entry((p.map.as_str(), *g)).or_default().push(p.pos);
+            }
+        }
+        let mut fire_extras: usize = 0;
+        let mut hf_extras: usize = 0;
+        let mut igc_extras: usize = 0;
+        for a in &adds {
+            if a.map == "FireTemple" {
+                fire_extras += 1;
+            } else if a.map == "HyruleField" {
+                hf_extras += 1;
+            } else if a.map == "InsideGanonCastle" {
+                igc_extras += 1;
+            }
+            for g in ages(a.age) {
+                let pts: &mut Vec<[f64; 3]> = by.entry((a.map.as_str(), *g)).or_default();
+                pts.push(a.pos);
+            }
+        }
+        let mut max_near: usize = 0;
+        let mut fire_max_near: usize = 0;
+        for a in &adds {
+            for g in ages(a.age) {
+                let pts: &[[f64; 3]] = by.get(&(a.map.as_str(), *g)).map_or(&[], Vec::as_slice);
+                let n: usize = pts
+                    .iter()
+                    .filter(|q| {
+                        let dx: f64 = q[0] - a.pos[0];
+                        let dy: f64 = q[1] - a.pos[1];
+                        let dz: f64 = q[2] - a.pos[2];
+                        dx * dx + dy * dy + dz * dz <= NEAR_RADIUS_SQ
+                    })
+                    .count();
+                max_near = max_near.max(n);
+                if a.map == "FireTemple" {
+                    fire_max_near = fire_max_near.max(n);
+                }
+            }
+        }
+        println!("NEAR-80M total_extras={} max_near={} fire_extras={} fire_max_near={} hf_extras={} igc_extras={}", adds.len(), max_near, fire_extras, fire_max_near, hf_extras, igc_extras);
+        assert!(fire_max_near <= MAX_NEAR_ENEMIES, "FireTemple exceeded 80m cap: {fire_max_near} > {MAX_NEAR_ENEMIES}");
+        assert!(max_near <= MAX_NEAR_ENEMIES, "map exceeded 80m cap: {max_near} > {MAX_NEAR_ENEMIES}");
+        assert!(hf_extras > 500, "HyruleField should stay high-density, got {hf_extras}");
+        assert!(igc_extras > 40, "InsideGanonCastle should stay high-density, got {igc_extras}");
+    }
+
+    #[test]
+    fn wall_clinging_spots_reject_floor_kinds_without_an_open_floor_point() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let stal: &Kind = d.kind("Enemy_Stalfos").unwrap();
+        let keese: &Kind = d.kind("Enemy_Keese").unwrap();
+        let skwall: &Kind = d.kind("Enemy_Skullwalltula").unwrap();
+        let (gi, gp): (usize, &Placement) = present(d).find(|(_, p)| p.id == "6cb11fd96af0346f").unwrap();
+        assert_eq!(gp.kind, "Enemy_Skullwalltula");
+        assert!(!holds(d, stal, gp));
+        assert!(f.at[gi].iter().all(|k| !k.anchors.contains(&ed::Anchor::Floor) || cl(k)), "{:?}", f.at[gi].iter().map(|k| &k.id).collect::<Vec<_>>());
+        assert!(holds(d, keese, gp) && holds(d, skwall, gp));
+        let floor_kinds: Vec<&Kind> = d.placeable().into_iter().filter(|k| k.anchors.contains(&ed::Anchor::Floor) && !cl(k)).collect();
+        assert!(!floor_kinds.is_empty());
+        let (mut wall_places, mut open_floor_wall): (usize, usize) = (0, 0);
+        for (i, p) in present(d).filter(|(_, p)| p.can_be_swapped && d.kind(&p.kind).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall))) {
+            wall_places += 1;
+            let has_open: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && o.anchor == ed::Anchor::Floor);
+            if has_open {
+                open_floor_wall += 1;
+            }
+            for k in &floor_kinds {
+                let ok: bool = holds(d, k, p);
+                let want: bool = p.spot.as_ref().and_then(|s| s.nearest_open).is_some_and(|o| o.distance <= ed::REGION + ed::SLACK && k.anchors.contains(&o.anchor));
+                assert_eq!(ok, want, "{} -> {}", p.id, k.id);
+                if !want {
+                    assert!(!f.at[i].iter().any(|x| x.id == k.id), "{} should not fit {}", p.id, k.id);
+                }
+            }
+            assert!(holds(d, keese, p) && holds(d, skwall, p));
+        }
+        assert!(wall_places > 0 && open_floor_wall > 0 && open_floor_wall < wall_places);
+        for mix in DRAWN {
+            for s in 0..5 {
+                let plan: Plan = planned(&format!("wall-{s}"), *mix, d, &f, &[]).unwrap();
+                for pk in &plan.picks {
+                    let pl: &Placement = d.placement(&pk.id).unwrap();
+                    if pl.map == "DesertColossus" && d.kind(&pk.from).is_some_and(|k| cl(k) && k.anchors.contains(&ed::Anchor::Wall)) {
+                        let to: &Kind = d.kind(&pk.to).unwrap();
+                        assert!(!to.anchors.contains(&ed::Anchor::Floor) || cl(to), "{mix:?} {} -> {}", pk.id, pk.to);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn minibosses_anywhere_off_separates_vanilla_miniboss_and_ordinary_spots() {
+        let d: &Data = data();
+        let f: Fits = fits_of_with(d, false);
+        let named: [(&str, Option<i64>, &str); 5] = [
+            ("ForestTemple", Some(17), "Enemy_Stalfos_Weak"),
+            ("SpiritTemple", None, "Enemy_IronKnuckle_Silver"),
+            ("FireTemple", None, "Enemy_MiddleBoss_FlareDancer"),
+            ("BottomOfTheWell", None, "Enemy_DeadHand"),
+            ("GerudoTrainingGround", None, "Enemy_Wolfos_White"),
+        ];
+        for (map, room, kind) in named {
+            let mut found: usize = 0;
+            for (i, p) in present(d).filter(|(_, p)| p.can_be_swapped && p.map == map && p.kind == kind && (room.is_none() || p.room == room)) {
+                found += 1;
+                assert!(!f.at[i].is_empty(), "{map} {} has no fitting minibosses", p.id);
+                assert!(f.at[i].iter().all(|k| k.is_miniboss()), "{map} {} allowed non-miniboss", p.id);
+            }
+            assert!(found > 0, "expected swappable vanilla miniboss spot for {map} {kind}");
+        }
+        let (mut mb_picks, mut ord_picks, mut shuf_mb_picks): (usize, usize, usize) = (0, 0, 0);
+        for mix in DRAWN {
+            for s in 0..10 {
+                let seed: String = format!("mb-off-{s}");
+                let plan: Plan = planned(&seed, *mix, d, &f, &[]).unwrap();
+                for pk in &plan.picks {
+                    let from_mb: bool = d.kind(&pk.from).is_some_and(Kind::is_miniboss);
+                    let to_mb: bool = d.kind(&pk.to).is_some_and(Kind::is_miniboss);
+                    assert_eq!(from_mb, to_mb, "{mix:?} {seed} {}: {} (mb={from_mb}) -> {} (mb={to_mb})", pk.id, pk.from, pk.to);
+                    if from_mb {
+                        mb_picks += 1;
+                        if *mix == Mix::Shuffle {
+                            shuf_mb_picks += 1;
+                        }
+                    } else {
+                        ord_picks += 1;
+                    }
+                }
+            }
+        }
+        assert!(mb_picks > 0 && ord_picks > 0 && shuf_mb_picks > 0, "mb={mb_picks} ord={ord_picks} shuf_mb={shuf_mb_picks}");
+    }
+
+    #[test]
+    fn minibosses_anywhere_on_allows_vanilla_crossover() {
+        let d: &Data = data();
+        let f_default: Fits = fits_of(d);
+        let f_on: Fits = fits_of_with(d, true);
+        assert_eq!(f_default.at.len(), f_on.at.len());
+        for (a, b) in f_default.at.iter().zip(f_on.at.iter()) {
+            assert_eq!(a.len(), b.len());
+        }
+        let (mut mb_to_ord, mut ord_to_mb): (usize, usize) = (0, 0);
+        for mix in DRAWN {
+            for s in 0..10 {
+                let picks: Vec<Pick> = plan_with(&format!("mb-on-{s}"), *mix, d, &[], true).unwrap();
+                for pk in &picks {
+                    let from_mb: bool = d.kind(&pk.from).is_some_and(Kind::is_miniboss);
+                    let to_mb: bool = d.kind(&pk.to).is_some_and(Kind::is_miniboss);
+                    if from_mb && !to_mb {
+                        mb_to_ord += 1;
+                    } else if !from_mb && to_mb {
+                        ord_to_mb += 1;
+                    }
+                }
+            }
+        }
+        assert!(mb_to_ord > 0 && ord_to_mb > 0, "mb_to_ord={mb_to_ord} ord_to_mb={ord_to_mb}");
+    }
+
+    #[test]
+    fn extras_and_extra_gate_picks_ignore_minibosses_anywhere() {
+        let d: &Data = data();
+        let adds: Vec<Add> = extras("mb-extras", Mix::PureRandom, 900, d).unwrap();
+        let extra_mb: usize = adds.iter().filter(|a| d.kind(&a.kind).is_some_and(Kind::is_miniboss)).count();
+        let extra_ord: usize = adds.iter().filter(|a| d.kind(&a.kind).is_some_and(|k| !k.is_miniboss())).count();
+        assert!(extra_mb > 0 && extra_ord > 0, "extra_mb={extra_mb} extra_ord={extra_ord}");
+        let ids: Vec<u8> = d
+            .gates
+            .values()
+            .filter(|g| g.source == Source::Extra && g.guards_can_be_swapped)
+            .filter_map(|g| g.id.strip_prefix("extra/gate_").and_then(|s| s.parse::<u8>().ok()))
+            .collect();
+        assert!(!ids.is_empty());
+        let base_on: Vec<Pick> = plan_with("mb-gates", Mix::PureRandom, d, &[], true).unwrap();
+        let base_off: Vec<Pick> = plan_with("mb-gates", Mix::PureRandom, d, &[], false).unwrap();
+        let gp_on: Vec<Pick> = extra_gate_picks("mb-gates", Mix::PureRandom, &ids, d, &base_on).unwrap();
+        let gp_off: Vec<Pick> = extra_gate_picks("mb-gates", Mix::PureRandom, &ids, d, &base_off).unwrap();
+        let extra_only = |ps: &[Pick]| -> Vec<(String, String)> {
+            ps.iter().filter(|pk| d.placement(&pk.id).is_some_and(|p| p.source == Source::Extra)).map(|pk| (pk.id.clone(), pk.to.clone())).collect()
+        };
+        let on_extra: Vec<(String, String)> = extra_only(&gp_on);
+        let off_extra: Vec<(String, String)> = extra_only(&gp_off);
+        assert_eq!(on_extra, off_extra);
+        let mut gate_mb: usize = 0;
+        for s in 0..10 {
+            let gp: Vec<Pick> = extra_gate_picks(&format!("mb-gates-{s}"), Mix::PureRandom, &ids, d, &[]).unwrap();
+            gate_mb += gp.iter().filter(|pk| d.placement(&pk.id).is_some_and(|p| p.source == Source::Extra) && d.kind(&pk.to).is_some_and(Kind::is_miniboss)).count();
+        }
+        assert!(gate_mb > 0, "extra_gate_picks should still draw minibosses on extra guard spots");
+    }
+
+    #[test]
+    fn lava_red_bubble_spots_only_draw_air_kinds() {
+        let d: &Data = data();
+        let f: Fits = fits_of(d);
+        let lava: [&str; 4] = ["FireTemple", "DeathMountainCrater", "GerudoTrainingGround", "InsideGanonCastle"];
+        let mut ids: Set<&str> = Set::new();
+        for (i, p) in present(d).filter(|(_, p)| p.kind == "Enemy_Bubble_Red" && lava.contains(&p.map.as_str())) {
+            let s: &ed::Spot = p.spot.as_ref().expect("lava red bubble spot");
+            assert!(!s.offers.is_empty(), "{} has no offers", p.id);
+            assert!(s.offers.iter().all(|o| o.anchor == ed::Anchor::Air), "{} has non-air offer", p.id);
+            assert!(s.nearest_open.is_none(), "{} has nearest_open", p.id);
+            if p.can_be_swapped {
+                ids.insert(p.id.as_str());
+                assert!(!f.at[i].is_empty(), "{} has no fitting kinds", p.id);
+                assert!(f.at[i].iter().all(|k| k.anchors.contains(&ed::Anchor::Air)), "{} fits non-air kind", p.id);
+            }
+        }
+        assert_eq!(ids.len(), 30, "expected 30 swappable lava red bubble spots");
+        let mut drawn: usize = 0;
+        for mix in DRAWN {
+            for s in 0..10 {
+                let seed: String = format!("lava-air-{s}");
+                let plan: Plan = planned(&seed, *mix, d, &f, &[]).unwrap();
+                for pk in &plan.picks {
+                    if ids.contains(pk.id.as_str()) {
+                        let k: &Kind = d.kind(&pk.to).expect("picked kind");
+                        assert!(k.anchors.contains(&ed::Anchor::Air), "{mix:?} {seed} {}: picked non-air {}", pk.id, pk.to);
+                        assert_ne!(pk.to, "Enemy_ReDead");
+                        drawn += 1;
+                    }
+                }
+            }
+        }
+        assert!(drawn > 0, "expected picks on lava red bubble spots");
     }
 }

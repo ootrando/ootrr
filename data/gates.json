@@ -4390,7 +4390,15 @@
     },
     "watches": [
       {
-        "placement": "extra/gate/06/0",
+        "placement": "2aeff97ee0b5388c",
+        "reads": [
+          "Dead",
+          "Logic_Alive"
+        ],
+        "counted": true
+      },
+      {
+        "placement": "fc29187ae9e8945e",
         "reads": [
           "Dead",
           "Logic_Alive"
@@ -4428,6 +4436,11 @@
       "scale": 1.0,
       "closed_forest_only": true,
       "held": false,
+      "spot": [
+        38.26,
+        113.25,
+        -17.34
+      ],
       "zone": {
         "center": [
           38.26,
@@ -5410,8 +5423,8 @@
     "requires": null,
     "is_gate": true,
     "not_a_gate_reason": null,
-    "guards_can_be_swapped": true,
-    "guards_cannot_be_swapped_reason": null,
+    "guards_can_be_swapped": false,
+    "guards_cannot_be_swapped_reason": "needs fixing: opens not traced yet",
     "barrier": {
       "name": "Lake Hylia, the bridge by the laboratory",
       "map": "HyruleField_Child",
@@ -5498,8 +5511,8 @@
     "requires": null,
     "is_gate": true,
     "not_a_gate_reason": null,
-    "guards_can_be_swapped": true,
-    "guards_cannot_be_swapped_reason": null,
+    "guards_can_be_swapped": false,
+    "guards_cannot_be_swapped_reason": "needs fixing: opens not traced yet",
     "barrier": {
       "name": "Lake Hylia, the bridge by the laboratory",
       "map": "HyruleField_Adult",

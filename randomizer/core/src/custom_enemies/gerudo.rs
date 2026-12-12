@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use super::floormaster_mini::{file, rename, repoint, retitle, stem};
 use crate::ainb::{audit, Ainb};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
@@ -54,6 +55,12 @@ pub const RUPEE: &str = "Obj_Rupee_Red";
 pub const RUPEE_COUNT: u32 = 1;
 pub const RUPEE_TYPE: u32 = 995_674_644;
 pub const SPIN: &str = "AI/Enemy_MiddleBoss_GerudoThief.action.LargeAttack.module.ainb";
+pub const SPIN_CLONE: &str = "AI/Enemy_C_Gerudo.action.LargeAttack.module.ainb";
+pub const ACTION_ROOT: &str = "AI/Enemy_MiddleBoss_GerudoThief.action.root.ainb";
+pub const ACTION_ROOT_CLONE: &str = "AI/Enemy_C_Gerudo.action.root.ainb";
+pub const BSA_BASE: &str = "Component/BSAParam/Enemy_MiddleBoss_GerudoThief.game__component__BSAParam.bgyml";
+pub const BSA_CLONE: &str = "Component/BSAParam/Enemy_C_Gerudo.game__component__BSAParam.bgyml";
+pub const BSA_KEY: &str = "BSARef";
 pub const ARREST: &str = "IsRequestArrestEvent";
 pub const SET_BOOL: &str = "ExecuteBlackboardSetBool";
 pub const IDLE: &str = "ExecuteGenericDummyAction";
@@ -91,8 +98,20 @@ pub fn boss_file(name: &str) -> String {
     format!("Game/DungeonBossCommonParam/{name}_01.game__enemy__DungeonBossCommonParam.bgyml")
 }
 
-pub fn own() -> [String; 8] {
-    [actor_file(CLASS), table_file(CLASS), boss_file(CLASS), DEATH_CLONE.to_string(), DROP_PARAM_CLONE.to_string(), DROP_TABLE_CLONE.to_string(), DROP_SUB_CLONE.to_string(), PERC_CLONE.to_string()]
+pub fn own() -> [String; 11] {
+    [
+        actor_file(CLASS),
+        table_file(CLASS),
+        boss_file(CLASS),
+        DEATH_CLONE.to_string(),
+        DROP_PARAM_CLONE.to_string(),
+        DROP_TABLE_CLONE.to_string(),
+        DROP_SUB_CLONE.to_string(),
+        PERC_CLONE.to_string(),
+        SPIN_CLONE.to_string(),
+        ACTION_ROOT_CLONE.to_string(),
+        BSA_CLONE.to_string(),
+    ]
 }
 
 pub fn death_table_of(name: &str) -> String {
@@ -138,6 +157,7 @@ pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
     inner.set(DEATH_KEY, Node::Str(format!("?{DEATH_CLONE}")));
     inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(CLASS))));
     inner.set(PERC_KEY, Node::Str(format!("?{PERC_CLONE}")));
+    inner.set(BSA_KEY, Node::Str(format!("?{BSA_CLONE}")));
     y.root = Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]);
     y.write()
 }
@@ -271,6 +291,7 @@ pub fn spin(raw: &[u8]) -> Res<Vec<u8>> {
         return Err(E::Format("gerudo fighter: the arrest request is not behind a switch with an idle other side, the game files differ"));
     }
     a.params[p].plugs[pos].a = other as u32;
+    retitle(&mut a, stem(SPIN_CLONE));
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("gerudo fighter: the spin attack graph: {}", bad.join("; "))));
@@ -283,13 +304,47 @@ pub fn spin(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn action_root(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let at: Vec<usize> = a.find_els(stem(SPIN));
+    if at.is_empty() {
+        return Err(E::Format("gerudo fighter: action.root has no LargeAttack module"));
+    }
+    for i in at {
+        rename(&mut a, i, stem(SPIN_CLONE));
+    }
+    repoint(&mut a, file(SPIN), file(SPIN_CLONE))?;
+    retitle(&mut a, stem(ACTION_ROOT_CLONE));
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("gerudo fighter: action.root: {}", bad.join("; "))));
+    }
+    let out: Vec<u8> = a.write()?;
+    let back: Ainb = Ainb::parse(&out)?;
+    if back.write()? != out || back.params != a.params {
+        return Err(E::Format("gerudo fighter: the written action.root does not read back"));
+    }
+    Ok(out)
+}
+
+fn bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(raw)?;
+    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT));
+    if y.root.get("ActionSlotMainAin").and_then(Node::as_str) != Some(want.as_str()) {
+        return Err(E::Msg(format!("gerudo fighter: BSAParam ActionSlotMainAin does not match {want}")));
+    }
+    y.root.set("ActionSlotMainAin", Node::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT_CLONE))));
+    y.write()
+}
+
 pub fn build(base: &[Entry], donor: &[Entry]) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(CLASS)) {
         return Err(E::Msg(format!("gerudo fighter: the {BASE} pack already holds files named {CLASS}")));
     }
     let mut out: Vec<Entry> = base.to_vec();
-    let e: &mut Entry = out.iter_mut().find(|e| e.name == SPIN).ok_or_else(|| E::Msg(format!("gerudo fighter: the {BASE} pack has no {SPIN}, the game files differ")))?;
-    e.data = spin(&e.data)?;
+    out.push(Entry { name: SPIN_CLONE.to_string(), data: spin(&get(base, SPIN)?.data)? });
+    out.push(Entry { name: ACTION_ROOT_CLONE.to_string(), data: action_root(&get(base, ACTION_ROOT)?.data)? });
+    out.push(Entry { name: BSA_CLONE.to_string(), data: bsa(&get(base, BSA_BASE)?.data)? });
     out.extend(drop_files(base, donor)?);
     out.push(Entry { name: actor_file(CLASS), data: actor_param(&get(base, &actor_file(BASE))?.data)? });
     out.push(Entry { name: table_file(CLASS), data: table(&get(base, &table_file(BASE))?.data)? });
@@ -341,6 +396,9 @@ pub fn parent_of(p: &str) -> String {
         DROP_SUB_CLONE => DROP_SUB_NONE.to_string(),
         DEATH_CLONE => DEATH_BASE.to_string(),
         PERC_CLONE => PERC_BASE.to_string(),
+        SPIN_CLONE => SPIN.to_string(),
+        ACTION_ROOT_CLONE => ACTION_ROOT.to_string(),
+        BSA_CLONE => BSA_BASE.to_string(),
         _ => p.replace(CLASS, BASE),
     }
 }
@@ -458,7 +516,7 @@ mod tests {
     #[test]
     fn gerudo_fighter_names_and_paths_are_the_clones_own() {
         assert_eq!(work("Actor/X.engine__actor__ActorParam.bgyml"), "Work/Actor/X.engine__actor__ActorParam.gyml");
-        assert_eq!(own().len(), 8);
+        assert_eq!(own().len(), 11);
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
@@ -501,14 +559,10 @@ mod tests {
         let b: Vec<Entry> = base(&mut rf);
         let dn: Vec<Entry> = donor(&mut rf);
         let es: Vec<Entry> = build(&b, &dn).unwrap();
-        assert_eq!(es.len(), b.len() + 8);
+        assert_eq!(es.len(), b.len() + 11);
         let back: Vec<Entry> = sarc::parse(&sarc::write(&es).unwrap()).unwrap();
         for e in &b {
-            if e.name == SPIN {
-                assert_ne!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data));
-            } else {
-                assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
-            }
+            assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
         }
         let a: Byml = y(&back, &actor_file(CLASS));
         assert_eq!(s(&a.root, &["$parent"]), "Work/Actor/Enemy_MiddleBoss_GerudoThief.engine__actor__ActorParam.gyml");
@@ -517,8 +571,9 @@ mod tests {
         assert_eq!(s(&a.root, &["Components", DROP_KEY]), format!("?{DROP_PARAM_CLONE}"));
         assert_eq!(s(&a.root, &["Components", "GameParameterTableRef"]), format!("?{}", table_file(CLASS)));
         assert_eq!(s(&a.root, &["Components", PERC_KEY]), format!("?{PERC_CLONE}"));
+        assert_eq!(s(&a.root, &["Components", BSA_KEY]), format!("?{BSA_CLONE}"));
         let Some(Node::Map(c)) = a.root.get("Components") else { panic!() };
-        assert_eq!(c.len(), 5);
+        assert_eq!(c.len(), 6);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
         assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), "?GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml");
@@ -558,7 +613,7 @@ mod tests {
         let was: Ainb = Ainb::parse(raw).unwrap();
         let out: Vec<u8> = spin(raw).unwrap();
         let now: Ainb = Ainb::parse(&out).unwrap();
-        assert_eq!(out.len(), raw.len());
+        assert_eq!(super::super::floormaster_mini::title(&now), Some(stem(SPIN_CLONE)));
         assert!(audit(&now).is_empty());
         let sets = |a: &Ainb| -> Vec<usize> { a.find_els(SET_BOOL).into_iter().filter(|i| a.prop_str(*i, "BlackboardKey") == Some(ARREST)).collect() };
         let (w, n): (Vec<usize>, Vec<usize>) = (sets(&was), sets(&now));
@@ -756,7 +811,7 @@ mod tests {
         let want: Vec<String> = vec![pack_of(CLASS), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), death_table()];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         assert!(m.grown.is_empty());
-        assert_eq!(m.sizes.len(), 10);
+        assert_eq!(m.sizes.len(), 13);
         for (p, sz) in &m.sizes {
             assert!(*sz > 0 && t.get(p).is_none(), "{p}");
         }

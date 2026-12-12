@@ -129,6 +129,7 @@ pub struct Placed {
     pub flare_dancers: Vec<&'static str>,
     pub middle_boss_lizalfos: Vec<&'static str>,
     pub beamos: Vec<&'static str>,
+    pub floormaster_minis: Vec<&'static str>,
 }
 
 pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: bool) -> Res<Placed> {
@@ -151,6 +152,7 @@ pub fn scan_placed(rf: &mut Romfs, late: &[Out], giant: bool, swapped_leevers: b
         flare_dancers: flare_dancer::placed(rf, late)?,
         middle_boss_lizalfos: middle_boss_lizalfos::placed(rf, late)?,
         beamos: beamos::placed(rf, late)?,
+        floormaster_minis: floormaster_mini::placed(rf, late)?,
     })
 }
 
@@ -176,7 +178,7 @@ pub fn write_placed(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, p: &Placed
     if encounters || !p.beamos.is_empty() {
         extra += beamos::write(rf, pk, rst)?;
     }
-    if encounters {
+    if encounters || !p.floormaster_minis.is_empty() {
         extra += floormaster_mini::write(rf, pk, rst)?;
     }
     Ok(extra)

@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf as PB;
 
+use super::floormaster_mini::{file, rename, repoint, retitle, stem, title};
 use crate::ainb::build::Spec;
 use crate::ainb::{audit, Ainb, Plug};
 use crate::byml::{Byml as By, Node as Nd};
@@ -16,10 +17,20 @@ pub const BASE: &str = "Enemy_Moblin_Club";
 pub const CLASS: &str = "Enemy_C_MoblinClub";
 pub const KIND: &str = CLASS;
 pub const ACTION_ROOT: &str = "AI/Enemy_Moblin_Club.action.root.ainb";
+pub const ACTION_ROOT_NEW: &str = "AI/Enemy_C_MoblinClub.action.root.ainb";
 pub const LAND_BATTLE: &str = "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb";
+pub const LAND_BATTLE_NEW: &str = "AI/Enemy_C_MoblinClub_LandBattle.actionseq.root.ainb";
 pub const BASIC_ATTACK: &str = "AI/MoblinClub.action.basicattack.module.ainb";
+pub const BASIC_ATTACK_NEW: &str = "AI/MoblinClubC.action.basicattack.module.ainb";
+pub const LAND_ASC: &str = "Game/BSA/ActionSeqContainer/Enemy_Moblin_Club_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+pub const LAND_ASC_NEW: &str = "Game/BSA/ActionSeqContainer/Enemy_C_MoblinClub_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+pub const SCHED: &str = "BSA/SchedulerParam/Enemy_Moblin_Club.game__bsa__SchedulerParam.bgyml";
+pub const SCHED_NEW: &str = "BSA/SchedulerParam/Enemy_C_MoblinClub.game__bsa__SchedulerParam.bgyml";
+pub const BSA: &str = "Component/BSAParam/Enemy_Moblin_Club.game__component__BSAParam.bgyml";
+pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_MoblinClub.game__component__BSAParam.bgyml";
 pub const SIGHT: &str = "Component/PerceptionReceiverParam/Enemy_Moblin_Club.game__component__PerceptionReceiverParam.bgyml";
 pub const REF: &str = "PerceptionReceiverRef";
+const BSA_REF: &str = "BSARef";
 pub const SIGHT_KEY: &str = "SightParam";
 pub const DISCOVER_KEY: &str = "DiscoverAngle";
 pub const DISCOVER_ANGLE: f32 = 360.0;
@@ -108,7 +119,7 @@ pub fn patch_land_battle(raw: &[u8]) -> Res<Vec<u8>> {
         .input(F32_K, range_g)
         .is_some_and(|x| x.flags == CONST_FLAG && x.val == ATTACK_ANGLE.to_le_bytes());
     let wpn_ok: bool = a.input(BOOL_K, wpn_g).is_some_and(|x| x.val == 0u32.to_le_bytes());
-    if has_turn && range_ok && wpn_ok {
+    if has_turn && range_ok && wpn_ok && title(&a) == Some(stem(LAND_BATTLE_NEW)) {
         return Ok(raw.to_vec());
     }
     a.set_in_flags(F32_K, range_g, CONST_FLAG)?;
@@ -140,6 +151,7 @@ pub fn patch_land_battle(raw: &[u8]) -> Res<Vec<u8>> {
         let base: usize = a.params[*sel].pl[2][1] as usize;
         a.params[*sel].plugs[base + out_pos].a = turn as u32;
     }
+    retitle(&mut a, stem(LAND_BATTLE_NEW));
     checked_write(&a, "LandBattle")
 }
 
@@ -152,7 +164,7 @@ pub fn patch_basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
     let loops: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_bool(i, IS_LOOP) == Some(true)).collect();
     let has_fwd: bool = !a.find_els(FWD_QUERY).is_empty();
     let once_off: bool = a.prop_bool(*set_home, EXEC_ONCE) == Some(false);
-    if has_fwd && once_off && loops.is_empty() {
+    if has_fwd && once_off && loops.is_empty() && title(&a) == Some(stem(BASIC_ATTACK_NEW)) {
         return Ok(raw.to_vec());
     }
     if !has_fwd {
@@ -183,6 +195,7 @@ pub fn patch_basic_attack(raw: &[u8]) -> Res<Vec<u8>> {
     for l in loops {
         a.set_prop_bool(l, IS_LOOP, false)?;
     }
+    retitle(&mut a, stem(BASIC_ATTACK_NEW));
     checked_write(&a, "basicattack")
 }
 
@@ -195,12 +208,21 @@ pub fn patch_action_root(raw: &[u8]) -> Res<Vec<u8>> {
     let rad_ok: bool = a.prop_f32(turn, ROT_SPEED_PROP).is_some_and(|v| (v - TURN_RAD_SPEED).abs() <= f32::EPSILON);
     let lerp_ok: bool = a.prop_f32(turn, ROT_LERP_PROP).is_some_and(|v| (v - TURN_LERP_RATIO).abs() <= f32::EPSILON);
     let once_ok: bool = a.prop_bool(turn, DIR_ONCE_PROP) == Some(false);
-    if rad_ok && lerp_ok && once_ok {
+    if rad_ok && lerp_ok && once_ok && title(&a) == Some(stem(ACTION_ROOT_NEW)) {
         return Ok(raw.to_vec());
     }
     a.set_prop_f32(turn, ROT_SPEED_PROP, TURN_RAD_SPEED)?;
     a.set_prop_f32(turn, ROT_LERP_PROP, TURN_LERP_RATIO)?;
     a.set_prop_bool(turn, DIR_ONCE_PROP, false)?;
+    let at: Vec<usize> = a.find_els(stem(BASIC_ATTACK));
+    if at.is_empty() {
+        return Err(E::Format("club moblin: action.root has no basicattack module"));
+    }
+    for i in at {
+        rename(&mut a, i, stem(BASIC_ATTACK_NEW));
+    }
+    repoint(&mut a, file(BASIC_ATTACK), file(BASIC_ATTACK_NEW))?;
+    retitle(&mut a, stem(ACTION_ROOT_NEW));
     checked_write(&a, "action.root")
 }
 
@@ -222,35 +244,79 @@ pub fn patch_sight(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn patch_land_asc(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("club moblin: LandBattle container has no ActionSeqs"))? else {
+        return Err(E::Format("club moblin: ActionSeqs is not an array"));
+    };
+    let old_ain: String = format!("Work/AI/Root/Enemy/{}.ain", stem(LAND_BATTLE));
+    let new_ain: String = format!("Work/AI/Root/Enemy/{}.ain", stem(LAND_BATTLE_NEW));
+    let mut hit: usize = 0;
+    for s in seqs.iter_mut() {
+        if s.get("AinPath").and_then(Nd::as_str) == Some(old_ain.as_str()) {
+            s.set("AinPath", Nd::Str(new_ain.clone()));
+            hit += 1;
+        }
+    }
+    if hit == 0 {
+        return Err(E::Msg(format!("club moblin: LandBattle container does not reference {old_ain}")));
+    }
+    y.write()
+}
+
+fn patch_sched(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let Nd::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("club moblin: SchedulerParam has no BrainVerbs"))? else {
+        return Err(E::Format("club moblin: BrainVerbs is not an array"));
+    };
+    let old_asc: String = pk::work(LAND_ASC);
+    let new_asc: String = pk::work(LAND_ASC_NEW);
+    let mut hit: usize = 0;
+    for v in verbs.iter_mut() {
+        if v.get("ActionSeqContainer").and_then(Nd::as_str) == Some(old_asc.as_str()) {
+            v.set("ActionSeqContainer", Nd::Str(new_asc.clone()));
+            hit += 1;
+        }
+    }
+    if hit != 1 {
+        return Err(E::Msg(format!("club moblin: SchedulerParam does not reference {old_asc} once")));
+    }
+    y.write()
+}
+
+fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut y: By = By::parse(raw)?;
+    let old_act: String = format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT));
+    if y.root.get("ActionSlotMainAin").and_then(Nd::as_str) != Some(old_act.as_str()) {
+        return Err(E::Msg(format!("club moblin: BSAParam ActionSlotMainAin does not match {old_act}")));
+    }
+    y.root.set("ActionSlotMainAin", Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(ACTION_ROOT_NEW))));
+    let old_sched: String = pk::work(SCHED);
+    if y.root.get("SchedulerParamPath").and_then(Nd::as_str) != Some(old_sched.as_str()) {
+        return Err(E::Msg(format!("club moblin: BSAParam SchedulerParamPath does not match {old_sched}")));
+    }
+    y.root.set("SchedulerParamPath", Nd::Str(pk::work(SCHED_NEW)));
+    y.write()
+}
+
+fn entry<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
+    base.iter().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("club moblin: Enemy_Moblin_Club pack is missing {path}")))
+}
+
 pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
     if base.iter().any(|e| e.name.contains(class)) {
         return Err(E::Msg(format!("club moblin: the {from} pack already holds files named {class}")));
     }
     let mut out: Vec<Entry> = base.to_vec();
-    let mut n: usize = 0;
-    let mut sight_raw: Option<Vec<u8>> = None;
-    for e in out.iter_mut() {
-        if e.name == LAND_BATTLE {
-            e.data = patch_land_battle(&e.data)?;
-            n += 1;
-        } else if e.name == BASIC_ATTACK {
-            e.data = patch_basic_attack(&e.data)?;
-            n += 1;
-        } else if e.name == ACTION_ROOT {
-            e.data = patch_action_root(&e.data)?;
-            n += 1;
-        } else if e.name == SIGHT {
-            sight_raw = Some(patch_sight(&e.data)?);
-            n += 1;
-        }
-    }
-    let sight_data: Vec<u8> = sight_raw.ok_or(E::Format("club moblin: Enemy_Moblin_Club pack is missing PerceptionReceiverParam"))?;
-    if n != 4 {
-        return Err(E::Format("club moblin: Enemy_Moblin_Club pack is missing action.root, LandBattle, basicattack, or PerceptionReceiverParam"));
-    }
+    out.push(Entry { name: LAND_BATTLE_NEW.to_string(), data: patch_land_battle(&entry(base, LAND_BATTLE)?.data)? });
+    out.push(Entry { name: BASIC_ATTACK_NEW.to_string(), data: patch_basic_attack(&entry(base, BASIC_ATTACK)?.data)? });
+    out.push(Entry { name: ACTION_ROOT_NEW.to_string(), data: patch_action_root(&entry(base, ACTION_ROOT)?.data)? });
+    out.push(Entry { name: LAND_ASC_NEW.to_string(), data: patch_land_asc(&entry(base, LAND_ASC)?.data)? });
+    out.push(Entry { name: SCHED_NEW.to_string(), data: patch_sched(&entry(base, SCHED)?.data)? });
+    out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
     let dst_perc: String = pk::perception_file(class);
-    out.push(Entry { name: dst_perc.clone(), data: sight_data });
-    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(REF, format!("?{dst_perc}"))])? });
+    out.push(Entry { name: dst_perc.clone(), data: patch_sight(&entry(base, SIGHT)?.data)? });
+    out.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(REF, format!("?{dst_perc}")), (BSA_REF, format!("?{BSA_NEW}"))])? });
     Ok(out)
 }
 
@@ -260,8 +326,8 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
     let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
-    let parent: u32 = rst.get(SIGHT).ok_or(E::Format("club moblin: the perception file has no size table entry"))?;
-    m.sizes.push((pk::perception_file(CLASS), parent));
+    let perc: String = pk::perception_file(CLASS);
+    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[&perc, LAND_BATTLE_NEW, BASIC_ATTACK_NEW, ACTION_ROOT_NEW, LAND_ASC_NEW, SCHED_NEW, BSA_NEW])?;
     Ok(m)
 }
 
@@ -332,13 +398,18 @@ mod tests {
         assert!(audit(&ab0).is_empty());
         assert_eq!(ab0.write().unwrap(), lb0.data);
 
-        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
         let m: Made = stage(&mut rf, &|_| None, &rst).unwrap();
+        assert!(m.grown.is_empty(), "unexpected grown vanilla files: {:?}", m.grown);
         let out1: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(CLASS)).unwrap();
         let after1: Vec<Entry> = crate::sarc::parse(&rf.zs.decompress(&out1.z).unwrap()).unwrap();
-        assert_eq!(after1.len(), before.len() + 2);
+        assert_eq!(after1.len(), before.len() + 8);
+        for b in &before {
+            let got: &Entry = after1.iter().find(|e| e.name == b.name).unwrap();
+            assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
+        }
 
-        let lb1: Ainb = Ainb::parse(&after1.iter().find(|e| e.name == LAND_BATTLE).unwrap().data).unwrap();
+        let lb1: Ainb = Ainb::parse(&after1.iter().find(|e| e.name == LAND_BATTLE_NEW).unwrap().data).unwrap();
         assert_eq!(lb1.els.len(), ab0.els.len() + 1);
         assert_eq!(lb1.atts.len(), 1);
         let sel: usize = lb1.find_els(SELECTOR)[0];
@@ -354,9 +425,9 @@ mod tests {
         assert_eq!(rg_in.val, ATTACK_ANGLE.to_le_bytes());
         let wg: usize = lb1.find_in(sel, BOOL_K, WEAPON_RANGE_IN).unwrap();
         assert_eq!(lb1.input(BOOL_K, wg).unwrap().val, 0u32.to_le_bytes());
-        assert_eq!(patch_land_battle(&after1.iter().find(|e| e.name == LAND_BATTLE).unwrap().data).unwrap(), after1.iter().find(|e| e.name == LAND_BATTLE).unwrap().data);
+        assert_eq!(patch_land_battle(&after1.iter().find(|e| e.name == LAND_BATTLE_NEW).unwrap().data).unwrap(), after1.iter().find(|e| e.name == LAND_BATTLE_NEW).unwrap().data);
 
-        let ba_bytes: &[u8] = &after1.iter().find(|e| e.name == BASIC_ATTACK).unwrap().data;
+        let ba_bytes: &[u8] = &after1.iter().find(|e| e.name == BASIC_ATTACK_NEW).unwrap().data;
         let ba1: Ainb = Ainb::parse(ba_bytes).unwrap();
         let fwd: usize = ba1.find_els(FWD_QUERY)[0];
         let set_home: usize = ba1.find_els(SET_VEC3).into_iter().find(|&i| ba1.prop_str(i, BB_KEY) == Some(HOME_FWD)).unwrap();
@@ -366,7 +437,7 @@ mod tests {
         assert_eq!(ba1.input(VEC3_K, vg).unwrap().src, fwd as i16);
         assert_eq!(patch_basic_attack(ba_bytes).unwrap(), ba_bytes);
 
-        let act_bytes: &[u8] = &after1.iter().find(|e| e.name == ACTION_ROOT).unwrap().data;
+        let act_bytes: &[u8] = &after1.iter().find(|e| e.name == ACTION_ROOT_NEW).unwrap().data;
         let act1: Ainb = Ainb::parse(act_bytes).unwrap();
         let act_turn: usize = act1.cmd_root(TURN_CMD).unwrap();
         assert_eq!(act1.prop_f32(act_turn, ROT_SPEED_PROP), Some(TURN_RAD_SPEED));
@@ -386,6 +457,14 @@ mod tests {
                 audited += 1;
             }
         }
-        assert_eq!(audited, 10);
+        assert_eq!(audited, 13);
+        let perc_file: String = pk::perception_file(CLASS);
+        for p in [perc_file.as_str(), LAND_BATTLE_NEW, BASIC_ATTACK_NEW, ACTION_ROOT_NEW, LAND_ASC_NEW, SCHED_NEW, BSA_NEW] {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
+        }
+        assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
+        for (p, sz) in &m.sizes {
+            assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
+        }
     }
 }

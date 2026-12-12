@@ -100,7 +100,8 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     if jobs.running() > 0 || ap_build::running() {
         return Err(Fail::new(409, "Another build is running. Wait for it to finish, then build again."));
     }
-    let cos: Cosmetics = api_build::cosmetics(b)?;
+    let mut cos: Cosmetics = api_build::cosmetics(b)?;
+    let container_picks = cos.container_picks();
     let title: bool = cos.title;
     let icon: bool = cos.icon;
     let target: String = pathsafe::text(&pl.target);
@@ -131,7 +132,8 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Check the world with OOTRR's logic and build the mod");
-        let (mut built, s) = match ap_build::build(&p, &romfs, &pl.load, &pl.name, pl.host) {
+        // Apply the same manual palette to slot rewards during the seed build.
+        let (mut built, s) = match ap_build::build_colored(&p, &romfs, &pl.load, &pl.name, pl.host, &container_picks) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),
         };

@@ -87,6 +87,25 @@ pub fn parse(b: &[u8]) -> Res<Vec<Tex>> {
     Ok(out)
 }
 
+/// The recorded start offsets for every mip of each texture in parse order.
+pub fn mip_starts(b: &[u8]) -> Res<Vec<Vec<usize>>> {
+    let textures = parse(b)?;
+    let array = ptr_at(b, 0x28)?;
+    (0..textures.len())
+        .map(|index| {
+            let info = ptr_at(b, array + index * 8)?;
+            let count = u16_at(b, info + 0x16)?;
+            if count == 0 || count > 16 {
+                return Err(bad("bntx: unsupported mip count"));
+            }
+            let pointers = ptr_at(b, info + 0x70)?;
+            (0..count)
+                .map(|mip| ptr_at(b, pointers + mip * 8))
+                .collect()
+        })
+        .collect()
+}
+
 pub fn find<'a>(ts: &'a [Tex], name: &str) -> Option<&'a Tex> {
     ts.iter().find(|t| t.name == name)
 }

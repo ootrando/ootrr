@@ -1,6 +1,6 @@
 import { h, fill, toast } from "./dom.js";
 import { post } from "./api.js";
-import { state, touch, color_groups } from "./store.js";
+import { state, touch, color_groups, color_locked } from "./store.js";
 import { open_picker, close_picker } from "./color_pop.js";
 import { export_colors, import_colors } from "./colors_string.js";
 
@@ -60,13 +60,15 @@ function shown(id) {
   const v = state.cosmetic.parts[id];
   if (HEX.test(v || "")) return v;
   const up = follows(id);
-  return up ? shown(up) : SWATCH[id] || "#808080";
+  return up ? shown(up) : (HEX.test(part(id)?.default_color || "") ? part(id).default_color : SWATCH[id] || "#808080");
 }
 
 function said(id) {
   const v = state.cosmetic.parts[id];
   if (HEX.test(v || "")) return v;
   if (v === "random") return "new color each build";
+  const fallback = part(id)?.default_color;
+  if (HEX.test(fallback || "")) return fallback;
   const up = follows(id);
   return up ? `same as ${(part(up) || {}).label || up}` : "original";
 }
@@ -97,12 +99,13 @@ export function colour_editor() {
     touch();
     draw();
   };
-  const unlocked = (ps) => ps.filter((p) => !cos.locks[p.id]);
+  const unlocked = (ps) => ps.filter((p) => !color_locked(cos, p));
   const roll_into = async (ps, style) => {
     if (busy) return;
     busy = true;
     try {
       const c = await rolled(style);
+      // Manual reward colors stay in the picker and out of both roll modes.
       for (const p of ps) if (c[p.id]) cos.parts[p.id] = c[p.id];
       if (ps.length > 1) cos.style = style;
       changed();
@@ -114,7 +117,7 @@ export function colour_editor() {
   };
 
   const row = (g, p) => {
-    const lk = !!cos.locks[p.id];
+    const lk = !!color_locked(cos, p);
     const text = h("span", { class: `chex${changed_look(p.id) ? " on" : ""}`, "data-said": p.id }, said(p.id));
     const sw = tinted(h("button", { type: "button", class: "cswatch", "data-sw": p.id, "aria-label": `${g} ${p.label} color, ${said(p.id)}`, "aria-haspopup": "dialog" }), shown(p.id));
     sw.addEventListener("click", () => open_picker(sw, {
@@ -143,20 +146,19 @@ export function colour_editor() {
     return h("div", { class: `crow${lk ? " lk" : ""}` }, sw,
       h("div", { class: "cname" }, h("span", null, p.label), text),
       h("div", { class: "cacts" },
-        ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
+        p.default_locked && lk ? null : ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
         ib("reset", `Reset ${g} ${p.label}`, () => {
           delete cos.parts[p.id];
           changed();
         }),
         ib(lk ? "lock" : "open", lk ? `Unlock ${g} ${p.label}` : `Lock ${g} ${p.label}`, () => {
-          if (lk) delete cos.locks[p.id];
-          else cos.locks[p.id] = true;
+          cos.locks[p.id] = !lk;
           changed();
         }, lk)));
   };
 
   const fold = ([g, ps]) => {
-    const n = ps.filter((p) => cos.locks[p.id]).length;
+    const n = ps.filter((p) => color_locked(cos, p)).length;
     const all = n === ps.length;
     const d = h("details", { class: "cfold" },
       h("summary", null,
@@ -167,8 +169,7 @@ export function colour_editor() {
         ib(all ? "lock" : "open", all ? `Unlock ${g}` : `Lock ${g}`, (e) => {
           e.preventDefault();
           for (const p of ps) {
-            if (all) delete cos.locks[p.id];
-            else cos.locks[p.id] = true;
+            cos.locks[p.id] = !all;
           }
           changed();
         }, all)),
@@ -183,7 +184,7 @@ export function colour_editor() {
 
   const draw = () => {
     const ps = groups.flatMap(([, x]) => x);
-    const n = ps.filter((p) => cos.locks[p.id]).length;
+    const n = ps.filter((p) => color_locked(cos, p)).length;
     const style = h("select", { "aria-label": "Colors drawn at each build", disabled: !cos.reroll },
       h("option", { value: "random" }, "A random color for each part"),
       h("option", { value: "shared" }, "Shades of one random color"));
@@ -208,8 +209,7 @@ export function colour_editor() {
         h("span", { class: "csp" }),
         h("span", { class: "hint" }, `${n} locked`),
         h("button", { type: "button", class: "btn", onclick: () => {
-          if (n === ps.length) cos.locks = {};
-          else for (const p of ps) cos.locks[p.id] = true;
+          for (const p of ps) cos.locks[p.id] = n !== ps.length;
           changed();
         } }, n === ps.length ? "Unlock all" : "Lock all"),
         h("button", { type: "button", class: "btn", onclick: () => import_colors(cos, changed) }, "Import"),

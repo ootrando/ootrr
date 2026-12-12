@@ -126,7 +126,13 @@ pub fn skipped_items(d: &Data, seed: &SeedFile, locs: &[&str], bag: crate::bombc
 /// plus flow guards), so start_state::fountain is not used here.
 pub fn start_state(d: &Data, seed: &SeedFile, p: &crate::slice::support::Plan) -> Res<crate::start_state::Ops> {
     let mut ops: crate::start_state::Ops = crate::start_state::Ops::default();
-    let given: Vec<String> = skipped_items(d, seed, &skipped_locations(p), p.bag)?;
+    let mut given: Vec<String> = skipped_items(d, seed, &skipped_locations(p), p.bag)?;
+    // The starting-song pass sets the ownership flags directly. Suppress the
+    // skip's duplicate grant only when it would actually award the same song.
+    // A different item shuffled onto Impa still has to be handed out here.
+    if p.gates.zelda && p.kit.sets.iter().any(|set| matches!(set, crate::start_items::Set::Bool(flag, true) if flag == "IsGet.Item_Melody_ZeldaLullaby")) {
+        given.retain(|actor| actor != "Item_Melody_ZeldaLullaby");
+    }
     let adult: bool = p.age == crate::start_age::Age::Adult;
     let found: bool = given.iter().any(|g| g == crate::master_sword::SWORD);
     // A rolled start sends the adult to his own place instead of the temple.
@@ -176,13 +182,19 @@ pub fn build_for(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Hos
 }
 
 pub fn build_for_with(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>) -> Res<Built> {
+    build_for_colored(seed, romfs, load, mod_name, host, hook, &crate::colors::Picks::new())
+}
+
+/// Build a seed with manual container color picks. Colors affect the assets
+/// written by this build without changing the seed, item placement, or race hash.
+pub fn build_for_colored(seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, hook: Option<&mut Hook>, colors: &crate::colors::Picks) -> Res<Built> {
     // The race hash is the checksum of the seed as it was generated, before the build's own passes.
     let race: Option<SeedFile> = crate::race::is_race(seed).then(|| seed.clone());
     crate::open_world::trade_shuffle::refuse_old(&seed.settings_string)?;
     let _rings: crate::key_rings::Scope = crate::key_rings::enter(seed);
     let (seed, cold): (SeedFile, Vec<crate::frost::Trap>) = crate::frost::prepare(&crate::key_rings::prepare(&crate::giver_test::counted(seed)))?;
     let seed: SeedFile = crate::key_rings::prepare(&seed);
-    let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook)?;
+    let b: Built = crate::slice::seed_packs::build_hooked(&seed, romfs, load, mod_name, host, hook, colors)?;
     let b: Built = crate::slice::silver_box::after(&seed, romfs, b)?;
     let b: Built = crate::slice::silver_gems::after(&seed, romfs, b)?;
     let b: Built = crate::shelf::seed::after(&seed, romfs, load, mod_name, host, b)?;
@@ -221,7 +233,13 @@ pub fn build_plan(s: &crate::settings::Settings, seed: &SeedFile) -> Res<(crate:
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>) -> Res<Built> {
+pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, hook: Option<&mut Hook>) -> Res<Built> {
+    build_data_colored(d, seed, romfs, load, mod_name, host, extra, hook, &crate::colors::Picks::new())
+}
+
+/// Carry the manual palette into the asset-writing phase while retaining the
+/// same item data, seed, and optional build hook as the ordinary entry point.
+pub(crate) fn build_data_colored(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str, host: Host, extra: &Extra, mut hook: Option<&mut Hook>, container_colors: &crate::colors::Picks) -> Res<Built> {
     let loaded = seed.settings()?;
     let p = plan(&loaded.settings)?;
     let d: Data = crate::slice::treasure::with(d, p.treasure);
@@ -977,6 +995,22 @@ pub fn build_data(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: &str,
         }
         if let Some(t) = rst.as_mut() {
             grown += crate::staging::grow_out(&mut rf, t, &o)?;
+        }
+    }
+    // Run after the game has selected chest sizes and installed any gold twins.
+    // This pass changes only placements and appearance resources.
+    if container_colors.keys().any(|id| crate::colors::containers::is_part(id)) {
+        let staged = crate::container_colors::stage(&mut rf, &work, &d, seed, &pot_ts, &size_ctx, &twins, container_colors)?;
+        if staged.count != 0 {
+            let table = match rst.as_mut() {
+                Some(table) => table,
+                None => rst.insert(rsizetable::load(&mut rf)?),
+            };
+            grown += staged.grow(&mut rf, table)?;
+            extra += staged.outputs.len();
+            for out in staged.outputs {
+                pk.write_romfs(&out.path, &out.z)?;
+            }
         }
     }
     let mut unmarked: Vec<String> = Vec::new();
@@ -1792,6 +1826,20 @@ mod tests {
         assert_eq!(n("Item_Hookshot"), 1, "{:?}", o.items);
         assert_eq!(n("Item_Longshot"), 1, "{:?}", o.items);
         assert_eq!(o.warp, Some(pair("Market_Adult", "LightPrelude")));
+    }
+
+    #[test]
+    fn starting_lullaby_and_skipped_zelda_keep_impas_shuffled_reward() {
+        let d = Data::load().unwrap();
+        let mut settings = aged("child", true);
+        settings.set("starting_songs", crate::settings::Value::set(&["zeldas_lullaby"])).unwrap();
+        let plan = plan(&settings).unwrap();
+        let mut seed = seed_of(&d, &settings);
+        let start = start_state(&d, &seed, &plan).unwrap();
+        assert!(start.items.iter().all(|actor| actor != "Item_Melody_ZeldaLullaby"));
+        seed.placements.insert("Song from Impa".to_string(), "Boomerang".to_string());
+        let start = start_state(&d, &seed, &plan).unwrap();
+        assert!(start.items.iter().any(|actor| actor == "Item_Boomerang"));
     }
 
     fn sworded(age: &str, skip: bool, shuffled: bool) -> crate::settings::Settings {

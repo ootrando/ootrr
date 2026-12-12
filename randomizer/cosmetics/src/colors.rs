@@ -1,3 +1,5 @@
+pub mod containers;
+
 use std::collections::BTreeMap as BM;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
@@ -92,7 +94,7 @@ impl Pick {
 pub fn parse_picks(pairs: &[(String, String)]) -> Res<Picks> {
     let mut out: Picks = Picks::new();
     for (k, v) in pairs {
-        if !ITEMS.iter().any(|i| i.id == k) {
+        if !ITEMS.iter().any(|i| i.id == k) && !containers::is_part(k) {
             return Err(E::Msg(format!("colors: there is no part named {k}")));
         }
         let p: Pick = Pick::parse(v).ok_or_else(|| E::Msg(format!("colors: {k} takes original, random or a #rrggbb color, not {v}")))?;

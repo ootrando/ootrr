@@ -16,6 +16,15 @@ pub fn roll(b: &Json) -> Hr<Json> {
     for (it, to) in colors::plan(c, &seed, &Picks::new()) {
         out.put(it.id, Pick::Rgb(to).id().into());
     }
+    for (group, _, _) in colors::containers::GROUPS {
+        for category in colors::containers::Category::ALL {
+            for accent in [false, true] {
+                let id = colors::containers::part_id(group, category, accent);
+                let rgb = colors::containers::roll(c, &seed, &id);
+                out.put(&id, Pick::Rgb(rgb).id().into());
+            }
+        }
+    }
     Ok(Json::obj().with("colors", out))
 }
 
@@ -28,7 +37,7 @@ mod tests {
         for s in ["random", "shared"] {
             let j: Json = roll(&Json::obj().with("style", s.into())).unwrap();
             let o: &[(String, Json)] = j.get("colors").and_then(|x| x.as_obj()).unwrap();
-            assert_eq!(o.len(), colors::ITEMS.len());
+            assert_eq!(o.len(), colors::ITEMS.len() + 2 * colors::containers::GROUPS.len() * colors::containers::Category::ALL.len());
             assert!(o.iter().all(|(_, v)| v.as_str().is_some_and(|t| t.len() == 7 && t.starts_with('#'))));
         }
         assert!(roll(&Json::obj().with("style", "neon".into())).is_err());

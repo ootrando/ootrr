@@ -21,6 +21,7 @@ pub mod boss_souls;
 pub mod calibrate;
 pub mod catalog_free;
 pub mod chest_size;
+mod container_colors;
 pub mod container;
 pub mod cow_clone;
 pub mod custom_enemies;

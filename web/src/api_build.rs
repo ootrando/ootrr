@@ -216,7 +216,9 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
         let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
-        if o.len() > colors::ITEMS.len() {
+        // Account for the two manual tones per container/reward pair alongside
+        // the ordinary cosmetic slots when bounding the request.
+        if o.len() > colors::ITEMS.len() + 2 * colors::containers::Category::ALL.len() * colors::containers::GROUPS.len() {
             return Err(refuse("Colors: too many part colors."));
         }
         for (k, x) in o {
@@ -350,7 +352,8 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     if ootrr_core::ap::build::running() {
         return Err(Fail::new(409, "An Archipelago mod is being built. Wait for it to finish, then build again."));
     }
-    let p: Plan = plan(b)?;
+    let mut p: Plan = plan(b)?;
+    let container_picks = p.cos.container_picks();
     let target: String = pathsafe::text(&p.target);
     let n: usize = p.seed.placements.len();
     // A race seed always shows its hash, drawn with the Randomizer line.
@@ -399,7 +402,9 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Read the game files and edit the chests");
-        match slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host) {
+        // Resolve manual colors while the build still knows the shuffled
+        // occupants and the final container actors.
+        match slice::edit::build_for_colored(&p.seed, &romfs, &p.load, &p.name, p.host, None, &container_picks) {
             Ok(mut built) => {
                 c.begin(if hash.is_some() { "Draw the Randomizer line and the seed hash on the title logo" } else if title { "Draw the Randomizer line under the title logo" } else { "Leave the title logo as the game's" });
                 match if title { ootrr_core::title_logo::apply_with(&built.root, &romfs, hash.as_deref()) } else { Ok(Vec::new()) } {

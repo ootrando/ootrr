@@ -262,7 +262,9 @@ pub fn build(a: &[String]) -> Res<()> {
             cos.icon = false;
         }
     }
-    let b: Built = slice::build_for(&seed, romfs, P::new(load), name, host)?;
+    // Container picks need the seed’s placement mapping. The post-build
+    // cosmetic pass below can still handle the ordinary character colors.
+    let b: Built = slice::edit::build_for_colored(&seed, romfs, P::new(load), name, host, None, &cos.container_picks())?;
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
     if cos.title {

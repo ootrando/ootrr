@@ -184,6 +184,86 @@ pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
     Ok(n)
 }
 
+/// Recolors a swizzled ASTC surface using normalized atlas coordinates. Evaluate
+/// the mask in each mip's own coordinates so the pattern survives distance LODs.
+pub fn atlas(b: &mut [u8], paint: impl Fn([u8; 3], f32, f32) -> [u8; 3]) -> Res<Count> {
+    use crate::tex::swizzle;
+    let textures = bntx::parse(b)?;
+    let mips = bntx::mip_starts(b)?;
+    let tables = Tables::new();
+    let mut count = Count::default();
+    for (texture, starts) in textures.iter().zip(mips) {
+        let Some(Kind::Astc(cw, ch)) = surface::kind(texture.fmt) else {
+            return Err(Error::Format("atlas repaint requires ASTC"));
+        };
+        let shape = Shape::new(cw, ch);
+        let srgb = texture.fmt & 0xff == 6;
+        let mut texels = [[0; 4]; MAX_TEXELS];
+        for (mip, start) in starts.iter().copied().enumerate() {
+            let width = (texture.w >> mip).max(1);
+            let height = (texture.h >> mip).max(1);
+            let wb = width.div_ceil(cw);
+            let hb = height.div_ceil(ch);
+            let mut gobs = texture.gobs;
+            while gobs > 1 && hb <= 4 * gobs {
+                gobs /= 2;
+            }
+            let end = starts
+                .get(mip + 1)
+                .copied()
+                .unwrap_or(texture.off + texture.size);
+            let data = b
+                .get_mut(start..end)
+                .ok_or(Error::Format("atlas repaint: invalid mip bounds"))?;
+            for by in 0..hb {
+                for bx in 0..wb {
+                    let address = swizzle::addr(bx, by, wb, gobs);
+                    let block = data
+                        .get_mut(address..address + 16)
+                        .ok_or(Error::Format("atlas repaint: block is outside mip"))?;
+                    let original: [u8; 16] = (*block).try_into().unwrap();
+                    count.blocks += 1;
+                    if !astc::decode_block(&original, cw, ch, srgb, &mut texels) {
+                        count.skipped += 1;
+                        continue;
+                    }
+                    let u = |x: usize| ((bx * cw + x).min(width - 1) as f32 + 0.5) / width as f32;
+                    let v = |y: usize| ((by * ch + y).min(height - 1) as f32 + 0.5) / height as f32;
+                    let mut changed = false;
+                    for (index, pixel) in texels[..cw * ch].iter_mut().enumerate() {
+                        let original = [pixel[0], pixel[1], pixel[2]];
+                        let color = paint(original, u(index % cw), v(index / cw));
+                        changed |= color != original;
+                        pixel[..3].copy_from_slice(&color);
+                    }
+                    // Preserve the original compressed block when its region
+                    // has no color pick, including at smaller mip levels.
+                    if !changed {
+                        continue;
+                    }
+                    let mut first = original;
+                    recolor_sized(&mut first, cw, ch, &tables, &|color| {
+                        paint(color, u(cw / 2), v(ch / 2))
+                    });
+                    let out = encode::encode(
+                        &texels[..cw * ch],
+                        &original,
+                        &first,
+                        srgb,
+                        &shape,
+                        &tables,
+                    );
+                    if out != original {
+                        block.copy_from_slice(&out);
+                        count.changed += 1;
+                    }
+                }
+            }
+        }
+    }
+    Ok(count)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

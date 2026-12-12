@@ -34,18 +34,31 @@ pub fn info(sh: &Shared) -> Json {
 
 /// The parts the Cosmetics page offers a colour for, in page order.
 pub fn color_parts() -> Json {
-    Json::Arr(
-        colors::ITEMS
-            .iter()
-            .map(|i| {
-                let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
-                match i.parent {
-                    Some(p) => j.with("parent", p.into()),
-                    None => j,
-                }
-            })
-            .collect(),
-    )
+    let mut parts: Vec<Json> = colors::ITEMS
+        .iter()
+        .map(|i| {
+            let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
+            match i.parent {
+                Some(p) => j.with("parent", p.into()),
+                None => j,
+            }
+        })
+        .collect();
+    // Container slots use the existing picker and start locked to the default palette.
+    for (kind, group, accent) in colors::containers::GROUPS {
+        for category in colors::containers::Category::ALL {
+            for (trim, tone) in [(false, "Body"), (true, accent)] {
+                parts.push(Json::obj()
+                    .with("id", colors::containers::part_id(kind, category, trim).into())
+                    .with("group", group.into())
+                    .with("label", format!("{} · {tone}", category.label()).into())
+                    .with("default_locked", Json::Bool(true))
+                    .with("default_color", colors::containers::default_color(kind, category, trim)
+                        .map(|rgb| colors::Pick::Rgb(rgb).id()).unwrap_or_else(|| "original".to_string()).into()));
+            }
+        }
+    }
+    Json::Arr(parts)
 }
 
 fn gaps(p: &Preset) -> Vec<String> {

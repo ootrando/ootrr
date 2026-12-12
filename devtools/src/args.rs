@@ -4,7 +4,7 @@ use ootrr_core::error::{Error, Res};
 
 use crate::serve::PORT;
 
-pub const USAGE: &str = "usage: ootrr-devtools [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--longshot-mod <folder>] [--data <folder>] [--export-to <worktree>] [--port <number>] [--no-browser] [--no-live]";
+pub const USAGE: &str = "usage: ootrr-devtools [--serve] [<game folder or package>] [--update <folder or package>] [--mod <folder>]... [--longshot-mod <folder>] [--data <folder>] [--export-to <worktree>] [--port <number>] [--no-browser] [--no-live]";
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Args {
@@ -18,6 +18,7 @@ pub struct Args {
     pub quiet: bool,
     pub stdio: bool,
     pub no_live: bool,
+    pub serve: bool,
 }
 
 impl Args {
@@ -36,6 +37,7 @@ impl Args {
                 "--no-browser" => a.quiet = true,
                 "--stdio" => a.stdio = true,
                 "--no-live" => a.no_live = true,
+                "--serve" => a.serve = true,
                 g if !g.starts_with("--") && a.game.is_none() => a.game = Some(PB::from(g)),
                 _ => return Err(Error::Format(USAGE)),
             }
@@ -55,7 +57,7 @@ mod tests {
     #[test]
     fn the_game_the_update_and_the_mods_are_told_apart() {
         let a: Args = parse("g --mod a --mod b --update u --port 5 --no-browser").unwrap();
-        assert_eq!(a, Args { game: Some("g".into()), update: Some("u".into()), mods: vec!["a".into(), "b".into()], longshot_mod: None, data: None, export_to: None, port: 5, quiet: true, stdio: false, no_live: false });
+        assert_eq!(a, Args { game: Some("g".into()), update: Some("u".into()), mods: vec!["a".into(), "b".into()], longshot_mod: None, data: None, export_to: None, port: 5, quiet: true, stdio: false, no_live: false, serve: false });
         assert_eq!(parse("--longshot-mod m").unwrap().longshot_mod, Some("m".into()));
         assert!(parse("--longshot-mod").is_err());
         assert_eq!(parse("--data d").unwrap().data, Some("d".into()));
@@ -71,5 +73,17 @@ mod tests {
         for t in ["g h", "--mod", "--port x", "--port 70000", "--what", "--mod --port 1"] {
             assert!(parse(t).is_err(), "{t}");
         }
+    }
+
+    #[test]
+    fn serve_and_services_args_parse_without_breaking_existing_flags() {
+        let s: Args = parse("--serve").unwrap();
+        assert_eq!(s, Args { port: PORT, serve: true, ..Args::default() });
+        let sp: Args = parse("--serve --port 47840 --no-browser").unwrap();
+        assert_eq!(sp, Args { port: 47840, quiet: true, serve: true, ..Args::default() });
+        let svc: Args = parse("game/romfs --longshot-mod modkit --data gs --port 47840 --no-browser").unwrap();
+        assert_eq!(svc, Args { game: Some("game/romfs".into()), longshot_mod: Some("modkit".into()), data: Some("gs".into()), port: 47840, quiet: true, serve: false, ..Args::default() });
+        assert!(parse("--stdio").unwrap().stdio);
+        assert!(USAGE.contains("[--serve]"));
     }
 }

@@ -10,7 +10,7 @@ const GS_MODES = [["off", "Off", "0/Esc"], ["wall", "Wall", "1"], ["ground", "Gr
 const GS_MODE_KEYS = { "0": "off", "1": "wall", "2": "ground", "3": "crate", "4": "tree" };
 const GS = { open: false, st: null, why: "", busy: false, mapName: "", mapData: null, mapWhy: "", mapBusy: false,
   mode: "off", autoAttach: true, glow: false, placeArea: "",
-  work: null, base: "", version: "", checks: {}, sel: "", vsel: "", repick: false, said: null, seq: 0,
+  work: null, base: "", version: "", checks: {}, autoRegions: new Set(), manualRegions: new Set(), allRegions: [], sel: "", vsel: "", repick: false, said: null, seq: 0,
   statePromise: null, undo: [], redo: [], markKey: "", markAt: 0, timers: {}, armed: false, armTimer: 0, keysOpen: false, helpOpen: false, scrollSel: false, mapChecking: false, spawning: false };
 
 const gsR3 = v => Math.round(v * 1000) / 1000;
@@ -96,7 +96,10 @@ function gsUndo() { gsRestore(GS.undo, GS.redo, "undo"); }
 function gsRedo() { gsRestore(GS.redo, GS.undo, "redo"); }
 
 function gsLoad() {
-  if (!GS.statePromise) GS.statePromise = gsLoadRun().finally(() => { GS.statePromise = null; });
+  if (!GS.statePromise) {
+    const p = gsLoadRun().finally(() => { if (GS.statePromise === p) GS.statePromise = null; });
+    GS.statePromise = p;
+  }
   return GS.statePromise;
 }
 
@@ -110,7 +113,7 @@ async function gsLoadRun() {
     if (!GS.work || !gsDirty()) {
       GS.work = JSON.parse(JSON.stringify(st.positions));
       GS.base = st.migrated ? "" : JSON.stringify(GS.work);
-      GS.version = st.version; GS.checks = {};
+      GS.version = st.version; GS.checks = {}; GS.autoRegions.clear(); GS.manualRegions.clear();
       GS.undo = []; GS.redo = []; GS.markKey = "";
       if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
     }
@@ -124,16 +127,21 @@ async function gsLoadRun() {
 
 async function gsMapLoad() {
   if (!GS.open || !S.map || !GS.st || !GS.st.game || GS.mapBusy || GS.mapName === S.map.name) return;
-  const name = S.map.name;
+  const name = S.map.name, seq = GS.seq;
   GS.mapName = name; GS.mapBusy = true; GS.mapWhy = "";
   if (!GS.mapData || GS.mapData.map !== name) GS.placeArea = "";
   try {
     const j = await get("/api/gs/map?name=" + encodeURIComponent(name));
-    if (S.map && S.map.name === name) GS.mapData = j;
+    if (seq !== GS.seq) return;
+    if (S.map && S.map.name === name) {
+      GS.mapData = j;
+      if (j && Array.isArray(j.all_regions) && j.all_regions.length) GS.allRegions = j.all_regions;
+    }
   } catch (e) {
+    if (seq !== GS.seq) return;
     GS.mapData = null; GS.mapWhy = `Skulltulas of ${name} can't be read: ${e.message}`;
   }
-  GS.mapBusy = false;
+  if (seq === GS.seq) GS.mapBusy = false;
   gsShow(); touch();
   gsAutoCheck();
 }
@@ -145,12 +153,62 @@ function gsBadge() {
 
 function gsDisarm() { GS.armed = false; clearTimeout(GS.armTimer); GS.armTimer = 0; }
 
+function gsClose() {
+  if (!GS.open) return;
+  GS.open = false; GS.mode = "off"; GS.repick = false; gsDisarm();
+  gsBadge(); gsShow();
+  if (typeof touch === "function") touch();
+}
+
 function gsToggle() {
-  GS.open = !GS.open;
-  if (GS.open && typeof EM !== "undefined" && EM.open) $("em-btn").click();
-  if (GS.open) { if (!GS.st) gsLoad(); else { GS.mapName = ""; gsMapLoad(); } }
-  else { GS.mode = "off"; GS.repick = false; gsDisarm(); }
-  gsShow(); touch();
+  const next = !GS.open;
+  if (next) {
+    if (typeof EM !== "undefined" && EM.open && $("em-btn")) $("em-btn").click();
+    if (typeof svClose === "function") svClose();
+    GS.open = true;
+    if (!GS.st) gsLoad(); else { GS.mapName = ""; gsMapLoad(); }
+    gsShow();
+    if (typeof touch === "function") touch();
+  } else {
+    gsClose();
+  }
+}
+
+function gsReload() {
+  gsDisarm();
+  for (const k of Object.keys(GS.timers)) clearTimeout(GS.timers[k]);
+  GS.timers = {};
+  GS.seq++;
+  GS.statePromise = null;
+  GS.st = null;
+  GS.why = "";
+  GS.busy = false;
+  GS.mapName = "";
+  GS.mapData = null;
+  GS.mapWhy = "";
+  GS.mapBusy = false;
+  GS.mode = "off";
+  GS.placeArea = "";
+  GS.work = null;
+  GS.base = "";
+  GS.version = "";
+  GS.checks = {};
+  GS.autoRegions.clear();
+  GS.manualRegions.clear();
+  GS.allRegions = [];
+  GS.sel = "";
+  GS.vsel = "";
+  GS.repick = false;
+  GS.said = null;
+  GS.undo = [];
+  GS.redo = [];
+  GS.markKey = "";
+  GS.markAt = 0;
+  GS.mapChecking = false;
+  if (GS.open) return gsLoad();
+  gsBadge(); gsShow();
+  if (typeof touch === "function") touch();
+  return Promise.resolve();
 }
 
 function gsPill(text, cls, title) { return el("span", { className: "gs-pill " + (cls || ""), textContent: text, title: title || "" }); }
@@ -295,7 +353,20 @@ function gsFocus(p) {
   S.t = p.slice(); if (S.mode !== "orbit") { S.mode = "orbit"; modeShow(); } S.d = Math.min(S.d, 14); changed();
 }
 
-function gsLogicFor(s) { return { kind: "gs_pool", id: s.id, label: s.label || s.id, region: s.region || "" }; }
+function gsRoomRegions(s) {
+  const chk = gsCheckOf(s);
+  if (chk && chk.res && Array.isArray(chk.res.room_regions)) return chk.res.room_regions.slice();
+  const rr = gsOnMap(s) && GS.mapData && GS.mapData.room_regions;
+  if (!rr) return [];
+  if (s.room !== undefined && s.room !== null) return Array.isArray(rr[String(s.room)]) ? rr[String(s.room)].slice() : [];
+  const keys = Object.keys(rr);
+  if (keys.length === 1 && keys[0] === "null" && Array.isArray(rr["null"])) return rr["null"].slice();
+  return [];
+}
+
+function gsLogicFor(s) {
+  return { kind: "gs_pool", id: s.id, label: s.label || s.id, region: s.region || "", room_regions: gsRoomRegions(s) };
+}
 
 function gsGoSpot(s) {
   GS.sel = s.id; GS.vsel = ""; GS.scrollSel = true;
@@ -346,7 +417,15 @@ function gsNewId(area) {
 
 function gsNearRegion(area, at) {
   let best = "", bd = Infinity;
-  if (GS.mapData) for (const k of GS.mapData.skulltulas) if (k.area === area && k.region) { const d = gsDist(k.pos, at); if (d < bd) { bd = d; best = k.region; } }
+  if (GS.mapData && Array.isArray(GS.mapData.region_points) && GS.mapData.region_points.length) {
+    for (const p of GS.mapData.region_points) {
+      if (!p || !p.region || !Array.isArray(p.pos)) continue;
+      const d = gsDist(p.pos, at);
+      if (d < bd) { bd = d; best = p.region; }
+    }
+    if (best) return best;
+  }
+  if (GS.mapData) for (const k of GS.mapData.skulltulas || []) if (k.area === area && k.region) { const d = gsDist(k.pos, at); if (d < bd) { bd = d; best = k.region; } }
   if (best) return best;
   const a = gsArea(area);
   return a && a.regions.length ? a.regions[0] : "";
@@ -414,6 +493,7 @@ function gsPlace(h, box) {
     Object.assign(cur, place);
     if (!GS.mapData.files.includes(cur.file)) { cur.file = GS.mapData.default_file; cur.area = area; delete cur.room; }
     for (const o of cur.obstacles || []) if (GS_LOCK_KINDS.includes(o.kind)) o.at = cur.to.slice();
+    if (!GS.manualRegions.has(cur.id)) GS.autoRegions.add(cur.id);
     GS.repick = false;
     gsSay(`Moved ${cur.label} to ${two(cur.to)}.`);
     gsEdited(cur); gsShow();
@@ -426,6 +506,7 @@ function gsPlace(h, box) {
   if (!s.region) delete s.region;
   if (gsAutoNight(area)) s.nocturnal = true;
   GS.work.pool.push(s);
+  GS.autoRegions.add(s.id);
   GS.sel = s.id; GS.vsel = ""; GS.scrollSel = true;
   if (typeof lwSelect === "function") lwSelect(gsLogicFor(s));
   gsSay(`Added ${s.label} (${gsTypeLabel(s)}) at ${two(s.to)}. Delete removes it; its rule badge opens Logic.`);
@@ -436,6 +517,8 @@ function gsDelete(id) {
   const s = gsSpot(id); if (!s) return;
   gsMark();
   GS.work.pool = GS.work.pool.filter(x => x.id !== id);
+  GS.autoRegions.delete(id);
+  GS.manualRegions.delete(id);
   delete GS.checks[id]; clearTimeout(GS.timers[id]); delete GS.timers[id];
   if (GS.sel === id) { GS.sel = ""; GS.repick = false; }
   const t = gsTally(s.area);
@@ -493,19 +576,44 @@ function gsBaseRoom(id, sig, room) {
 async function gsCheck(id) {
   const s = gsSpot(id); if (!s || !gsOnMap(s)) return null;
   const sig = gsSig(s);
+  const hadRes = !!(GS.checks[id] && GS.checks[id].res);
   clearTimeout(GS.timers[id]); delete GS.timers[id];
   GS.checks[id] = { sig, busy: true };
   gsPaintSpot(id);
-  const ask = Object.assign({}, s); delete ask.room;
+  const ask = Object.assign({}, s);
+  delete ask.room;
+  if (!(ask.region || "").trim()) delete ask.region;
   let res;
   try { res = await post("/api/gs/check-spot", { map: S.map.name, spot: ask }); }
   catch (e) { res = { ok: false, errors: [e.message], warnings: [] }; }
   if (!GS.checks[id] || GS.checks[id].sig !== sig) return res;
+  if (res && Array.isArray(res.all_regions) && res.all_regions.length) GS.allRegions = res.all_regions;
   GS.checks[id] = { sig, res };
   const now = gsSpot(id);
-  if (now && gsSig(now) === sig && res.room !== undefined) {
-    if (res.room === null) { if (now.room !== undefined) { delete now.room; gsBaseRoom(id, sig, null); gsBadge(); gsFootPaint(); } }
-    else if (now.room !== res.room) { now.room = res.room; gsBaseRoom(id, sig, res.room); gsBadge(); gsFootPaint(); }
+  if (now && gsSig(now) === sig) {
+    let changedRoom = false, changedRegion = false;
+    if (res.room !== undefined) {
+      if (res.room === null) { if (now.room !== undefined) { delete now.room; gsBaseRoom(id, sig, null); changedRoom = true; } }
+      else if (now.room !== res.room) { now.room = res.room; gsBaseRoom(id, sig, res.room); changedRoom = true; }
+    }
+    const inf = typeof res.inferred_region === "string" ? res.inferred_region.trim() : "";
+    if (inf && (!(now.region || "").trim() || GS.autoRegions.has(now.id))) {
+      if (now.region !== inf) { now.region = inf; changedRegion = true; }
+      GS.autoRegions.delete(now.id);
+      GS.checks[id] = { sig: gsSig(now), res };
+    }
+    if (changedRegion) {
+      if (GS.sel === now.id && typeof lwSelect === "function") lwSelect(gsLogicFor(now));
+      gsBadge(); gsShow();
+      if (typeof touch === "function") touch();
+      return res;
+    }
+    if (changedRoom || (GS.sel === now.id && !hadRes)) {
+      if (GS.sel === now.id && typeof lwSelect === "function") lwSelect(gsLogicFor(now));
+      gsBadge();
+      if (GS.sel === now.id) { gsShow(); return res; }
+      gsFootPaint();
+    }
   }
   gsPaintSpot(id);
   return res;
@@ -543,6 +651,8 @@ async function gsCheckMap() {
 
 function gsRuleSaved(id, region) {
   const s = gsSpot(id); if (!s) return;
+  GS.autoRegions.delete(id);
+  GS.manualRegions.add(id);
   if (region && s.region !== region) {
     gsMark(); s.region = region;
     gsSay(`${s.label} is now in region ${region}. Save to write it to gs_positions.json too.`);
@@ -694,7 +804,46 @@ function gsSpotCard(s) {
   night.addEventListener("change", () => { gsMark(); if (night.checked) s.nocturnal = true; else delete s.nocturnal; gsEdited(s); gsShow(); });
   card.append(el("div", { className: "row" }, el("span", { className: "soft gs-k", textContent: "area" }), areaSel, el("label", { title: "Spawn the nocturnal Gold Skulltula (only out at night). Its logic rule should then need Night." }, night, el("span", { textContent: "nocturnal" }))));
   const a = gsArea(s.area);
-  if (a && s.region && !a.regions.includes(s.region)) card.append(el("div", { className: "warn", textContent: `${s.region} is not one of ${s.area}'s regions (${a.regions.join(", ")}). Change it in the Logic window.` }));
+  const chk = gsCheckOf(s);
+  const roomRegs = gsRoomRegions(s);
+  const allRegions = (chk && chk.res && Array.isArray(chk.res.all_regions) && chk.res.all_regions.length)
+    ? chk.res.all_regions
+    : (GS.mapData && Array.isArray(GS.mapData.all_regions) && GS.mapData.all_regions.length)
+      ? GS.mapData.all_regions
+      : (GS.allRegions || []);
+  const curReg = (s.region || "").trim();
+  const uniq = xs => { const out = []; for (const x of xs || []) if (typeof x === "string" && x.trim() && !out.includes(x)) out.push(x); return out; };
+  const roomList = uniq(roomRegs), areaList = uniq(a ? a.regions : []), allList = uniq(allRegions);
+  const knownOpts = new Set([...roomList, ...areaList, ...allList]);
+  const regSel = el("select", { style: "flex:1; min-width:0", title: "The OoTR World region for this spot" });
+  regSel.dataset.gsf = `${s.id}:region`;
+  if (!curReg) regSel.append(el("option", { value: "", textContent: "pick a region" }));
+  else if (!knownOpts.has(curReg)) regSel.append(el("option", { value: curReg, textContent: allList.length ? `${curReg} (not in World)` : curReg }));
+  if (roomList.length) regSel.append(el("optgroup", { label: "This room" }, ...roomList.map(r => el("option", { value: r, textContent: r }))));
+  if (areaList.length) regSel.append(el("optgroup", { label: `Area (${s.area})` }, ...areaList.map(r => el("option", { value: r, textContent: r }))));
+  if (allList.length) regSel.append(el("optgroup", { label: "All World regions" }, ...allList.map(r => el("option", { value: r, textContent: r }))));
+  regSel.value = curReg;
+  regSel.addEventListener("change", () => {
+    gsMark();
+    s.region = regSel.value;
+    GS.autoRegions.delete(s.id);
+    GS.manualRegions.add(s.id);
+    gsEdited(s);
+    gsShow();
+  });
+  card.append(el("div", { className: "row" }, el("span", { className: "soft gs-k", textContent: "region" }), regSel));
+  if (!curReg) {
+    card.append(el("div", { className: "warn", textContent: "Pick a World region before saving" }));
+  } else {
+    const badReg = allList.length ? !allList.includes(curReg) : (a && !a.regions.includes(curReg));
+    if (badReg) {
+      const why = allList.length
+        ? `${curReg} is not a region of World/*.json. Pick a valid region above or in the Logic window.`
+        : `${curReg} is not one of ${s.area}'s regions (${a.regions.join(", ")}). Change it above or in the Logic window.`;
+      card.append(el("div", { className: "warn", textContent: why }));
+    }
+    if (roomList.length > 1) card.append(el("div", { className: "soft", textContent: `${roomList.length} regions in room — override if needed` }));
+  }
   if (s.attach_hash) {
     const clr = el("button", { textContent: "Clear attach", title: "Make this a new crate or tree at the same spot" });
     clr.addEventListener("click", () => { gsMark(); delete s.attach_hash; s.facing = s.facing || 0; gsEdited(s); gsShow(); });
@@ -776,7 +925,7 @@ function gsRevertClick() {
   }
   gsDisarm();
   gsMark();
-  GS.work = JSON.parse(GS.base || JSON.stringify(GS.st.positions)); GS.repick = false; GS.markKey = "";
+  GS.work = JSON.parse(GS.base || JSON.stringify(GS.st.positions)); GS.repick = false; GS.markKey = ""; GS.autoRegions.clear(); GS.manualRegions.clear();
   if (GS.sel && !gsSpot(GS.sel)) GS.sel = "";
   gsBadge(); gsSay("Reverted to the saved file. Ctrl+Z brings the changes back."); touch();
   gsAutoCheck();
@@ -806,13 +955,27 @@ function gsFoot() {
 async function gsSave() {
   if (GS.busy || !GS.work) return;
   gsDisarm();
+  const missing = gsPool().find(s => !(s.region || "").trim());
+  if (missing) {
+    GS.sel = missing.id;
+    GS.vsel = "";
+    GS.scrollSel = true;
+    const where = !gsOnMap(missing) && missing.file ? ` on ${gsMapOfFile(missing.file)}` : "";
+    const msg = `Cannot save: ${missing.label || missing.id}${where} has no region. Pick a World region first.`;
+    GS.said = { text: msg, bad: true };
+    if (typeof toast === "function") toast(msg);
+    gsShow();
+    if (typeof touch === "function") touch();
+    return;
+  }
   GS.busy = true; gsSay("Saving...");
   try {
     const r = await post("/api/gs/save", { version: GS.version, note: GS.work.note, pool: GS.work.pool, excluded_vanilla: GS.work.excluded_vanilla });
     GS.work = JSON.parse(JSON.stringify(r.positions)); GS.base = JSON.stringify(GS.work); GS.version = r.version; GS.markKey = "";
+    GS.autoRegions.clear();
     if (GS.st) GS.st.migrated = false;
     const w = r.warnings || [];
-    toast(`Saved to ${r.saved_path}${w.length ? `, ${gsPlural(w.length, "warning")}` : ""}`);
+    if (typeof toast === "function") toast(`Saved to ${r.saved_path}${w.length ? `, ${gsPlural(w.length, "warning")}` : ""}`);
     GS.said = { text: w.length ? "Saved with warnings:\n" + w.join("\n") : `Saved to ${r.saved_path}.`, bad: w.length > 0 };
     GS.mapName = ""; gsMapLoad();
   } catch (e) {
@@ -823,11 +986,11 @@ async function gsSave() {
 }
 
 function gsShow() {
+  gsBadge();
   const btn = $("gs-btn"), panel = $("gs-panel");
   if (!btn || !panel) return;
   btn.classList.toggle("on", GS.open);
   panel.className = GS.open ? "open" : "";
-  gsBadge();
   if (!GS.open) return;
   const act = document.activeElement, keep = panel.scrollTop;
   const fk = act && panel.contains(act) && act.dataset ? act.dataset.gsf || "" : "";
@@ -998,32 +1161,37 @@ function gsStep(dir) {
   gsGoSpot(s);
 }
 
-document.addEventListener("keydown", e => {
-  if (!GS.open || (document.body.dataset.tab || "map") !== "map") return;
-  const lwin = $("logic-win");
-  if (lwin && lwin.contains(e.target)) return;
-  const k = (e.key || "").toLowerCase(), mod = e.ctrlKey || e.metaKey;
-  if (mod && !e.altKey && k === "s") {
-    e.preventDefault();
-    const a = document.activeElement;
-    if (a && gsTyping(a)) a.blur();
-    if (gsDirty()) gsSave(); else gsSay("Nothing to save: there are no unsaved changes.");
-    return;
-  }
-  if (gsTyping(e.target)) return;
-  if (mod && !e.altKey && (k === "z" || k === "y")) {
-    e.preventDefault();
-    if (k === "y" || e.shiftKey) gsRedo(); else gsUndo();
-    return;
-  }
-  if (mod || e.altKey) return;
-  if (e.key === "Escape") { if (GS.mode !== "off" || GS.repick) gsSetMode("off"); return; }
-  if ((e.key === "Delete" || e.key === "Backspace") && GS.sel && gsSpot(GS.sel)) { e.preventDefault(); gsDelete(GS.sel); return; }
-  if (e.repeat) return;
-  if (Object.prototype.hasOwnProperty.call(GS_MODE_KEYS, e.key)) { e.preventDefault(); gsSetMode(GS_MODE_KEYS[e.key]); }
-  else if (e.key === "[") { e.preventDefault(); gsStep(-1); }
-  else if (e.key === "]") { e.preventDefault(); gsStep(1); }
-  else if (e.key === "?") { e.preventDefault(); GS.helpOpen = !GS.helpOpen; gsShow(); }
-});
-window.addEventListener("beforeunload", e => { if (gsDirty()) { e.preventDefault(); e.returnValue = ""; } });
-$("gs-btn").addEventListener("click", gsToggle);
+if (typeof document !== "undefined") {
+  document.addEventListener("keydown", e => {
+    if (!GS.open || (document.body.dataset.tab || "map") !== "map") return;
+    const lwin = $("logic-win");
+    if (lwin && lwin.contains(e.target)) return;
+    const k = (e.key || "").toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.altKey && k === "s") {
+      e.preventDefault();
+      const a = document.activeElement;
+      if (a && gsTyping(a)) a.blur();
+      if (gsDirty()) gsSave(); else gsSay("Nothing to save: there are no unsaved changes.");
+      return;
+    }
+    if (gsTyping(e.target)) return;
+    if (mod && !e.altKey && (k === "z" || k === "y")) {
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) gsRedo(); else gsUndo();
+      return;
+    }
+    if (mod || e.altKey) return;
+    if (e.key === "Escape") { if (GS.mode !== "off" || GS.repick) gsSetMode("off"); return; }
+    if ((e.key === "Delete" || e.key === "Backspace") && GS.sel && gsSpot(GS.sel)) { e.preventDefault(); gsDelete(GS.sel); return; }
+    if (e.repeat) return;
+    if (Object.prototype.hasOwnProperty.call(GS_MODE_KEYS, e.key)) { e.preventDefault(); gsSetMode(GS_MODE_KEYS[e.key]); }
+    else if (e.key === "[") { e.preventDefault(); gsStep(-1); }
+    else if (e.key === "]") { e.preventDefault(); gsStep(1); }
+    else if (e.key === "?") { e.preventDefault(); GS.helpOpen = !GS.helpOpen; gsShow(); }
+  });
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", e => { if (gsDirty()) { e.preventDefault(); e.returnValue = ""; } });
+  window.GSStudio = { reload: gsReload };
+}
+if (typeof $ === "function" && $("gs-btn")) $("gs-btn").addEventListener("click", gsToggle);

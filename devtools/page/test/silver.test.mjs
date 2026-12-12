@@ -114,11 +114,50 @@ test("svApply handles R bumper switch placement according to timed flag", () => 
   const r2 = ctx.svApply(timed, { seq: 5, button: "R", pos: [1.5, 2.25, 3.75], yaw: -45.125, map: "KokiriForest_Child" });
   assert.equal(r2.changed, true);
   assert.equal(r2.warn, "");
-  assert.deepEqual(JSON.parse(JSON.stringify(r2.rec.switch)), { pos: [1.5, 2.25, 3.75], yaw: -45.125 });
+  assert.deepEqual(Array.from(r2.rec.switch.pos), [1.5, 2.25, 3.75]);
+  assert.equal(r2.rec.switch.yaw, -0.78758);
 
-  const r3 = ctx.svApply(timed, { seq: 6, button: "R", pos: [4, 5, 6], yaw: null, map: "KokiriForest_Child" });
+  const r180 = ctx.svApply(timed, { seq: 6, button: "R", pos: [1, 2, 3], yaw: 180, map: "KokiriForest_Child" });
+  assert.equal(r180.changed, true);
+  assert.ok(Math.abs(r180.rec.switch.yaw - Math.PI) < 1e-6);
+
+  const r45 = ctx.svApply(timed, { seq: 7, button: "R", pos: [1, 2, 3], yaw: -45.1, map: "KokiriForest_Child" });
+  assert.equal(r45.changed, true);
+  assert.equal(Math.round(r45.rec.switch.yaw * 1000) / 1000, -0.787);
+
+  const r3 = ctx.svApply(timed, { seq: 8, button: "R", pos: [4, 5, 6], yaw: null, map: "KokiriForest_Child" });
   assert.equal(r3.changed, true);
   assert.deepEqual(JSON.parse(JSON.stringify(r3.rec.switch)), { pos: [4, 5, 6], yaw: 0 });
+});
+
+test("svGameSetPayload converts switch.yaw from radians to degrees and honors resetEvents", () => {
+  const ctx = loadSilver();
+  const piPayload = ctx.svGameSetPayload(baseRec({
+    timed: true,
+    switch: { pos: [1, 2, 3], yaw: Math.PI }
+  }), false);
+  assert.equal(piPayload.op, "set");
+  assert.deepEqual(JSON.parse(JSON.stringify(piPayload.switch)), { pos: [1, 2, 3], yaw: 180 });
+  assert.equal("reset_events" in piPayload, false);
+
+  const negPayload = ctx.svGameSetPayload(baseRec({
+    timed: true,
+    switch: { pos: [1, 2, 3], yaw: -0.787143 }
+  }), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(negPayload.switch)), { pos: [1, 2, 3], yaw: -45.1 });
+  assert.equal(negPayload.reset_events, true);
+
+  const zeroPayload = ctx.svGameSetPayload(baseRec({
+    timed: true,
+    switch: { pos: [1, 2, 3], yaw: -0 }
+  }), false);
+  assert.equal(Object.is(zeroPayload.switch.yaw, 0), true);
+
+  const untimedPayload = ctx.svGameSetPayload(baseRec({
+    timed: false,
+    switch: { pos: [1, 2, 3], yaw: 1.5 }
+  }), false);
+  assert.equal(untimedPayload.switch, null);
 });
 
 test("svApply ignores pos null and wrong map family while allowing matching age variant", () => {
@@ -202,7 +241,7 @@ test("svSavePayload builds create and update payloads for POST /api/silver-rooms
 test("svRoomFromGate, svRoomFromChest, and svFormatErr follow schema defaults and error formatting", () => {
   const ctx = loadSilver();
   const existing = {
-    "KokiriForest_Child/gate_06": { label: "Deku Path" }
+    "KokiriForest_Child/gate_06": { label: "  Deku Path  " }
   };
   const gDraft = ctx.svRoomFromGate("KokiriForest_Child", "extra/gate_06", { room: null, barrier: { name: "Deku Path" } }, existing);
   assert.equal(gDraft.key, "KokiriForest_Child/gate_06_2");
@@ -307,4 +346,107 @@ test("svPoll survives transient warp-busy 409 and svOnMapChange/svClose clean up
   assert.equal(ctx.SV.open, false);
   assert.equal(ctx.SV.editing, false);
   assert.equal(calls.filter(c => c.op === "off").length, offBefore + 1);
+});
+
+test("svSelectRoom, svNewFromGate, and svNewFromChest serialize live sync, reset events, and surface errors", async () => {
+  const sent = [];
+  let releaseFirst = null;
+  let nextReply = { ok: true, next: 9, lost: 2 };
+  let nextStatus = 200;
+  const ctx = loadSilver({
+    $: () => null,
+    touch: () => {},
+    document: { body: { dataset: { tab: "map" } } },
+    S: { map: { name: "KokiriForest_Child" } },
+    fetch: async (_url, opts) => {
+      const body = JSON.parse(opts.body);
+      sent.push(body);
+      if (sent.length === 1) {
+        await new Promise(resolve => { releaseFirst = resolve; });
+      }
+      return { ok: nextStatus >= 200 && nextStatus < 300, status: nextStatus, async json() { return nextReply; } };
+    }
+  });
+  ctx.SV.editing = true;
+  ctx.SV.rooms = {
+    "KokiriForest_Child/room_a": baseRec({ label: "Room A", spots: [[1, 0, 0]] }),
+    "KokiriForest_Child/room_b": baseRec({ label: "Room B", spots: [[9, 8, 7]], timed: true, switch: { pos: [2, 3, 4], yaw: Math.PI } })
+  };
+  ctx.SV.revs = { "KokiriForest_Child/room_a": "ra", "KokiriForest_Child/room_b": "rb" };
+  ctx.SV.rec = baseRec({ spots: [[1, 0, 0]] });
+
+  const p1 = ctx.svSyncGame();
+  const pSelect = ctx.svSelectRoom("KokiriForest_Child/room_b", false);
+  assert.equal(sent.length, 1);
+  releaseFirst();
+  await Promise.all([p1, pSelect]);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].reset_events, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[1].spots)), [[9, 8, 7]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[1].switch)), { pos: [2, 3, 4], yaw: 180 });
+  assert.equal(ctx.SV.since, 8);
+  assert.equal(ctx.SV.lastLost, 2);
+
+  nextReply = { ok: true, next: 4, lost: 1 };
+  await ctx.svNewFromGate("extra/gate_01", { room: 2, barrier: { name: "Forest Gate" } });
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].reset_events, true);
+  assert.equal(ctx.SV.since, 3);
+  assert.equal(ctx.SV.lastLost, 1);
+
+  nextStatus = 502;
+  nextReply = { error: "silver command failed" };
+  await ctx.svNewFromChest({ hash: "16757992849254467386", gyaml: "Obj_TBox_A_01", room: 3 });
+  assert.equal(sent.length, 4);
+  assert.equal(sent[3].reset_events, true);
+  assert.equal(ctx.SV.said.bad, true);
+  assert.match(ctx.SV.said.text, /Wireframe sync failed: silver command failed/);
+  assert.equal(ctx.SV.editing, true);
+
+  nextStatus = 409;
+  nextReply = { error: "a warp is already running" };
+  await ctx.svSelectRoom("KokiriForest_Child/room_a", false);
+  assert.equal(ctx.SV.said.bad, false);
+  assert.match(ctx.SV.said.text, /waiting to sync wireframe/);
+  assert.equal(ctx.SV.editing, true);
+
+  nextStatus = 409;
+  nextReply = { error: "the game is in ForestTemple" };
+  await ctx.svNewFromGate("extra/gate_01", { room: 2, barrier: { name: "Forest Gate" } });
+  assert.equal(ctx.SV.said.bad, true);
+  assert.match(ctx.SV.said.text, /Wireframe sync failed:/);
+  assert.equal(ctx.SV.editing, false);
+});
+
+test("svInspector renders yaw (rad) label for switch yaw input", () => {
+  const texts = [];
+  const mkEl = (tag, props, ...kids) => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      dataset: {},
+      style: {},
+      classList: { toggle: () => {} },
+      addEventListener: () => {},
+      append: (...args) => {
+        for (const a of args) {
+          if (a && typeof a === "object" && typeof a.textContent === "string") texts.push(a.textContent);
+        }
+      },
+      ...(props || {})
+    };
+    if (typeof node.textContent === "string") texts.push(node.textContent);
+    for (const k of kids) {
+      if (k && typeof k === "object" && typeof k.textContent === "string") texts.push(k.textContent);
+    }
+    return node;
+  };
+  const ctx = loadSilver({
+    $: () => null,
+    el: mkEl,
+    touch: () => {}
+  });
+  ctx.SV.rec = baseRec({ timed: true, switch: { pos: [1, 2, 3], yaw: -0.787 } });
+  const box = mkEl("div", {});
+  ctx.svInspector(box);
+  assert.equal(texts.includes("yaw (rad)"), true);
 });

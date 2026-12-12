@@ -13,7 +13,7 @@ const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving",
 pub const CMDS: [Cmd; 22] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
-    Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count"] },
+    Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count", "--all"] },
     Cmd { name: "near", words: (1, ANY), shape: "<target>", what: "where Link stands to use one thing, and where he looks", opts: &["--map", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"] },
     Cmd {
         name: "place",
@@ -102,7 +102,7 @@ const OPTS: [(&str, &str); 37] = [
     ("--length", "<units>: how long a line along --dir is (50; 0.1 to 200)"),
     ("--file", "<points.json>: answer for every point of a list of {map, x, y, z} in one answer, in place of the map and the three numbers. The list holds 1 to 500 points, the file at most 1 MB"),
     ("--drop", "<units>: judge where Link lands after falling at most this far from the place, and say how far he fell (0)"),
-    ("--all", "every map, in one answer"),
+    ("--all", "every map or every actor, in one answer"),
     ("--cut", "<file.svg>: write the collision round the check, or round the place of cut, as a drawing. It is refused if the file exists, its folder doesn't, or it is inside a git work tree"),
     ("--seed-file", "<file>: a .ootrr seed whose rows get the item it places there (a race seed places none)"),
     ("--open", "doors, boulders and whatever else moves or is switched are left out"),

@@ -13,7 +13,7 @@ use crate::attach;
 use crate::files::Files;
 use crate::fills::Fills;
 use crate::gs;
-use crate::gs_map::{self, Index as GsIndex};
+use crate::gs_map::{self, Index as GsIndex, RegionCatalog};
 use crate::library::{COMMIT, Library};
 use crate::live::Live;
 use crate::logic_win;
@@ -72,6 +72,7 @@ pub struct Api {
     exporting: AtomicBool,
     fills: Fills,
     gs_index: Mutex<Option<Arc<GsIndex>>>,
+    gs_regions: Mutex<Option<Arc<RegionCatalog>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -128,6 +129,7 @@ fn is_longshot_get(path: &str) -> bool {
             | "/api/enemies/gates"
             | "/api/enemies/goal"
             | "/api/enemies/kinds"
+            | "/api/enemies/difficulty"
             | "/api/enemies/fills"
             | "/api/enemies/fill"
             | "/api/silver-rooms"
@@ -153,6 +155,7 @@ fn is_longshot_post(path: &str) -> bool {
             | "/api/enemies/copy-age"
             | "/api/enemies/room"
             | "/api/enemies/export"
+            | "/api/enemies/difficulty"
             | "/api/silver-rooms"
             | "/api/gs/save"
             | "/api/gs/check-spot"
@@ -161,7 +164,7 @@ fn is_longshot_post(path: &str) -> bool {
 
 impl Api {
     pub fn new(desktop: bool, look: bool) -> Api {
-        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None) }
+        Api { names: Mutex::new(None), data: OnceLock::new(), words: OnceLock::new(), shown: Mutex::new(None), live: OnceLock::new(), why: Mutex::new(String::new()), desktop, look, tools: None, longshot_mod: None, data_dir: Mutex::new(None), paths: Mutex::new(OpenPaths::default()), warps: Warps::default(), finder: Finder::default(), placing: Mutex::new(()), recoloring: Mutex::new(()), export_to: None, exporting: AtomicBool::new(false), fills: Fills::new(), gs_index: Mutex::new(None), gs_regions: Mutex::new(None) }
     }
 
     pub fn with_longshot_mod(mut self, dir: Option<PB>) -> Api {
@@ -206,11 +209,26 @@ impl Api {
         Ok(gs_map::state(idx.as_deref(), &l, &p, why))
     }
 
+    fn gs_regions(&self) -> Hr<Arc<RegionCatalog>> {
+        let mut g: MutexGuard<Option<Arc<RegionCatalog>>> = lock(&self.gs_regions);
+        if let Some(c) = g.as_ref() {
+            return Ok(Arc::clone(c));
+        }
+        let loaded: Arc<RegionCatalog> = Arc::new(RegionCatalog::load(
+            self.world_dir().as_deref(),
+            self.remake_dir().as_deref(),
+            self.tables_data_dir().as_deref(),
+        )?);
+        *g = Some(Arc::clone(&loaded));
+        Ok(loaded)
+    }
+
     fn gs_map(&self, name: &str) -> Hr<Json> {
         let p: gs::Paths = self.gs_paths()?;
         let l: gs::Loaded = gs::load(&p)?;
         let idx: Arc<GsIndex> = self.gs_need_index()?;
-        self.with(|s| gs_map::map_view(&mut s.lib, &idx, &l, name))
+        let cat: Arc<RegionCatalog> = self.gs_regions()?;
+        self.with(|s| gs_map::map_view(&mut s.lib, &idx, &l, name, &cat))
     }
 
     fn gs_check(&self, j: &Json) -> Hr<Json> {
@@ -219,11 +237,12 @@ impl Api {
         let p: gs::Paths = self.gs_paths()?;
         let l: gs::Loaded = gs::load(&p)?;
         let idx: Arc<GsIndex> = self.gs_need_index()?;
+        let cat: Arc<RegionCatalog> = self.gs_regions()?;
         let rule: Option<String> = match j.get("rule").and_then(Json::as_str) {
             Some(r) => Some(r.to_string()),
             None => spot.get("id").and_then(Json::as_str).and_then(|id| logic_win::pool_rule(self.world_dir().as_deref(), id)),
         };
-        let a: gs_map::Ask = gs_map::Ask { map, spot, rule };
+        let a: gs_map::Ask = gs_map::Ask { map, spot, rule, catalog: &cat };
         self.with(|s| gs_map::check(&mut s.lib, &idx, &l, &a))
     }
 
@@ -247,7 +266,12 @@ impl Api {
         }
         let clean: Json = gs::clean(doc, &cur.classes);
         let idx: Option<Arc<GsIndex>> = self.gs_index();
-        let mut warnings: Vec<String> = gs::doc_warnings(&clean, &cur.classes);
+        let wr: Option<Arc<RegionCatalog>> = if self.world_dir().is_some() || self.current_data_dir().is_none() {
+            Some(self.gs_regions()?)
+        } else {
+            None
+        };
+        let mut warnings: Vec<String> = gs::doc_warnings_with(&clean, &cur.classes, wr.as_ref().map(|c| &c.world_set));
         if let Some(i) = &idx {
             warnings.extend(self.with(|s| gs_map::game_warnings(&mut s.lib, i, &cur.classes, &clean))?);
         }
@@ -525,6 +549,7 @@ impl Api {
 
     pub fn with_data_dir(self, data_dir: Option<PB>) -> Api {
         *lock(&self.data_dir) = data_dir.filter(|p| p.is_dir());
+        self.invalidate_names();
         self
     }
 
@@ -657,6 +682,7 @@ impl Api {
 
     fn invalidate_names(&self) {
         *lock(&self.names) = None;
+        *lock(&self.gs_regions) = None;
     }
 
     fn data(&self) -> Res<&Data> {
@@ -867,6 +893,10 @@ impl Api {
             "/api/enemies/kinds" => {
                 let mk: &P = self.require_longshot_mod()?;
                 Answer::json(&crate::enemies::kinds(Some(mk))?)
+            }
+            "/api/enemies/difficulty" => {
+                let mk: &P = self.require_longshot_mod()?;
+                Answer::json(&crate::difficulty::load(Some(mk))?)
             }
             "/api/enemies/fills" => {
                 let mk: &P = self.require_longshot_mod()?;
@@ -1168,6 +1198,14 @@ impl Api {
                     return Err(Fail::deny("an export is accepted from this program's own page only"));
                 }
                 Answer::json(&self.export(&j)?)
+            }
+            "/api/enemies/difficulty" => {
+                if r.head("origin") != Some(own_origin(r).as_str()) {
+                    return Err(Fail::deny("difficulty edits are accepted from this program's own page only"));
+                }
+                let mk: &P = self.require_longshot_mod()?;
+                let _g: MutexGuard<()> = lock(&self.placing);
+                Answer::json(&crate::difficulty::save(Some(mk), &j)?)
             }
             "/api/gates/edit" => {
                 if r.head("origin") != Some(own_origin(r).as_str()) {
@@ -1990,6 +2028,7 @@ mod tests {
             "/api/enemies/gates",
             "/api/enemies/goal",
             "/api/enemies/kinds",
+            "/api/enemies/difficulty",
             "/api/enemies/fills",
             "/api/enemies/fill",
             "/api/silver-rooms",
@@ -2013,6 +2052,7 @@ mod tests {
             "/api/enemies/copy-age",
             "/api/enemies/room",
             "/api/enemies/export",
+            "/api/enemies/difficulty",
             "/api/silver-rooms",
             "/api/gs/save",
             "/api/gs/check-spot",
@@ -2025,5 +2065,170 @@ mod tests {
         let d: PB = tools_dir("tables-no-modkit");
         assert_eq!(a.with_data_dir(Some(d.clone())).tables_data_dir(), None);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn gs_save_validates_region_container_attach_and_world_warnings() {
+        let mk: PB = tools_dir("gs-save-validation");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::write(
+            mk.join("data").join(gs::CLASSES),
+            r#"{"entries":[{"name":"KF GS Know It All House","hash":"17067594426901953848","region":"Kokiri Forest"}]}"#,
+        )
+        .unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        let own: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let kf_out: &str = r#"{"hash":"17067594426901953848","name":"KF GS Know It All House"}"#;
+
+        let no_reg: String = format!(r#"{{"pool":[{{"id":"kf-1","area":"KF","label":"L","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","to":[1,2,3]}}],"excluded_vanilla":[{kf_out}]}}"#);
+        let r1: Answer = a.answer(&rq("POST", "/api/gs/save", &own, &no_reg));
+        assert_eq!(r1.status, 422);
+        let j1: Json = ootrr_core::json::parse(&String::from_utf8(r1.body).unwrap()).unwrap();
+        assert!(j1.get("error").and_then(Json::as_str).is_some_and(|e| e.contains("region is missing")), "{j1}");
+
+        let null_cont: String = format!(r#"{{"pool":[{{"id":"kf-1","area":"KF","label":"L","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","region":"Kokiri Forest","to":[1,2,3],"container":null,"attach_hash":"77"}}],"excluded_vanilla":[{kf_out}]}}"#);
+        let r2: Answer = a.answer(&rq("POST", "/api/gs/save", &own, &null_cont));
+        assert_eq!(r2.status, 422);
+        let j2: Json = ootrr_core::json::parse(&String::from_utf8(r2.body).unwrap()).unwrap();
+        assert!(j2.get("error").and_then(Json::as_str).is_some_and(|e| e.contains("attach_hash needs a container")), "{j2}");
+        assert!(!mk.join("data").join(gs::POSITIONS).exists());
+
+        let world_reg: String = format!(r#"{{"pool":[{{"id":"kf-1","area":"KF","label":"L","file":"Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs","region":"KF Midos House","to":[1,2,3]}}],"excluded_vanilla":[{kf_out}]}}"#);
+        let r3: Answer = a.answer(&rq("POST", "/api/gs/save", &own, &world_reg));
+        assert_eq!(r3.status, 200);
+        let j3: Json = ootrr_core::json::parse(&String::from_utf8(r3.body).unwrap()).unwrap();
+        assert_eq!(j3.get("warnings").and_then(Json::as_arr).map(<[Json]>::len), Some(0), "{j3}");
+
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn gs_map_and_check_spot_expose_room_regions_all_regions_and_inferred_region() {
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mk: PB = tools_dir("gs-map-infer");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        std::fs::write(
+            mk.join("data").join(gs::CLASSES),
+            r#"{"entries":[{"name":"Deku Tree GS Basement Back Room","hash":"17501688996789643983","region":"Deku Tree Basement Back Room"},{"name":"KF GS Know It All House","hash":"17067594426901953848","region":"Kokiri Forest"}]}"#,
+        )
+        .unwrap();
+        let a: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        a.open(&PB::from(root), None, &[]).unwrap();
+
+        let mut map_req: Req = rq("GET", "/api/gs/map", &[], "");
+        map_req.query = vec![("name".into(), "InsideTheDekuTree".into())];
+        let map_ans: Answer = a.answer(&map_req);
+        assert_eq!(map_ans.status, 200);
+        let map_j: Json = ootrr_core::json::parse(&String::from_utf8(map_ans.body).unwrap()).unwrap();
+        let rr: &Json = map_j.get("room_regions").unwrap();
+        assert_eq!(rr.get("2").and_then(Json::as_arr).map(|v| v.iter().filter_map(Json::as_str).collect::<Vec<&str>>()), Some(vec!["Deku Tree Slingshot Room"]));
+        assert!(map_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
+        let pts: &[Json] = map_j.get("region_points").and_then(Json::as_arr).unwrap();
+        assert!(!pts.is_empty());
+        let sling_pos: &Json = pts.iter().find(|p| p.get("room").and_then(Json::as_i64) == Some(2)).and_then(|p| p.get("pos")).unwrap();
+
+        let own: [(&str, &str); 2] = [("content-type", "application/json"), ("origin", "http://127.0.0.1:47822")];
+        let body: String = format!(r#"{{"map":"InsideTheDekuTree","spot":{{"to":{sling_pos}}}}}"#);
+        let chk_ans: Answer = a.answer(&rq("POST", "/api/gs/check-spot", &own, &body));
+        assert_eq!(chk_ans.status, 200);
+        let chk_j: Json = ootrr_core::json::parse(&String::from_utf8(chk_ans.body).unwrap()).unwrap();
+        assert_eq!(chk_j.get("inferred_region").and_then(Json::as_str), Some("Deku Tree Slingshot Room"));
+        assert_eq!(chk_j.get("inference_kind").and_then(Json::as_str), Some("unique_room"));
+        assert_eq!(chk_j.get("room_regions").and_then(Json::as_arr).map(|v| v.iter().filter_map(Json::as_str).collect::<Vec<&str>>()), Some(vec!["Deku Tree Slingshot Room"]));
+        assert!(chk_j.get("all_regions").and_then(Json::as_arr).is_some_and(|v| v.len() > 300));
+
+        let _ = std::fs::remove_dir_all(&mk);
+    }
+
+    #[test]
+    fn enemies_difficulty_enforces_gates_validates_and_round_trips() {
+        let own: (&str, &str) = ("origin", "http://127.0.0.1:47822");
+        let json_ct: (&str, &str) = ("content-type", "application/json");
+        let bare: Api = Api::new(false, false);
+        assert_eq!(bare.answer(&rq("GET", "/api/enemies/difficulty", &[], "")).status, 404);
+        assert_eq!(bare.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], "{}")).status, 404);
+
+        let mk: PB = tools_dir("enemies-difficulty");
+        std::fs::create_dir_all(mk.join("data")).unwrap();
+        let kinds_orig: &str = concat!(
+            "{\n",
+            " \"Enemy_Amos\": {\n",
+            "  \"name\": \"Armos\",\n",
+            "  \"rank\": 4,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"floor\"],\n",
+            "  \"max_per_room\": 20,\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\n",
+            "   \"basis\": \"seen\",\n",
+            "   \"local\": {\"hp\": 1}\n",
+            "  }\n",
+            " },\n",
+            " \"Enemy_Keese\": {\n",
+            "  \"name\": \"Keese\",\n",
+            "  \"rank\": 1,\n",
+            "  \"source\": \"vanilla\",\n",
+            "  \"anchors\": [\"air\"],\n",
+            "  \"max_per_room\": 20,\n",
+            "  \"can_be_placed\": true,\n",
+            "  \"notes\": {\"keep\": true}\n",
+            " }\n",
+            "}\n",
+        );
+        let places_orig: &str = r#"[{"id":"p1","source":"vanilla","scope":"enemy","kind":"Enemy_Amos","can_be_swapped":true},{"id":"p2","source":"vanilla","scope":"enemy","kind":"Enemy_Keese","can_be_swapped":false,"cannot_be_swapped_reason":"untested"}]"#;
+        std::fs::write(mk.join("data").join("enemy_kinds.json"), kinds_orig).unwrap();
+        std::fs::write(mk.join("data").join("enemy_placements.json"), places_orig).unwrap();
+
+        let api: Api = Api::new(false, false).with_longshot_mod(Some(mk.clone()));
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "https://evil.example")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, ("origin", "http://127.0.0.1:1")], "{}")).status, 403);
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[("content-type", "text/plain"), own], "{}")).status, 415);
+
+        let get_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(get_res.status, 200);
+        let loaded: Json = ootrr_core::json::parse(&String::from_utf8(get_res.body).unwrap()).unwrap();
+        let in_goal: &Json = loaded.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
+        assert_eq!(in_goal.get("spots").and_then(Json::as_i64), Some(2));
+        assert_eq!(in_goal.get("total").and_then(Json::as_i64), Some(5));
+        let mut weights: Json = loaded.get("weights").unwrap().clone();
+
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], "{}")).status, 400);
+        let mut bad_rank_w: Json = weights.clone();
+        let mut row: Json = bad_rank_w.get("very_easy").unwrap().clone();
+        row.put("1", Json::Int(-5));
+        bad_rank_w.put("very_easy", row);
+        let bad_w_body: String = Json::obj().with("weights", bad_rank_w).to_string();
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &bad_w_body)).status, 400);
+
+        let bad_r_body: String = Json::obj().with("weights", weights.clone()).with("ranks", Json::obj().with("Enemy_Amos", Json::Int(11))).to_string();
+        assert_eq!(api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &bad_r_body)).status, 400);
+
+        let mut ve: Json = weights.get("very_easy").unwrap().clone();
+        ve.put("1", Json::Int(42));
+        weights.put("very_easy", ve);
+        let save_body: String = Json::obj()
+            .with("weights", weights.clone())
+            .with("ranks", Json::obj().with("Enemy_Amos", Json::Int(7)).with("Enemy_Keese", Json::Int(1)))
+            .to_string();
+        let post_res: Answer = api.answer(&rq("POST", "/api/enemies/difficulty", &[json_ct, own], &save_body));
+        assert_eq!(post_res.status, 200, "{}", String::from_utf8_lossy(&post_res.body));
+        let saved: Json = ootrr_core::json::parse(&String::from_utf8(post_res.body).unwrap()).unwrap();
+        assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
+        assert_eq!(saved.get("updated_ranks"), Some(&Json::obj().with("Enemy_Amos", Json::Int(7))));
+
+        let reloaded_res: Answer = api.answer(&rq("GET", "/api/enemies/difficulty", &[], ""));
+        assert_eq!(reloaded_res.status, 200);
+        let reloaded: Json = ootrr_core::json::parse(&String::from_utf8(reloaded_res.body).unwrap()).unwrap();
+        assert_eq!(reloaded.get("weights").and_then(|w| w.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(42));
+        assert_eq!(reloaded.get("vanilla").and_then(|v| v.get("in_goal")).and_then(|g| g.get("total")).and_then(Json::as_i64), Some(8));
+
+        let kinds_disk: String = std::fs::read_to_string(mk.join("data").join("enemy_kinds.json")).unwrap();
+        assert!(kinds_disk.contains("\"local\": {\"hp\": 1}"));
+        assert!(kinds_disk.contains("\"notes\": {\"keep\": true}"));
+        assert!(kinds_disk.contains("\"rank\": 7,"));
+        let _ = std::fs::remove_dir_all(&mk);
     }
 }

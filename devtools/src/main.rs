@@ -19,6 +19,7 @@ mod crowd;
 mod cut;
 mod deps;
 mod diff;
+mod difficulty;
 mod drops;
 mod editor;
 mod enemies;
@@ -87,6 +88,7 @@ mod water;
 mod words;
 mod zone;
 
+use std::io::Write as W;
 use std::net::TcpListener;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -119,17 +121,113 @@ fn run(a: &Args) -> Res<()> {
     serve::run(l, Arc::new(api))
 }
 
-fn main() -> ExitCode {
-    let v: Vec<String> = std::env::args().skip(1).collect();
-    if opts::is_command(&v) {
-        return cli::run(&v);
+fn is_help(v: &[String]) -> bool {
+    v.is_empty() || v.iter().any(|x| x == "--help" || x == "-h")
+}
+
+fn help_text() -> String {
+    format!("{}\n{}\n", help::all(), args::USAGE)
+}
+
+enum Action {
+    Command,
+    Help,
+    Serve(Args),
+}
+
+fn dispatch(v: &[String]) -> Res<Action> {
+    if opts::is_command(v) {
+        return Ok(Action::Command);
     }
-    let done: Res<()> = Args::parse(v.into_iter()).and_then(|a| run(&a));
-    match done {
-        Ok(()) => ExitCode::SUCCESS,
+    if is_help(v) {
+        return Ok(Action::Help);
+    }
+    let a: Args = Args::parse(v.iter().cloned())?;
+    if a.serve || !v.is_empty() {
+        return Ok(Action::Serve(a));
+    }
+    Ok(Action::Help)
+}
+
+fn run_args(v: &[String], mut serve: impl FnMut(&Args) -> Res<()>, mut cli_run: impl FnMut(&[String]) -> ExitCode, out: &mut dyn W) -> ExitCode {
+    match dispatch(v) {
+        Ok(Action::Command) => cli_run(v),
+        Ok(Action::Help) => {
+            let _ = out.write_all(help_text().as_bytes());
+            ExitCode::SUCCESS
+        }
+        Ok(Action::Serve(a)) => match serve(&a) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        },
         Err(e) => {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn main() -> ExitCode {
+    let v: Vec<String> = std::env::args().skip(1).collect();
+    run_args(&v, run, cli::run, &mut std::io::stdout())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(t: &str) -> Vec<String> {
+        t.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn main_empty_and_help_flags_print_help_without_serving() {
+        for t in ["", "--help", "-h", "--port 47840 --help", "--serve -h"] {
+            let v: Vec<String> = words(t);
+            let mut buf: Vec<u8> = Vec::new();
+            let code: ExitCode = run_args(&v, |_: &Args| panic!("must not serve: {t}"), |_: &[String]| panic!("must not cli: {t}"), &mut buf);
+            assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::SUCCESS), "{t}");
+            let got: String = String::from_utf8(buf).unwrap();
+            assert!(got.contains(&help::all()) && got.contains(args::USAGE), "{t}: {got}");
+        }
+    }
+
+    #[test]
+    fn main_serve_and_game_args_reach_server_and_commands_reach_cli() {
+        for t in ["--serve", "--port 47840 --no-browser", "--stdio", "some/game --port 47840 --no-browser"] {
+            let v: Vec<String> = words(t);
+            let mut served: Option<bool> = None;
+            let mut buf: Vec<u8> = Vec::new();
+            let code: ExitCode = run_args(
+                &v,
+                |a: &Args| {
+                    served = Some(a.serve);
+                    Ok(())
+                },
+                |_: &[String]| panic!("must not cli: {t}"),
+                &mut buf,
+            );
+            assert_eq!(format!("{code:?}"), format!("{:?}", ExitCode::SUCCESS), "{t}");
+            assert_eq!(served, Some(t.contains("--serve")), "{t}");
+            assert!(buf.is_empty(), "{t}");
+        }
+        let mut buf: Vec<u8> = Vec::new();
+        let bad: ExitCode = run_args(&words("--bogus"), |_: &Args| panic!("must not serve"), |_: &[String]| panic!("must not cli"), &mut buf);
+        assert_eq!(format!("{bad:?}"), format!("{:?}", ExitCode::FAILURE));
+        let mut ran_cli: bool = false;
+        let cmd: ExitCode = run_args(
+            &words("actors HyruleField_Child --all"),
+            |_: &Args| panic!("must not serve"),
+            |_: &[String]| {
+                ran_cli = true;
+                ExitCode::SUCCESS
+            },
+            &mut buf,
+        );
+        assert_eq!(format!("{cmd:?}"), format!("{:?}", ExitCode::SUCCESS));
+        assert!(ran_cli);
     }
 }

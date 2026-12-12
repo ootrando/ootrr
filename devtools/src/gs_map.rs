@@ -1,17 +1,29 @@
-use std::collections::BTreeMap as BM;
-use std::collections::BTreeSet as BS;
+use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
+use std::fs;
+use std::path::{Path as P, PathBuf as PB};
 
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::difficulty::extras;
 use ootrr_core::error::Res;
-use ootrr_core::json::Json;
+use ootrr_core::json::{self as js, Json};
+use ootrr_core::logic_json::{Json as Lj, parse as parse_logic};
+use ootrr_core::pot_slice::data::Kind;
+use ootrr_core::slice::world_files;
+use ootrr_core::spots::overrides;
 
 use crate::gs::{self, Area, Class, Count, Loaded, Paths, Said};
 use crate::horde;
 use crate::land::Land;
-use crate::library::Library;
+use crate::library::{self, Library};
+use crate::logic_win;
 use crate::maps::{self, Def};
 use crate::solid::Hit;
+
+const CAT_LOCS: &str = include_str!("../../data/locations.json");
+const CAT_POTS: &str = include_str!("../../data/pots_catalog.json");
+const CAT_POTS_REMAKE: &str = include_str!("../../data/pots_remake.json");
+const CAT_FREE_REMAKE: &str = include_str!("../../data/free_remake.json");
+const CAT_ROCKS: &str = include_str!("../../data/rocks_catalog.json");
 
 pub const SKULL: &str = "Enemy_Skulltula_Gold";
 pub const NOCTURNAL: &str = "Enemy_Skulltula_Gold_Nocturnal";
@@ -349,7 +361,307 @@ fn map_areas(idx: &Index, cls: &[Class], files: &[String]) -> Vec<String> {
     tally.into_iter().map(|t| t.0).collect()
 }
 
-pub fn map_view(lib: &mut Library, idx: &Index, l: &Loaded, map: &str) -> Res<Json> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct CatalogRef {
+    pub files: Vec<String>,
+    pub region: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnemyFallback {
+    pub map: String,
+    pub age: String,
+    pub pos: [f64; 3],
+    pub room: Option<i32>,
+    pub region: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct RegionCatalog {
+    pub all_regions: Vec<String>,
+    pub world_set: BS<String>,
+    pub by_hash: HM<u64, Vec<CatalogRef>>,
+    pub enemy_by_hash: HM<u64, String>,
+    pub enemy_fallback: Vec<EnemyFallback>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RegionPoint {
+    pub region: String,
+    pub pos: [f64; 3],
+    pub room: Option<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inference {
+    pub region: Option<String>,
+    pub room_regions: Vec<String>,
+    pub kind: &'static str,
+}
+
+fn read_cat(dir: Option<&P>, file: &str, fallback: &str) -> Res<Json> {
+    let text: String = match dir.map(|d| d.join(file)).filter(|p| p.is_file()) {
+        Some(p) => fs::read_to_string(&p)?,
+        None => fallback.to_string(),
+    };
+    js::parse(&text)
+}
+
+fn str_set(d: &Json, key: &str) -> BS<String> {
+    d.get(key).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
+}
+
+fn three_json(v: Option<&Json>) -> Option<[f64; 3]> {
+    let [x, y, z] = v?.as_arr()? else {
+        return None;
+    };
+    let (a, b, c): (f64, f64, f64) = (x.as_f64()?, y.as_f64()?, z.as_f64()?);
+    (a.is_finite() && b.is_finite() && c.is_finite()).then_some([a, b, c])
+}
+
+fn load_world_regions(world_dir: Option<&P>) -> Res<(Vec<String>, BS<String>, HM<String, Vec<String>>)> {
+    let mut all: Vec<String> = Vec::new();
+    let mut set: BS<String> = BS::new();
+    let mut locs: HM<String, Vec<String>> = HM::new();
+    if let Some(dir) = world_dir {
+        let w: logic_win::World = logic_win::load(dir)?;
+        for (reg, _) in w.regions() {
+            if set.insert(reg.clone()) {
+                all.push(reg);
+            }
+        }
+        for (name, hit) in w.all(logic_win::LOCATIONS) {
+            locs.entry(name).or_default().push(hit.region);
+        }
+        return Ok((all, set, locs));
+    }
+    for t in world_files::all() {
+        for r in parse_logic(t)?.as_arr().unwrap_or(&[]) {
+            let Some(reg) = r.get("region_name").and_then(Lj::as_str) else {
+                continue;
+            };
+            if set.insert(reg.to_string()) {
+                all.push(reg.to_string());
+            }
+            for (name, _) in r.get("locations").and_then(Lj::as_obj).unwrap_or(&[]) {
+                locs.entry(name.clone()).or_default().push(reg.to_string());
+            }
+        }
+    }
+    Ok((all, set, locs))
+}
+
+fn load_overrides(world_dir: Option<&P>, remake_dir: Option<&P>) -> Res<HM<String, String>> {
+    let mut out: HM<String, String> = HM::new();
+    let text: Option<String> = match remake_dir.map(|d| d.join("logic").join("spot_overrides.json")).filter(|p| p.is_file()) {
+        Some(p) => Some(fs::read_to_string(&p)?),
+        None if world_dir.is_none() => Some(overrides::JSON.to_string()),
+        None => None,
+    };
+    let Some(raw) = text else {
+        return Ok(out);
+    };
+    let d: Json = js::parse(&raw)?;
+    for row in d.get("overrides").and_then(Json::as_arr).unwrap_or(&[]) {
+        let Some(name) = row.get("name").and_then(Json::as_str).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let Some(reg) = row.get("region").and_then(Json::as_str).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        out.insert(name.to_string(), reg.to_string());
+    }
+    Ok(out)
+}
+
+fn add_catalog(
+    doc: &Json,
+    fname: &str,
+    skip_pots: &BS<String>,
+    skip_own: &BS<String>,
+    loc_regs: &HM<String, Vec<String>>,
+    ov_regs: &HM<String, String>,
+    by_hash: &mut HM<u64, Vec<CatalogRef>>,
+) {
+    for row in doc.get("locations").and_then(Json::as_arr).unwrap_or(&[]) {
+        let name: &str = row.get("name").and_then(Json::as_str).unwrap_or("");
+        let kind: &str = row.get("kind").and_then(Json::as_str).unwrap_or("");
+        if skip_own.contains(name) || (fname == "locations.json" && Kind::of(kind).is_some() && skip_pots.contains(name)) {
+            continue;
+        }
+        let regs: Vec<String> = if let Some(reg) = ov_regs.get(name) {
+            vec![reg.clone()]
+        } else if let Some(reg) = row.get("region").and_then(Json::as_str).filter(|s| !s.is_empty()) {
+            vec![reg.to_string()]
+        } else if let Some(list) = loc_regs.get(name) {
+            list.clone()
+        } else {
+            Vec::new()
+        };
+        if regs.is_empty() {
+            continue;
+        }
+        for rf in row.get("refs").and_then(Json::as_arr).unwrap_or(&[]) {
+            let Some(h) = rf.get("hash").and_then(Json::as_str).and_then(|s| s.parse::<u64>().ok()) else {
+                continue;
+            };
+            let files: Vec<String> = rf.get("files").and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect();
+            let list: &mut Vec<CatalogRef> = by_hash.entry(h).or_default();
+            for reg in &regs {
+                list.push(CatalogRef { files: files.clone(), region: reg.clone() });
+            }
+        }
+    }
+}
+
+impl RegionCatalog {
+    pub fn load(world_dir: Option<&P>, remake_dir: Option<&P>, modkit_data: Option<&P>) -> Res<RegionCatalog> {
+        let (all_regions, world_set, loc_regs): (Vec<String>, BS<String>, HM<String, Vec<String>>) = load_world_regions(world_dir)?;
+        let ov_regs: HM<String, String> = load_overrides(world_dir, remake_dir)?;
+        let pots_doc: Json = read_cat(remake_dir, "pots_catalog.json", CAT_POTS)?;
+        let pots_retire: BS<String> = str_set(&pots_doc, "retire");
+        let mut pots_gone: BS<String> = pots_retire.clone();
+        for row in pots_doc.get("locations").and_then(Json::as_arr).unwrap_or(&[]) {
+            if let Some(n) = row.get("name").and_then(Json::as_str) {
+                pots_gone.insert(n.to_string());
+            }
+        }
+        let rocks_doc: Json = read_cat(remake_dir, "rocks_catalog.json", CAT_ROCKS)?;
+        let rocks_retire: BS<String> = str_set(&rocks_doc, "retire");
+        let locs_doc: Json = read_cat(remake_dir, "locations.json", CAT_LOCS)?;
+        let pots_remake_doc: Json = read_cat(remake_dir, "pots_remake.json", CAT_POTS_REMAKE)?;
+        let free_remake_doc: Json = read_cat(remake_dir, "free_remake.json", CAT_FREE_REMAKE)?;
+        let empty: BS<String> = BS::new();
+        let mut by_hash: HM<u64, Vec<CatalogRef>> = HM::new();
+        add_catalog(&locs_doc, "locations.json", &pots_gone, &empty, &loc_regs, &ov_regs, &mut by_hash);
+        add_catalog(&pots_doc, "pots_catalog.json", &empty, &pots_retire, &loc_regs, &ov_regs, &mut by_hash);
+        add_catalog(&pots_remake_doc, "pots_remake.json", &empty, &empty, &loc_regs, &ov_regs, &mut by_hash);
+        add_catalog(&free_remake_doc, "free_remake.json", &empty, &empty, &loc_regs, &ov_regs, &mut by_hash);
+        add_catalog(&rocks_doc, "rocks_catalog.json", &empty, &rocks_retire, &loc_regs, &ov_regs, &mut by_hash);
+        let mut enemy_by_hash: HM<u64, String> = HM::new();
+        let mut enemy_fallback: Vec<EnemyFallback> = Vec::new();
+        let ep_path: Option<PB> = modkit_data
+            .map(|d| d.join("enemy_placements.json"))
+            .filter(|p| p.is_file())
+            .or_else(|| remake_dir.map(|d| d.join("enemy_placements.json")).filter(|p| p.is_file()));
+        if let Some(p) = ep_path {
+            let text: String = fs::read_to_string(&p)?;
+            let doc: Json = js::parse(&text)?;
+            for row in doc.as_arr().unwrap_or(&[]) {
+                let Some(reg) = row.get("region").and_then(Json::as_str).filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                let hex: Option<&str> = row.get("hash").and_then(Json::as_str).filter(|s| !s.is_empty());
+                if let Some(h) = hex.and_then(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok()) {
+                    enemy_by_hash.insert(h, reg.to_string());
+                } else if let (Some(pos), Some(map)) = (three_json(row.get("pos")), row.get("map").and_then(Json::as_str)) {
+                    let age: String = row.get("age").and_then(Json::as_str).unwrap_or("both").to_string();
+                    let room: Option<i32> = row.get("room").and_then(Json::as_i64).and_then(|v| i32::try_from(v).ok());
+                    enemy_fallback.push(EnemyFallback { map: map.to_string(), age, pos, room, region: reg.to_string() });
+                }
+            }
+        }
+        Ok(RegionCatalog { all_regions, world_set, by_hash, enemy_by_hash, enemy_fallback })
+    }
+
+    pub fn points(&self, def: Option<&Def>, idx: &Index, cls: &[Class], map: &str, files: &[String], st: &Site) -> Vec<RegionPoint> {
+        let mut out: Vec<RegionPoint> = Vec::new();
+        let mut seen_hash: BS<(u64, String)> = BS::new();
+        for t in &st.things {
+            let room: Option<i32> = t.room.or_else(|| room_at(st, t.pos));
+            if let Some(refs) = self.by_hash.get(&t.hash) {
+                for cr in refs {
+                    if (cr.files.is_empty() || cr.files.iter().any(|f| f.eq_ignore_ascii_case(&t.file))) && seen_hash.insert((t.hash, cr.region.clone())) {
+                        out.push(RegionPoint { region: cr.region.clone(), pos: t.pos, room });
+                    }
+                }
+            }
+            if let Some(reg) = self.enemy_by_hash.get(&t.hash)
+                && seen_hash.insert((t.hash, reg.clone()))
+            {
+                out.push(RegionPoint { region: reg.clone(), pos: t.pos, room });
+            }
+        }
+        for k in idx.skulls.iter().filter(|k| files.contains(&k.file)) {
+            let h: String = k.hash.to_string();
+            if let Some(c) = gs::class_of(cls, &h)
+                && !c.region.is_empty()
+                && seen_hash.insert((k.hash, c.region.clone()))
+            {
+                let room: Option<i32> = k.room.or_else(|| room_at(st, k.pos));
+                out.push(RegionPoint { region: c.region.clone(), pos: k.pos, room });
+            }
+        }
+        if !self.enemy_fallback.is_empty() {
+            let map_age: &str = library::age(map);
+            let mut seen_pos: BS<(String, [i64; 3], Option<i32>)> = out.iter().map(|p| (p.region.clone(), mm_pos(p.pos), p.room)).collect();
+            for ef in &self.enemy_fallback {
+                let map_ok: bool = ef.map == map || def.is_some_and(|d| ef.map == d.area && (d.base == d.body || d.base.starts_with(&d.area)));
+                let age_ok: bool = map_age.is_empty() || ef.age == "both" || ef.age == map_age;
+                if !map_ok || !age_ok {
+                    continue;
+                }
+                let room: Option<i32> = ef.room.or_else(|| room_at(st, ef.pos));
+                if seen_pos.insert((ef.region.clone(), mm_pos(ef.pos), room)) {
+                    out.push(RegionPoint { region: ef.region.clone(), pos: ef.pos, room });
+                }
+            }
+        }
+        out
+    }
+}
+
+fn mm_pos(p: [f64; 3]) -> [i64; 3] {
+    [(p[0] * 1000.0).round() as i64, (p[1] * 1000.0).round() as i64, (p[2] * 1000.0).round() as i64]
+}
+
+fn ordered_regions<'a>(regs: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut counts: BM<&'a str, usize> = BM::new();
+    for r in regs {
+        *counts.entry(r).or_insert(0) += 1;
+    }
+    let mut ranked: Vec<(&'a str, usize)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    ranked.into_iter().map(|(r, _)| r.to_string()).collect()
+}
+
+pub fn room_regions_json(pts: &[RegionPoint]) -> Json {
+    let mut by_room: BM<Option<i32>, Vec<&str>> = BM::new();
+    for pt in pts {
+        by_room.entry(pt.room).or_default().push(pt.region.as_str());
+    }
+    let mut out: Json = Json::obj();
+    for (rm, list) in by_room {
+        let key: String = rm.map_or_else(|| "null".to_string(), |r| r.to_string());
+        let ord: Vec<String> = ordered_regions(list.into_iter());
+        out.put(&key, Json::strs(ord.iter().map(String::as_str)));
+    }
+    out
+}
+
+pub fn infer_region(pts: &[RegionPoint], room: Option<i32>, at: [f64; 3], area_region: Option<String>) -> Inference {
+    let room_regions: Vec<String> = ordered_regions(pts.iter().filter(|p| p.room == room).map(|p| p.region.as_str()));
+    if room_regions.len() == 1 {
+        return Inference { region: Some(room_regions[0].clone()), room_regions, kind: "unique_room" };
+    }
+    let nearest = |only_room: bool| -> Option<&RegionPoint> {
+        pts.iter()
+            .filter(|p| !only_room || p.room == room)
+            .min_by(|a, b| gs::dist(a.pos, at).total_cmp(&gs::dist(b.pos, at)).then_with(|| a.region.cmp(&b.region)))
+    };
+    if room_regions.len() > 1
+        && let Some(best) = nearest(true)
+    {
+        return Inference { region: Some(best.region.clone()), room_regions, kind: "nearest_check" };
+    }
+    if let Some(best) = nearest(false) {
+        return Inference { region: Some(best.region.clone()), room_regions, kind: "nearest_check" };
+    }
+    Inference { region: area_region, room_regions, kind: "area_fallback" }
+}
+
+pub fn map_view(lib: &mut Library, idx: &Index, l: &Loaded, map: &str, cat: &RegionCatalog) -> Res<Json> {
+    let def: Def = lib.def(map)?;
     let files: Vec<String> = files_of(lib, map)?;
     let s: Site = site(lib, &files)?;
     let pool: Vec<Json> = pool_of(&l.doc);
@@ -401,6 +713,9 @@ pub fn map_view(lib: &mut Library, idx: &Index, l: &Loaded, map: &str) -> Res<Js
     let area: Option<&String> = areas.first();
     let regions: Vec<String> = area.and_then(|a| gs::areas(&l.classes).into_iter().find(|x| &x.area == a)).map(|a| a.regions).unwrap_or_default();
     let d: bool = files.first().is_some_and(|f| decoy(f));
+    let pts: Vec<RegionPoint> = cat.points(Some(&def), idx, &l.classes, map, &files, &s);
+    let room_regions: Json = room_regions_json(&pts);
+    let region_points: Vec<Json> = pts.iter().map(|pt| Json::obj().with("region", pt.region.as_str().into()).with("pos", nums(pt.pos)).with("room", room_json(pt.room))).collect();
     Ok(Json::obj()
         .with("map", map.into())
         .with("area", area.map_or(Json::Null, |a| a.as_str().into()))
@@ -408,6 +723,9 @@ pub fn map_view(lib: &mut Library, idx: &Index, l: &Loaded, map: &str) -> Res<Js
         .with("default_file", files.first().map_or(Json::Null, |f| f.as_str().into()))
         .with("files", Json::strs(files.iter().map(String::as_str)))
         .with("regions", Json::strs(regions.iter().map(String::as_str)))
+        .with("room_regions", room_regions)
+        .with("all_regions", Json::strs(cat.all_regions.iter().map(String::as_str)))
+        .with("region_points", Json::Arr(region_points))
         .with("decoy", d.into())
         .with("peaceful", (!d).into())
         .with("skulltulas", Json::Arr(skulls))
@@ -482,6 +800,7 @@ pub struct Ask<'a> {
     pub map: &'a str,
     pub spot: &'a Json,
     pub rule: Option<String>,
+    pub catalog: &'a RegionCatalog,
 }
 
 fn attach_rules(st: &Site, pool: &[Json], s: &gs::Spot, own: &str, out: &mut Vec<String>) -> Option<[f64; 3]> {
@@ -506,6 +825,7 @@ pub fn check(lib: &mut Library, idx: &Index, l: &Loaded, a: &Ask) -> Res<Json> {
     gs::check_pool_spot(a.spot, "spot", &known, false, &mut said.errors);
     let own: &str = id_of(a.spot);
     let rule: Option<&str> = a.rule.as_deref();
+    let def: Def = lib.def(a.map)?;
     let files: Vec<String> = files_of(lib, a.map)?;
     let mut extra: Json = Json::obj();
     extra.put("rule", rule.map_or(Json::Null, Json::from));
@@ -516,6 +836,12 @@ pub fn check(lib: &mut Library, idx: &Index, l: &Loaded, a: &Ask) -> Res<Json> {
     }
     let areas: Vec<String> = map_areas(idx, &l.classes, &files);
     extra.put("map_area", areas.first().map_or(Json::Null, |x| x.as_str().into()));
+    let fallback_area: Option<&str> = a.spot.get("area").and_then(Json::as_str).filter(|s| !s.is_empty()).or_else(|| areas.first().map(String::as_str));
+    let area_region: Option<String> = fallback_area.and_then(|ar| known.iter().find(|k| k.area == ar)).and_then(|k| k.regions.first().cloned());
+    extra.put("inferred_region", area_region.as_deref().map_or(Json::Null, Json::from));
+    extra.put("room_regions", Json::Arr(Vec::new()));
+    extra.put("inference_kind", "area_fallback".into());
+    extra.put("all_regions", Json::strs(a.catalog.all_regions.iter().map(String::as_str)));
     if let Some(ar) = a.spot.get("area").and_then(Json::as_str)
         && !areas.is_empty()
         && !areas.iter().any(|x| x == ar)
@@ -538,6 +864,11 @@ pub fn check(lib: &mut Library, idx: &Index, l: &Loaded, a: &Ask) -> Res<Json> {
     let at: [f64; 3] = attach_rules(&st, &pool, &s, own, &mut said.errors).unwrap_or(s.to);
     let room: Option<i32> = room_at(&st, at);
     extra.put("room", room_json(room));
+    let pts: Vec<RegionPoint> = a.catalog.points(Some(&def), idx, &l.classes, a.map, &files, &st);
+    let inf: Inference = infer_region(&pts, room, at, area_region);
+    extra.put("inferred_region", inf.region.as_deref().map_or(Json::Null, Json::from));
+    extra.put("room_regions", Json::strs(inf.room_regions.iter().map(String::as_str)));
+    extra.put("inference_kind", inf.kind.into());
     if let Some(r) = s.room
         && Some(r) != room.map(i64::from)
     {
@@ -729,5 +1060,133 @@ mod tests {
         assert!(!decoy("Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs"));
         assert!(decoy("Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs"));
         assert_eq!(siblings("Banc/A/A_Static.bcett.byml.zs"), ["Banc/A/A_Static.bcett.byml.zs", "Banc/A/A_Dynamic.bcett.byml.zs"]);
+    }
+
+    #[test]
+    fn region_inference_covers_unique_room_nearest_check_and_fallbacks() {
+        let pts: Vec<RegionPoint> = vec![
+            RegionPoint { region: "Room Zero".to_string(), pos: [0.0, 0.0, 0.0], room: Some(0) },
+            RegionPoint { region: "Room One Low".to_string(), pos: [10.0, 0.0, 0.0], room: Some(1) },
+            RegionPoint { region: "Room One High".to_string(), pos: [10.0, 8.0, 0.0], room: Some(1) },
+            RegionPoint { region: "Room One Low".to_string(), pos: [12.0, 0.0, 0.0], room: Some(1) },
+        ];
+        let u: Inference = infer_region(&pts, Some(0), [5.0, 0.0, 0.0], Some("Fallback".to_string()));
+        assert_eq!(u.region.as_deref(), Some("Room Zero"));
+        assert_eq!(u.kind, "unique_room");
+        assert_eq!(u.room_regions, ["Room Zero"]);
+
+        let m: Inference = infer_region(&pts, Some(1), [10.0, 7.5, 0.0], Some("Fallback".to_string()));
+        assert_eq!(m.region.as_deref(), Some("Room One High"));
+        assert_eq!(m.kind, "nearest_check");
+        assert_eq!(m.room_regions, ["Room One Low", "Room One High"]);
+
+        let empty_room: Inference = infer_region(&pts, Some(2), [1.0, 0.0, 0.0], Some("Fallback".to_string()));
+        assert_eq!(empty_room.region.as_deref(), Some("Room Zero"));
+        assert_eq!(empty_room.kind, "nearest_check");
+        assert!(empty_room.room_regions.is_empty());
+
+        let fb: Inference = infer_region(&[], Some(0), [0.0, 0.0, 0.0], Some("Fallback".to_string()));
+        assert_eq!(fb.region.as_deref(), Some("Fallback"));
+        assert_eq!(fb.kind, "area_fallback");
+
+        let rr: Json = room_regions_json(&pts);
+        assert_eq!(rr.get("0").and_then(Json::as_arr).map(|a| a.len()), Some(1));
+        assert_eq!(rr.get("1").and_then(Json::as_arr).map(|a| a[0].as_str()), Some(Some("Room One Low")));
+    }
+
+    #[test]
+    fn region_catalog_builds_points_from_world_catalogs_enemies_and_skulls() {
+        let d: PB = std::env::temp_dir().join(format!("ootrr-gs-map-reg-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let wd: PB = d.join("logic").join("World");
+        let mk: PB = d.join("modkit_data");
+        fs::create_dir_all(&wd).unwrap();
+        fs::create_dir_all(&mk).unwrap();
+        fs::write(
+            wd.join("Test.json"),
+            r#"[{"region_name":"Test Lobby","locations":{"Test Chest":"True"}},{"region_name":"Test Upper","locations":{}}]"#,
+        )
+        .unwrap();
+        fs::write(
+            d.join("locations.json"),
+            r#"{"locations":[{"name":"Test Chest","kind":"chest","refs":[{"hash":"101","files":["Banc/Test/Test_Static.bcett.byml.zs"]}]}]}"#,
+        )
+        .unwrap();
+        fs::write(d.join("pots_catalog.json"), r#"{"retire":[],"locations":[]}"#).unwrap();
+        fs::write(
+            d.join("pots_remake.json"),
+            r#"{"locations":[{"name":"Test Pot","kind":"pot","region":"Test Upper","refs":[{"hash":"102","files":["Banc/Test/Test_Static.bcett.byml.zs"]}]}]}"#,
+        )
+        .unwrap();
+        fs::write(d.join("free_remake.json"), r#"{"locations":[]}"#).unwrap();
+        fs::write(d.join("rocks_catalog.json"), r#"{"retire":[],"locations":[]}"#).unwrap();
+        fs::write(
+            mk.join("enemy_placements.json"),
+            r#"[{"id":"e1","hash":"0000000000000067","map":"Test","age":"both","pos":[5,0,0],"room":1,"region":"Test Upper"}]"#,
+        )
+        .unwrap();
+
+        let cat: RegionCatalog = RegionCatalog::load(Some(&wd), Some(&d), Some(&mk)).unwrap();
+        assert_eq!(cat.all_regions, ["Test Lobby", "Test Upper"]);
+        let st: Site = Site {
+            things: vec![
+                Thing { hash: 101, gyaml: "TBox".to_string(), file: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), pos: [0.0, 0.0, 0.0], rot: [0.0; 3], room: Some(0) },
+                Thing { hash: 102, gyaml: "Obj_Pot".to_string(), file: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), pos: [10.0, 0.0, 0.0], rot: [0.0; 3], room: Some(1) },
+                Thing { hash: 103, gyaml: "Enemy_Keese".to_string(), file: "Banc/Test/Test_Static.bcett.byml.zs".to_string(), pos: [12.0, 0.0, 0.0], rot: [0.0; 3], room: Some(1) },
+            ],
+            groups: Vec::new(),
+        };
+        let files: Vec<String> = vec!["Banc/Test/Test_Static.bcett.byml.zs".to_string()];
+        let idx: Index = Index { skulls: vec![skull(104, &files[0], "Test", Some(0))], notes: Vec::new() };
+        let cls: Vec<Class> = gs::classes(r#"{"entries":[{"name":"Test GS Spot","hash":"104","region":"Test Lobby"}]}"#).unwrap();
+        let pts: Vec<RegionPoint> = cat.points(None, &idx, &cls, "Test", &files, &st);
+        assert_eq!(pts.len(), 4);
+        assert_eq!(infer_region(&pts, Some(0), [1.0, 0.0, 0.0], None).kind, "unique_room");
+        assert_eq!(infer_region(&pts, Some(1), [11.5, 0.0, 0.0], None).region.as_deref(), Some("Test Upper"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn romfs_maps_resolve_room_and_nearest_check_regions() {
+        let Some(root): Option<std::ffi::OsString> = std::env::var_os(crate::opts::ENV).filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mut lib: Library = Library::open(crate::files::Files::open(&std::path::PathBuf::from(root), None).unwrap(), Vec::new()).unwrap();
+        let idx: Index = scan(&mut lib);
+        let cat: RegionCatalog = RegionCatalog::load(None, None, None).unwrap();
+        assert!(cat.all_regions.len() > 300, "{}", cat.all_regions.len());
+        let cls: Vec<Class> = gs::classes(r#"{"entries":[{"name":"Deku Tree GS Basement Back Room","hash":"17501688996789643983","region":"Deku Tree Basement Back Room"},{"name":"KF GS Know It All House","hash":"17067594426901953848","region":"Kokiri Forest"}]}"#).unwrap();
+        let loaded: Loaded = Loaded { classes: cls, doc: gs::empty(), version: String::new(), migrated: false };
+
+        let deku: Json = map_view(&mut lib, &idx, &loaded, "InsideTheDekuTree", &cat).unwrap();
+        let rr: &Json = deku.get("room_regions").unwrap();
+        assert_eq!(rr.get("2").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<&str>>()), Some(vec!["Deku Tree Slingshot Room"]));
+        let r0: Vec<&str> = rr.get("0").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
+        assert!(r0.contains(&"Deku Tree Lobby") && r0.contains(&"Deku Tree Compass Room"), "{r0:?}");
+        assert!(deku.get("region_points").and_then(Json::as_arr).is_some_and(|a| !a.is_empty()));
+        assert_eq!(deku.get("all_regions").and_then(Json::as_arr).map(<[Json]>::len), Some(cat.all_regions.len()));
+
+        let slingshot_pos: [f64; 3] = deku.get("region_points").and_then(Json::as_arr).unwrap().iter().find(|p| p.get("room").and_then(Json::as_i64) == Some(2)).and_then(|p| p.get("pos")).and_then(Json::as_arr).map(|a| [a[0].as_f64().unwrap(), a[1].as_f64().unwrap(), a[2].as_f64().unwrap()]).unwrap();
+        let deku_spot: Json = Json::obj().with("to", Json::Arr(slingshot_pos.iter().map(|x| Json::Num(*x)).collect()));
+        let ask_deku: Ask = Ask { map: "InsideTheDekuTree", spot: &deku_spot, rule: None, catalog: &cat };
+        let res_deku: Json = check(&mut lib, &idx, &loaded, &ask_deku).unwrap();
+        assert_eq!(res_deku.get("inferred_region").and_then(Json::as_str), Some("Deku Tree Slingshot Room"));
+        assert_eq!(res_deku.get("inference_kind").and_then(Json::as_str), Some("unique_room"));
+
+        let lobby_pos: [f64; 3] = deku.get("region_points").and_then(Json::as_arr).unwrap().iter().find(|p| p.get("room").and_then(Json::as_i64) == Some(0) && p.get("region").and_then(Json::as_str) == Some("Deku Tree Lobby")).and_then(|p| p.get("pos")).and_then(Json::as_arr).map(|a| [a[0].as_f64().unwrap(), a[1].as_f64().unwrap(), a[2].as_f64().unwrap()]).unwrap();
+        let lobby_spot: Json = Json::obj().with("to", Json::Arr(lobby_pos.iter().map(|x| Json::Num(*x)).collect()));
+        let ask_lobby: Ask = Ask { map: "InsideTheDekuTree", spot: &lobby_spot, rule: None, catalog: &cat };
+        let res_lobby: Json = check(&mut lib, &idx, &loaded, &ask_lobby).unwrap();
+        assert_eq!(res_lobby.get("inferred_region").and_then(Json::as_str), Some("Deku Tree Lobby"));
+        assert_eq!(res_lobby.get("inference_kind").and_then(Json::as_str), Some("nearest_check"));
+
+        let kf: Json = map_view(&mut lib, &idx, &loaded, "KokiriForest_Child", &cat).unwrap();
+        let kf_pts: &[Json] = kf.get("region_points").and_then(Json::as_arr).unwrap();
+        let midos_pos: [f64; 3] = kf_pts.iter().find(|p| p.get("region").and_then(Json::as_str) == Some("KF Midos House")).and_then(|p| p.get("pos")).and_then(Json::as_arr).map(|a| [a[0].as_f64().unwrap(), a[1].as_f64().unwrap(), a[2].as_f64().unwrap()]).unwrap();
+        let kf_spot: Json = Json::obj().with("to", Json::Arr(midos_pos.iter().map(|x| Json::Num(*x)).collect()));
+        let ask_kf: Ask = Ask { map: "KokiriForest_Child", spot: &kf_spot, rule: None, catalog: &cat };
+        let res_kf: Json = check(&mut lib, &idx, &loaded, &ask_kf).unwrap();
+        assert_eq!(res_kf.get("inferred_region").and_then(Json::as_str), Some("KF Midos House"));
+        assert_eq!(res_kf.get("inference_kind").and_then(Json::as_str), Some("nearest_check"));
     }
 }

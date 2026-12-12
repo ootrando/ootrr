@@ -1,7 +1,59 @@
 (function () {
   "use strict";
   const D = { loaded: false, loading: false, sub: "kinds", q: "", map: "", goal: "all", pool: "all", status: "all", kills: false, sort: "", asc: true, data: null, checks: [] };
+  let longshotMod = (typeof window !== "undefined" && typeof window.LONGSHOT_MOD === "boolean") ? window.LONGSHOT_MOD : null;
+  let infoPromise = null;
+  const DIFF_SUB = "enemy_rando_difficulty";
   const byId = id => document.getElementById(id);
+  const diffSubBtn = () => (typeof document !== "undefined" && typeof document.querySelector === "function")
+    ? document.querySelector('#dt-subtabs button[data-sub="enemy_rando_difficulty"]')
+    : null;
+  function syncDiffTabBtn() {
+    const b = diffSubBtn();
+    if (b) b.hidden = !longshotMod;
+  }
+  async function ensureLongshotMod() {
+    if (typeof window !== "undefined" && typeof window.LONGSHOT_MOD === "boolean") {
+      longshotMod = window.LONGSHOT_MOD;
+      syncDiffTabBtn();
+      return longshotMod;
+    }
+    if (longshotMod !== null) {
+      syncDiffTabBtn();
+      return longshotMod;
+    }
+    if (typeof fetch === "function") {
+      if (!infoPromise) {
+        infoPromise = fetch("/api/info", { cache: "no-store" })
+          .then(r => (r && r.ok ? r.json() : null))
+          .then(j => {
+            longshotMod = !!(j && j.longshot_mod);
+            syncDiffTabBtn();
+            return longshotMod;
+          })
+          .catch(() => {
+            longshotMod = false;
+            syncDiffTabBtn();
+            return false;
+          });
+      }
+      return await infoPromise;
+    }
+    longshotMod = false;
+    syncDiffTabBtn();
+    return false;
+  }
+  function setFilterBarHidden(hidden) {
+    for (const id of ["dt-q", "dt-map", "dt-clear"]) {
+      const el = byId(id);
+      if (el) {
+        el.hidden = !!hidden;
+        if (el.style) el.style.display = hidden ? "none" : "";
+      }
+    }
+    const gb = byId("dt-goalbar");
+    if (gb && hidden && gb.style) gb.style.display = "none";
+  }
   const mk = (tag, props, ...kids) => {
     const e = document.createElement(tag);
     if (props) for (const [k, v] of Object.entries(props)) {
@@ -312,8 +364,18 @@
 
   function render() {
     const wrap = byId("dt-table"), status = byId("dt-status");
-    if (!wrap || !D.data) return;
+    if (!wrap) return;
     document.querySelectorAll("#dt-subtabs button").forEach(b => b.classList.toggle("on", b.dataset.sub === D.sub));
+    const isDiff = D.sub === DIFF_SUB;
+    setFilterBarHidden(isDiff);
+    if (isDiff) {
+      if (status) status.textContent = "";
+      if (typeof window !== "undefined" && window.DifficultyTab && window.DifficultyTab.render) {
+        window.DifficultyTab.render(wrap);
+      }
+      return;
+    }
+    if (!D.data) return;
     const spec = tableSpec();
     renderGoalStrip(spec.base);
     let rows = spec.rows.slice();
@@ -343,6 +405,7 @@
   function getHashParams() {
     const p = new URLSearchParams();
     if (D.sub && D.sub !== "kinds") p.set("sub", D.sub);
+    if (D.sub === DIFF_SUB) return p.toString();
     if (D.sub === "kinds") {
       if (D.pool && D.pool !== "all") p.set("pool", D.pool);
       if (D.status && D.status !== "all") p.set("status", D.status);
@@ -357,8 +420,11 @@
   }
 
   async function applyHash(p) {
+    const okMod = await ensureLongshotMod();
     const validSubs = new Set(["kinds", "placements", "groups", "gates", "checks"]);
+    if (okMod) validSubs.add(DIFF_SUB);
     const rawSub = p.get("sub") || "kinds";
+    const redirected = rawSub === DIFF_SUB && !okMod;
     D.sub = rawSub === "gates" ? "groups" : (validSubs.has(rawSub) ? rawSub : "kinds");
     D.goal = p.get("goal") || "all";
     D.pool = p.get("pool") || "all";
@@ -380,14 +446,26 @@
     const q = byId("dt-q"), mp = byId("dt-map");
     if (q) q.value = D.q;
     if (mp) mp.value = D.map;
+    if (redirected) syncHash(false);
+    if (D.sub === DIFF_SUB) {
+      render();
+      return;
+    }
     await ensureLoaded();
     if (mp) mp.value = D.map;
     render();
   }
 
   function initDataTab() {
+    syncDiffTabBtn();
+    ensureLongshotMod();
     document.querySelectorAll("#dt-subtabs button").forEach(b => {
-      b.addEventListener("click", () => { D.sub = b.dataset.sub; D.goal = "all"; D.pool = "all"; D.status = "all"; D.kills = false; D.sort = ""; D.asc = true; render(); syncHash(true); });
+      b.addEventListener("click", async () => {
+        if (b.dataset.sub === DIFF_SUB && !(await ensureLongshotMod())) return;
+        D.sub = b.dataset.sub; D.goal = "all"; D.pool = "all"; D.status = "all"; D.kills = false; D.sort = ""; D.asc = true;
+        if (D.sub !== DIFF_SUB && !D.loaded) await ensureLoaded();
+        render(); syncHash(true);
+      });
     });
     const q = byId("dt-q"), mp = byId("dt-map"), clr = byId("dt-clear");
     if (q) q.addEventListener("input", () => { D.q = q.value; render(); syncHash(false); });
@@ -397,15 +475,54 @@
 
   window.DataStudio = {
     open: async function (sub, filter) {
-      if (sub) D.sub = sub;
+      const okMod = await ensureLongshotMod();
+      let redirected = false;
+      if (sub === DIFF_SUB && !okMod) {
+        D.sub = "kinds";
+        redirected = true;
+      } else if (sub) {
+        D.sub = sub;
+      }
+      if (D.sub === DIFF_SUB && !okMod) {
+        D.sub = "kinds";
+        redirected = true;
+      }
       if (filter !== undefined) { D.q = String(filter || ""); const q = byId("dt-q"); if (q) q.value = D.q; }
+      if (D.sub === DIFF_SUB) {
+        render();
+        syncHash(false);
+        return;
+      }
+      if (redirected) syncHash(false);
       await ensureLoaded();
       render();
       syncHash(false);
     },
     getHashParams,
     applyHash,
-    reload: function () { D.loaded = false; return ensureLoaded(); }
+    reload: function () {
+      D.loaded = false;
+      longshotMod = null;
+      infoPromise = null;
+      const diffPromise = (typeof window !== "undefined" && window.DifficultyTab && window.DifficultyTab.reload)
+        ? Promise.resolve(window.DifficultyTab.reload())
+        : Promise.resolve(null);
+      return Promise.all([
+        ensureLongshotMod().then(ok => {
+          if (D.sub === DIFF_SUB && !ok) {
+            D.sub = "kinds";
+            syncHash(false);
+          }
+        }),
+        diffPromise
+      ]).then(() => {
+        if (D.sub === DIFF_SUB) {
+          render();
+          return null;
+        }
+        return ensureLoaded();
+      });
+    }
   };
   document.addEventListener("DOMContentLoaded", initDataTab);
 })();

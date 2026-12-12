@@ -171,7 +171,7 @@ fn check_cross(key: &str, r: &Room, d: &Doc, gates_path: &P) -> Hr<Vec<String>> 
         if other.room.id == r.id {
             errs.push(format!("id {} is already used by '{}'", r.id, other.key));
         }
-        if other.room.label == r.label {
+        if other.room.label.trim() == r.label.trim() {
             errs.push(format!("label '{}' is already used by '{}'", r.label, other.key));
         }
     }
@@ -422,6 +422,9 @@ fn room_from_json(key: &str, j: &Json) -> Result<Room, Vec<String>> {
                             }
                         },
                     };
+                    if t.get("shutter_hash").is_some() != t.get("lock").is_some() {
+                        errs.push(format!("{key}.target: shutter_hash and lock must both be set or both be omitted"));
+                    }
                     Target::Gate { gate_id, shutter_hash, lock }
                 }
                 Some("chest") => {
@@ -1383,7 +1386,7 @@ mod tests {
         let overworld_ok: Json = ask(&d, &format!(r#"{{"op":"create","version":"{ver}","key":"KokiriForest_Child/hole_room","record":{{"map":"KokiriForest_Child","room":null,"label":"Hole Room","target":{{"kind":"gate","gate_id":"KokiriForest_Child/hole_ok"}},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{{}}}}}}"#)).unwrap();
         let ver: String = overworld_ok.get("version").and_then(Json::as_str).unwrap().to_string();
 
-        let cases: [&str; 7] = [
+        let cases: [&str; 10] = [
             r#"{"map":"KokiriForest_Child","room":0,"label":"A","target":{"kind":"chest","chest_hash":"18446744073709551615"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"B","target":{"kind":"chest","chest_hash":"99"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":true,"seconds":5,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"C","target":{"kind":"gate","gate_id":"extra/gate_other"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
@@ -1391,6 +1394,9 @@ mod tests {
             r#"{"map":"KokiriForest_Child","room":0,"label":"E","target":{"kind":"chest","chest_hash":123},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"Kokiri Sword Chest","target":{"kind":"chest","chest_hash":"99"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
             r#"{"map":"KokiriForest_Child","room":0,"label":"Adult Gate","target":{"kind":"gate","gate_id":"KokiriForest_Adult/hole_bad"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
+            r#"{"map":"KokiriForest_Child","room":0,"label":"Half Shutter","target":{"kind":"gate","gate_id":"extra/gate_ok","shutter_hash":"123"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
+            r#"{"map":"KokiriForest_Child","room":0,"label":"Half Lock","target":{"kind":"gate","gate_id":"extra/gate_ok","lock":"LockMinusZ"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
+            r#"{"map":"KokiriForest_Child","room":0,"label":"  Kokiri Sword Chest  ","target":{"kind":"chest","chest_hash":"99"},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{}}"#,
         ];
         for (i, rec) in cases.iter().enumerate() {
             let body: String = format!(r#"{{"op":"create","version":"{ver}","key":"KokiriForest_Child/test_{i}","record":{rec}}}"#);
@@ -1399,7 +1405,26 @@ mod tests {
             if i == 6 {
                 assert!(f.msg.contains("belongs to map 'KokiriForest_Adult', not 'KokiriForest_Child'"), "{}", f.msg);
             }
+            if i == 7 || i == 8 {
+                assert!(f.msg.contains("shutter_hash and lock must both be set or both be omitted"), "{}", f.msg);
+            }
+            if i == 9 {
+                assert!(f.msg.contains("already used"), "{}", f.msg);
+            }
         }
+        let half_disk: String = doc_text(&[&SAMPLE_A.replace("\"lock\": \"LockMinusZ\"", "").replace(",\n      \n", "\n")], "\n");
+        let half_err: Fail = load(half_disk, true).err().unwrap();
+        assert_eq!(half_err.status, 422);
+        assert!(half_err.msg.contains("shutter_hash and lock must both be set or both be omitted"), "{}", half_err.msg);
+
+        let spaced: Json = ask(&d, &format!(r#"{{"op":"create","version":"{ver}","key":"KokiriForest_Child/spaced_room","record":{{"map":"KokiriForest_Child","room":0,"label":"  Spaced Room  ","target":{{"kind":"gate","gate_id":"extra/gate_ok"}},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{{}}}}}}"#)).unwrap();
+        let ver: String = spaced.get("version").and_then(Json::as_str).unwrap().to_string();
+        let rev_sp: String = spaced.get("rev").and_then(Json::as_str).unwrap().to_string();
+        let dup_trim: Fail = ask(&d, &format!(r#"{{"op":"create","version":"{ver}","key":"KokiriForest_Child/dup_trim","record":{{"map":"KokiriForest_Child","room":0,"label":"Spaced Room","target":{{"kind":"gate","gate_id":"extra/gate_ok"}},"spots":[[1,2,3],[4,5,6],[7,8,9],[10,11,12],[13,14,15]],"timed":false,"seconds":30,"switch":null,"shuffle":true,"enabled":true,"notes":{{}}}}}}"#)).unwrap_err();
+        assert_eq!(dup_trim.status, 400);
+        assert!(dup_trim.msg.contains("already used"), "{}", dup_trim.msg);
+        let self_upd: Json = ask(&d, &format!(r#"{{"op":"update","version":"{ver}","rev":"{rev_sp}","key":"KokiriForest_Child/spaced_room","record":{{"seconds":45}}}}"#)).unwrap();
+        assert_eq!(self_upd.get("changed").and_then(Json::as_bool), Some(true));
         fs::remove_dir_all(&d).unwrap();
     }
 

@@ -492,7 +492,7 @@ pub fn check_pool_spot(s: &Json, at: &str, known: &[Area], full: bool, errs: &mu
     {
         errs.push(format!("{at}: file {f} is not a Banc map file"));
     }
-    text(s.get("region"), &at, "region", false, errs);
+    text(s.get("region"), &at, "region", full, errs);
     triple(s.get("to"), &at, "to", true, errs);
     if let Some(v) = text(s.get("surface"), &at, "surface", false, errs)
         && !SURFACES.contains(&v)
@@ -510,7 +510,7 @@ pub fn check_pool_spot(s: &Json, at: &str, known: &[Area], full: bool, errs: &mu
         if h.parse::<u64>().is_err() {
             errs.push(format!("{at}: attach_hash {h} is not a numeric hash"));
         }
-        if s.get("container").is_none() {
+        if !s.get("container").and_then(Json::as_str).is_some_and(|c| CONTAINERS.contains(&c)) {
             errs.push(format!("{at}: attach_hash needs a container"));
         }
     }
@@ -663,17 +663,22 @@ pub fn spot_name(j: &Json, i: usize) -> String {
     j.get("label").and_then(Json::as_str).or_else(|| j.get("id").and_then(Json::as_str)).map_or_else(|| format!("pool spot {}", i + 1), str::to_string)
 }
 
-pub fn doc_warnings(d: &Json, cls: &[Class]) -> Vec<String> {
+pub fn doc_warnings_with(d: &Json, cls: &[Class], world_regions: Option<&BS<String>>) -> Vec<String> {
     let known: Vec<Area> = areas(cls);
     let mut out: Vec<String> = Vec::new();
     for (i, sj) in list(d, "pool").iter().enumerate() {
         let name: String = spot_name(sj, i);
         let area: &str = sj.get("area").and_then(Json::as_str).unwrap_or("");
-        if let Some(r) = sj.get("region").and_then(Json::as_str)
-            && let Some(a) = known.iter().find(|a| a.area == area)
-            && !a.regions.iter().any(|x| x == r)
-        {
-            out.push(format!("{name}: region {r} is not one of the regions of area {area} ({})", a.regions.join(", ")));
+        if let Some(r) = sj.get("region").and_then(Json::as_str) {
+            if let Some(wr) = world_regions {
+                if !wr.contains(r) {
+                    out.push(format!("{name}: region {r} is not a region of World/*.json"));
+                }
+            } else if let Some(a) = known.iter().find(|a| a.area == area)
+                && !a.regions.iter().any(|x| x == r)
+            {
+                out.push(format!("{name}: region {r} is not one of the regions of area {area} ({})", a.regions.join(", ")));
+            }
         }
         let Some(s) = spot_of(sj) else {
             continue;
@@ -758,8 +763,8 @@ mod tests {
     fn a_valid_format_2_pool_passes() {
         let p: String = [
             spot("kf-a", "KF", r#","region":"Kokiri Forest","surface":"wall","facing":90,"room":3"#),
-            spot("kf-b", "KF", r#","container":"crate","attach_hash":"9001","nocturnal":true"#),
-            spot("kf-c", "KF", r#","obstacles":[{"kind":"boulder","at":[1,2,3],"facing":0}],"rotate":[0,1,0],"needs":["bombable"]"#),
+            spot("kf-b", "KF", r#","region":"Kokiri Forest","container":"crate","attach_hash":"9001","nocturnal":true"#),
+            spot("kf-c", "KF", r#","region":"Kokiri Forest","obstacles":[{"kind":"boulder","at":[1,2,3],"facing":0}],"rotate":[0,1,0],"needs":["bombable"]"#),
         ]
         .join(",");
         let d: Json = doc(&p, &format!(r#"{{"hash":"{KF_HASH}","name":"KF GS Know It All House"}}"#));
@@ -776,32 +781,39 @@ mod tests {
 
     #[test]
     fn bad_pool_spots_and_unknown_fields_are_refused() {
-        let cases: [(String, &str); 14] = [
-            (spot("a", "KF", r#","container":"barrel""#), "container barrel"),
-            (r#"{"id":"a","area":"KF","label":"l","file":"Banc/A/A_Static.bcett.byml.zs"}"#.to_string(), "to is missing"),
-            (spot("a", "KF", r#","colour":"red""#), "unknown field colour"),
-            (spot("a", "KF", r#","attach_hash":"5""#), "attach_hash needs a container"),
-            (spot("a", "KF", r#","container":"tree","attach_hash":"abc""#), "not a numeric hash"),
-            (spot("a", "KF", r#","surface":"ceiling""#), "surface ceiling"),
-            (spot("a", "KF", r#","obstacles":[{"kind":"boulder"}]"#), "at is missing"),
-            (spot("a", "Hyrule Moon", ""), "area Hyrule Moon is not one of the 3"),
-            (spot("a b", "KF", ""), "may hold only letters"),
-            (spot("a", "KF", r#","room":1.5"#), "room must be a whole number"),
-            (spot("a", "KF", r#","nocturnal":"yes""#), "nocturnal must be true or false"),
-            (spot("a", "KF", "").replace(r#""label":"a label""#, r#""label":"  ""#), "label must be a non-empty string"),
-            (spot("a", "KF", "").replace(KF_FILE, "Banc/../x.bcett.byml.zs"), "not a Banc map file"),
-            (format!("{},{}", spot("a", "KF", ""), spot("a", "KF", "")), "id a is used twice"),
+        let ok: &str = r#","region":"Kokiri Forest""#;
+        let cases: [(String, &str); 17] = [
+            (spot("a", "KF", r#","region":"Kokiri Forest","container":"barrel""#), "container barrel"),
+            (r#"{"id":"a","area":"KF","label":"l","file":"Banc/A/A_Static.bcett.byml.zs","region":"Kokiri Forest"}"#.to_string(), "to is missing"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","colour":"red""#), "unknown field colour"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","attach_hash":"5""#), "attach_hash needs a container"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","container":null,"attach_hash":"5""#), "attach_hash needs a container"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","container":"tree","attach_hash":"abc""#), "not a numeric hash"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","surface":"ceiling""#), "surface ceiling"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","obstacles":[{"kind":"boulder"}]"#), "at is missing"),
+            (spot("a", "Hyrule Moon", ok), "area Hyrule Moon is not one of the 3"),
+            (spot("a b", "KF", ok), "may hold only letters"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","room":1.5"#), "room must be a whole number"),
+            (spot("a", "KF", r#","region":"Kokiri Forest","nocturnal":"yes""#), "nocturnal must be true or false"),
+            (spot("a", "KF", ok).replace(r#""label":"a label""#, r#""label":"  ""#), "label must be a non-empty string"),
+            (spot("a", "KF", ok).replace(KF_FILE, "Banc/../x.bcett.byml.zs"), "not a Banc map file"),
+            (format!("{},{}", spot("a", "KF", ok), spot("a", "KF", ok)), "id a is used twice"),
+            (spot("a", "KF", ""), "region is missing"),
+            (spot("a", "KF", r#","region":"  ""#), "region must be a non-empty string"),
         ];
         for (p, why) in cases {
             let errs: Vec<String> = check_doc(&doc(&p, ""), &cls());
             assert!(errs.iter().any(|e| e.contains(why)), "{p}: {errs:?}");
         }
+        let mut draft_errs: Vec<String> = Vec::new();
+        check_pool_spot(&js::parse(&spot("a", "KF", "")).unwrap(), "spot", &areas(&cls()), false, &mut draft_errs);
+        assert_eq!(draft_errs, Vec::<String>::new());
         let top: Json = js::parse(r#"{"format":1,"note":"n","pool":[],"excluded_vanilla":[],"entries":[]}"#).unwrap();
         let errs: Vec<String> = check_doc(&top, &cls());
         assert!(errs.iter().any(|e| e.contains("format must be 2")) && errs.iter().any(|e| e.contains("unknown field entries")), "{errs:?}");
         let out: [(&str, &str); 3] = [(r#"{"hash":"1","name":"X"}"#, "not a Gold Skulltula"), (r#"{"hash":"17067594426901953848","name":"Wrong"}"#, "is KF GS Know It All House"), (r#"{"hash":"17067594426901953848"}"#, "name is missing")];
         for (x, why) in out {
-            let errs: Vec<String> = check_doc(&doc(&spot("k", "KF", ""), x), &cls());
+            let errs: Vec<String> = check_doc(&doc(&spot("k", "KF", ok), x), &cls());
             assert!(errs.iter().any(|e| e.contains(why)), "{x}: {errs:?}");
         }
     }
@@ -810,15 +822,16 @@ mod tests {
     fn an_area_may_not_drop_below_its_vanilla_quota() {
         let kf: String = format!(r#"{{"hash":"{KF_HASH}","name":"KF GS Know It All House"}}"#);
         let dc: String = format!(r#"{{"hash":"{DC_HASH}","name":"Dodongos Cavern GS Back Room"}}"#);
+        let ok: &str = r#","region":"Kokiri Forest""#;
         let errs: Vec<String> = check_doc(&doc("", &kf), &cls());
         assert_eq!(errs.len(), 1, "{errs:?}");
         assert!(errs[0].contains("area KF: 3 vanilla - 1 excluded + 0 custom = 2 in its pool, below its quota of 3"), "{errs:?}");
-        assert_eq!(check_doc(&doc(&spot("kf-1", "KF", ""), &kf), &cls()), Vec::<String>::new());
-        let errs: Vec<String> = check_doc(&doc(&spot("kf-1", "KF", ""), &format!("{kf},{dc}")), &cls());
+        assert_eq!(check_doc(&doc(&spot("kf-1", "KF", ok), &kf), &cls()), Vec::<String>::new());
+        let errs: Vec<String> = check_doc(&doc(&spot("kf-1", "KF", ok), &format!("{kf},{dc}")), &cls());
         assert!(errs.len() == 1 && errs[0].starts_with("area Dodongos Cavern:"), "{errs:?}");
-        let c: Vec<Count> = counts(&doc(&spot("kf-1", "KF", ""), &kf), &areas(&cls()));
+        let c: Vec<Count> = counts(&doc(&spot("kf-1", "KF", ok), &kf), &areas(&cls()));
         assert_eq!((c[0].quota, c[0].excluded, c[0].custom, c[0].pool()), (3, 1, 1, 3));
-        let twice: Vec<String> = check_doc(&doc(&spot("kf-1", "KF", ""), &format!("{kf},{kf}")), &cls());
+        let twice: Vec<String> = check_doc(&doc(&spot("kf-1", "KF", ok), &format!("{kf},{kf}")), &cls());
         assert!(twice.iter().any(|e| e.contains("listed twice")), "{twice:?}");
     }
 
@@ -913,10 +926,14 @@ mod tests {
         assert!(run(None, &bare(vec![("rock".to_string(), [1.0, 0.0, 0.0])])).errors[0].contains("within 3"));
         let s: Spot = spot_of(&js::parse(r#"{"to":[1,2,3],"facing":90,"surface":"wall"}"#).unwrap()).unwrap();
         assert_eq!((s.facing, s.surface.as_deref()), (Some(90.0), Some("wall")));
-        let w: Vec<String> = doc_warnings(&clean(&js::parse(LEGACY).unwrap(), &cls()), &cls());
+        let w: Vec<String> = doc_warnings_with(&clean(&js::parse(LEGACY).unwrap(), &cls()), &cls(), None);
         assert_eq!(w, Vec::<String>::new());
-        let odd: Vec<String> = doc_warnings(&doc(&spot("kf-1", "KF", r#","region":"Lost Woods""#), ""), &cls());
+        let odd: Vec<String> = doc_warnings_with(&doc(&spot("kf-1", "KF", r#","region":"Lost Woods""#), ""), &cls(), None);
         assert!(odd[0].contains("region Lost Woods is not one of the regions of area KF"), "{odd:?}");
+        let wr: BS<String> = BS::from(["Kokiri Forest".to_string(), "KF Midos House".to_string()]);
+        assert_eq!(doc_warnings_with(&doc(&spot("kf-1", "KF", r#","region":"KF Midos House""#), ""), &cls(), Some(&wr)), Vec::<String>::new());
+        let bad_w: Vec<String> = doc_warnings_with(&doc(&spot("kf-1", "KF", r#","region":"Nowhere""#), ""), &cls(), Some(&wr));
+        assert!(bad_w[0].contains("region Nowhere is not a region of World/*.json"), "{bad_w:?}");
     }
 
     fn rq(method: &str, path: &str, query: &[(&str, &str)], own: bool, body: &str) -> ootrr_web::req::Req {

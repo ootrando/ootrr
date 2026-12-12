@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashMap as HM};
 use std::fs;
 
-use ootrr_core::bfevfl::{Bf, Cont, Flow, Kind, Val, flow::NONE};
+use ootrr_core::bfevfl::{Actor, Bf, Clip, Cont, Flow, Kind, Shot, Timeline, Trig, Val, flow::NONE};
 use ootrr_core::byml::Node;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
@@ -160,11 +160,301 @@ fn pin_list(pins: &[String]) -> Json {
     Json::Arr(out)
 }
 
+struct FlowGraph {
+    nodes: Vec<Json>,
+    wires: Vec<Json>,
+    gd_reads: BM<String, Vec<String>>,
+    gd_writes: BM<String, Vec<String>>,
+}
+
+fn frame_num(f: f32) -> Json {
+    let r: f64 = ((f as f64) * 10000.0).round() / 10000.0;
+    if !r.is_finite() {
+        Json::Null
+    } else if r.fract() == 0.0 && (-9.2e18..=9.2e18).contains(&r) {
+        Json::Int(r as i64)
+    } else {
+        Json::Num(r)
+    }
+}
+
+fn frame_label(f: f32) -> String {
+    match frame_num(f) {
+        Json::Int(n) => n.to_string(),
+        Json::Num(v) => v.to_string(),
+        _ => "?".to_string(),
+    }
+}
+
+fn track_action_flag(c: Option<&Cont>, act_name: &str, nid: &str, g: &mut FlowGraph) {
+    if let Some(fl) = extract_flag_param(c) {
+        if act_name.contains("Set") || act_name.contains("Flag") || act_name.contains("Add") {
+            g.gd_writes.entry(fl).or_default().push(nid.to_string());
+        } else {
+            g.gd_reads.entry(fl).or_default().push(nid.to_string());
+        }
+    }
+}
+
+fn merge_cont_params(dst: &mut Json, c: Option<&Cont>, skip: &[&str]) {
+    if let Some(cont) = c {
+        for (k, v) in &cont.items {
+            if !skip.contains(&k.as_str()) {
+                dst.put(k, val_to_json(v));
+            }
+        }
+    }
+}
+
+fn resolve_tl_action(tl: &Timeline, actor_idx: u16, act_idx: u16, fallback: &str) -> (String, String, String, String) {
+    let actor_opt: Option<&Actor> = tl.actors.get(actor_idx as usize);
+    let act_opt: Option<&String> = actor_opt.and_then(|a| a.actions.get(act_idx as usize));
+    match (actor_opt, act_opt) {
+        (Some(a), Some(act)) => (format!("{}.{}", a.name, act), act.clone(), a.name.clone(), act.clone()),
+        (Some(a), None) => (fallback.to_string(), a.name.clone(), a.name.clone(), format!("Action#{act_idx}")),
+        (None, _) => (
+            fallback.to_string(),
+            fallback.to_string(),
+            format!("Actor#{actor_idx}"),
+            format!("Action#{act_idx}"),
+        ),
+    }
+}
+
+fn trig_kind_tag(k: u8) -> String {
+    match k {
+        1 => "start".to_string(),
+        2 => "end".to_string(),
+        other => format!("kind{other}"),
+    }
+}
+
+fn trig_frame(tl: &Timeline, t: &Trig) -> f32 {
+    let Some(c): Option<&Clip> = tl.clips.get(t.clip as usize) else {
+        return 0.0;
+    };
+    match t.kind {
+        2 => c.start + c.dur,
+        _ => c.start,
+    }
+}
+
+fn build_tl_node(tl_nid: &str, tl: &Timeline, outs: &[String], g: &mut FlowGraph) -> Json {
+    let mut p: Json = cont_to_params(tl.params.as_ref());
+    if let Some(fl) = extract_flag_param(tl.params.as_ref()) {
+        g.gd_reads.entry(fl).or_default().push(tl_nid.to_string());
+    }
+    p.put("duration", frame_num(tl.dur));
+    p.put("actors", Json::Int(tl.actors.len() as i64));
+    p.put("clips", Json::Int(tl.clips.len() as i64));
+    p.put("triggers", Json::Int(tl.trigs.len() as i64));
+    p.put("shots", Json::Int(tl.shots.len() as i64));
+    p.put("subs", Json::Int(tl.subs.len() as i64));
+    if !tl.subs.is_empty() {
+        p.put("sub_names", Json::strs(tl.subs.iter().map(String::as_str)));
+    }
+    p.put("cuts", Json::Int(tl.cuts.len() as i64));
+    if !tl.cuts.is_empty() {
+        let mut order: Vec<usize> = (0..tl.cuts.len()).collect();
+        order.sort_by(|&a, &b| tl.cuts[a].start.total_cmp(&tl.cuts[b].start).then_with(|| a.cmp(&b)));
+        let names: Vec<Json> = order
+            .iter()
+            .filter_map(|&i| tl.cuts.get(i))
+            .map(|c| {
+                if let Some(fl) = extract_flag_param(c.params.as_ref()) {
+                    g.gd_reads.entry(fl).or_default().push(tl_nid.to_string());
+                }
+                Json::from(format!("{}@{}", c.name, frame_label(c.start)))
+            })
+            .collect();
+        p.put("cut_names", Json::Arr(names));
+    }
+    Json::obj()
+        .with("id", tl_nid.into())
+        .with("cls", "EventTimeline".into())
+        .with("short", tl.name.as_str().into())
+        .with("module", Json::Null)
+        .with("params", p)
+        .with("ins", Json::Arr(Vec::new()))
+        .with("outs", pin_list(outs))
+}
+
+fn emit_tl_clip(
+    ti: usize,
+    ci: usize,
+    tl: &Timeline,
+    tl_nid: &str,
+    clip_outs: &HM<usize, Vec<String>>,
+    exec_ins: &Json,
+    g: &mut FlowGraph,
+) {
+    let Some(c): Option<&Clip> = tl.clips.get(ci) else {
+        return;
+    };
+    let nid: String = format!("tl:{ti}:clip:{ci}");
+    let (cls, short, actor_nm, action_nm): (String, String, String, String) =
+        resolve_tl_action(tl, c.actor, c.act, "TimelineClip");
+    let start_s: String = frame_label(c.start);
+    let end_val: f32 = c.start + c.dur;
+    let end_s: String = frame_label(end_val);
+    let mut p: Json = Json::obj()
+        .with("actor", actor_nm.as_str().into())
+        .with("action", action_nm.as_str().into())
+        .with("start", frame_num(c.start))
+        .with("dur", frame_num(c.dur))
+        .with("end", frame_num(end_val))
+        .with("flags", Json::Int(c.flags as i64));
+    merge_cont_params(&mut p, c.params.as_ref(), &["actor", "action", "start", "dur", "end", "flags"]);
+    track_action_flag(c.params.as_ref(), &action_nm, &nid, g);
+    let outs: Json = pin_list(clip_outs.get(&ci).map_or(&[], Vec::as_slice));
+    g.nodes.push(
+        Json::obj()
+            .with("id", nid.as_str().into())
+            .with("cls", cls.as_str().into())
+            .with("short", short.as_str().into())
+            .with("module", Json::Null)
+            .with("params", p)
+            .with("ins", exec_ins.clone())
+            .with("outs", outs),
+    );
+    let pin: String = format!("clip {ci} @{start_s}");
+    g.wires.push(
+        Json::obj()
+            .with("from", Json::Arr(vec![tl_nid.into(), pin.into()]))
+            .with("to", Json::Arr(vec![nid.into(), "Exec".into()]))
+            .with("kind", "exec".into())
+            .with("name", format!("f{start_s}..{end_s} {cls}").into()),
+    );
+}
+
+fn emit_tl_shot(ti: usize, si: usize, tl: &Timeline, tl_nid: &str, exec_ins: &Json, g: &mut FlowGraph) {
+    let Some(s): Option<&Shot> = tl.shots.get(si) else {
+        return;
+    };
+    let nid: String = format!("tl:{ti}:shot:{si}");
+    let (cls, short, actor_nm, action_nm): (String, String, String, String) =
+        resolve_tl_action(tl, s.actor, s.act, "TimelineShot");
+    let time_s: String = frame_label(s.time);
+    let mut p: Json = Json::obj()
+        .with("actor", actor_nm.as_str().into())
+        .with("action", action_nm.as_str().into())
+        .with("time", frame_num(s.time));
+    merge_cont_params(&mut p, s.params.as_ref(), &["actor", "action", "time"]);
+    track_action_flag(s.params.as_ref(), &action_nm, &nid, g);
+    g.nodes.push(
+        Json::obj()
+            .with("id", nid.as_str().into())
+            .with("cls", cls.as_str().into())
+            .with("short", short.as_str().into())
+            .with("module", Json::Null)
+            .with("params", p)
+            .with("ins", exec_ins.clone())
+            .with("outs", Json::Arr(Vec::new())),
+    );
+    let pin: String = format!("shot {si} @{time_s}");
+    g.wires.push(
+        Json::obj()
+            .with("from", Json::Arr(vec![tl_nid.into(), pin.into()]))
+            .with("to", Json::Arr(vec![nid.into(), "Exec".into()]))
+            .with("kind", "exec".into())
+            .with("name", format!("f{time_s} {cls}").into()),
+    );
+}
+
+fn emit_tl_trig(ti: usize, ri: usize, tl: &Timeline, exec_ins: &Json, g: &mut FlowGraph) {
+    let Some(tr): Option<&Trig> = tl.trigs.get(ri) else {
+        return;
+    };
+    let ci: usize = tr.clip as usize;
+    let nid: String = format!("tl:{ti}:trig:{ri}");
+    let clip_nid: String = format!("tl:{ti}:clip:{ci}");
+    let tf: f32 = trig_frame(tl, tr);
+    let tf_s: String = frame_label(tf);
+    let tag: String = trig_kind_tag(tr.kind);
+    let out_pin: String = format!("{tag} @{tf_s}");
+    let p: Json = Json::obj()
+        .with("clip", Json::Int(tr.clip as i64))
+        .with("kind", Json::Int(tr.kind as i64))
+        .with("pad", Json::Int(tr.pad as i64))
+        .with("frame", frame_num(tf))
+        .with("event", tag.as_str().into());
+    let short: String = format!("@{tf_s} {tag} clip {ci}");
+    g.nodes.push(
+        Json::obj()
+            .with("id", nid.as_str().into())
+            .with("cls", "Trigger".into())
+            .with("short", short.as_str().into())
+            .with("module", Json::Null)
+            .with("params", p)
+            .with("ins", exec_ins.clone())
+            .with("outs", Json::Arr(Vec::new())),
+    );
+    g.wires.push(
+        Json::obj()
+            .with("from", Json::Arr(vec![clip_nid.into(), out_pin.into()]))
+            .with("to", Json::Arr(vec![nid.into(), "Exec".into()]))
+            .with("kind", "exec".into())
+            .with("name", format!("trig {ri} ({tag} @{tf_s})").into()),
+    );
+}
+
+fn append_timeline_graph(ti: usize, tl: &Timeline, g: &mut FlowGraph) {
+    let tl_nid: String = format!("tl:{ti}");
+    let mut trig_order: Vec<usize> = (0..tl.trigs.len())
+        .filter(|&ri| tl.trigs[ri].clip != u16::MAX && (tl.trigs[ri].clip as usize) < tl.clips.len())
+        .collect();
+    trig_order.sort_by(|&a, &b| {
+        trig_frame(tl, &tl.trigs[a])
+            .total_cmp(&trig_frame(tl, &tl.trigs[b]))
+            .then_with(|| a.cmp(&b))
+    });
+
+    let mut clip_outs: HM<usize, Vec<String>> = HM::new();
+    for &ri in &trig_order {
+        let tr: &Trig = &tl.trigs[ri];
+        let tf_s: String = frame_label(trig_frame(tl, tr));
+        let tag: String = trig_kind_tag(tr.kind);
+        clip_outs.entry(tr.clip as usize).or_default().push(format!("{tag} @{tf_s}"));
+    }
+
+    let mut entries: Vec<(f32, u8, usize)> = Vec::with_capacity(tl.clips.len() + tl.shots.len());
+    for (ci, c) in tl.clips.iter().enumerate() {
+        entries.push((c.start, 0, ci));
+    }
+    for (si, s) in tl.shots.iter().enumerate() {
+        entries.push((s.time, 1, si));
+    }
+    entries.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)).then_with(|| a.2.cmp(&b.2)));
+
+    let mut tl_outs: Vec<String> = Vec::with_capacity(entries.len());
+    for &(f, k, idx) in &entries {
+        let lbl: String = frame_label(f);
+        let prefix: &str = if k == 0 { "clip" } else { "shot" };
+        tl_outs.push(format!("{prefix} {idx} @{lbl}"));
+    }
+
+    let tl_node: Json = build_tl_node(&tl_nid, tl, &tl_outs, g);
+    g.nodes.push(tl_node);
+    let exec_ins: Json = pin_list(&["Exec".to_string()]);
+    for &(_, k, idx) in &entries {
+        if k == 0 {
+            emit_tl_clip(ti, idx, tl, &tl_nid, &clip_outs, &exec_ins, g);
+        } else {
+            emit_tl_shot(ti, idx, tl, &tl_nid, &exec_ins, g);
+        }
+    }
+    for &ri in &trig_order {
+        emit_tl_trig(ti, ri, tl, &exec_ins, g);
+    }
+}
+
 fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: bool) -> Json {
-    let mut nodes: Vec<Json> = Vec::new();
-    let mut wires: Vec<Json> = Vec::new();
-    let mut gd_reads: BM<String, Vec<String>> = BM::new();
-    let mut gd_writes: BM<String, Vec<String>> = BM::new();
+    let mut g: FlowGraph = FlowGraph {
+        nodes: Vec::new(),
+        wires: Vec::new(),
+        gd_reads: BM::new(),
+        gd_writes: BM::new(),
+    };
     let mut entries_list: Vec<Json> = Vec::new();
 
     if let Some(flow) = bf.flows.first() {
@@ -187,14 +477,14 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                 let dst: String = format!("ev:{}", entry.main);
                 outs.push("Start".into());
                 node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                wires.push(
+                g.wires.push(
                     Json::obj()
                         .with("from", Json::Arr(vec![nid.as_str().into(), "Start".into()]))
                         .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
                         .with("kind", "exec".into()),
                 );
             }
-            nodes.push(
+            g.nodes.push(
                 Json::obj()
                     .with("id", nid.as_str().into())
                     .with("cls", "EntryPoint".into())
@@ -221,18 +511,12 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                     let mut p: Json = cont_to_params(params.as_ref());
                     p.put("actor", an.as_str().into());
                     p.put("action", act_name.as_str().into());
-                    if let Some(fl) = extract_flag_param(params.as_ref()) {
-                        if act_name.contains("Set") || act_name.contains("Flag") || act_name.contains("Add") {
-                            gd_writes.entry(fl).or_default().push(nid.clone());
-                        } else {
-                            gd_reads.entry(fl).or_default().push(nid.clone());
-                        }
-                    }
+                    track_action_flag(params.as_ref(), &act_name, &nid, &mut g);
                     if *next != NONE && (*next as usize) < flow.events.len() {
                         let dst: String = format!("ev:{next}");
                         node_outs.entry(nid.clone()).or_default().push("Next".into());
                         node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                        wires.push(
+                        g.wires.push(
                             Json::obj()
                                 .with("from", Json::Arr(vec![nid.as_str().into(), "Next".into()]))
                                 .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
@@ -253,7 +537,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                     p.put("actor", an.as_str().into());
                     p.put("query", qname.as_str().into());
                     if let Some(fl) = extract_flag_param(params.as_ref()) {
-                        gd_reads.entry(fl).or_default().push(nid.clone());
+                        g.gd_reads.entry(fl).or_default().push(nid.clone());
                     }
                     for c in cases {
                         if c.ev != NONE && (c.ev as usize) < flow.events.len() {
@@ -261,7 +545,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                             let dst: String = format!("ev:{}", c.ev);
                             node_outs.entry(nid.clone()).or_default().push(lbl.clone());
                             node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                            wires.push(
+                            g.wires.push(
                                 Json::obj()
                                     .with("from", Json::Arr(vec![nid.as_str().into(), lbl.as_str().into()]))
                                     .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
@@ -283,7 +567,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                             let dst: String = format!("ev:{f}");
                             node_outs.entry(nid.clone()).or_default().push(lbl.clone());
                             node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                            wires.push(
+                            g.wires.push(
                                 Json::obj()
                                     .with("from", Json::Arr(vec![nid.as_str().into(), lbl.into()]))
                                     .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
@@ -298,7 +582,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                         let dst: String = format!("ev:{next}");
                         node_outs.entry(nid.clone()).or_default().push("Next".into());
                         node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                        wires.push(
+                        g.wires.push(
                             Json::obj()
                                 .with("from", Json::Arr(vec![nid.as_str().into(), "Next".into()]))
                                 .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
@@ -316,7 +600,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                         let dst: String = format!("ev:{next}");
                         node_outs.entry(nid.clone()).or_default().push("Next".into());
                         node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                        wires.push(
+                        g.wires.push(
                             Json::obj()
                                 .with("from", Json::Arr(vec![nid.as_str().into(), "Next".into()]))
                                 .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
@@ -336,7 +620,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                             let dst: String = format!("ev:{}", c.ev);
                             node_outs.entry(nid.clone()).or_default().push(lbl.clone());
                             node_ins.entry(dst.clone()).or_default().push("Exec".into());
-                            wires.push(
+                            g.wires.push(
                                 Json::obj()
                                     .with("from", Json::Arr(vec![nid.as_str().into(), lbl.as_str().into()]))
                                     .with("to", Json::Arr(vec![dst.into(), "Exec".into()]))
@@ -358,7 +642,7 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
         for (nid, cls, short, params) in ev_nodes {
             let ins: Json = pin_list(node_ins.get(&nid).map_or(&[], Vec::as_slice));
             let outs: Json = pin_list(node_outs.get(&nid).map_or(&[], Vec::as_slice));
-            nodes.push(
+            g.nodes.push(
                 Json::obj()
                     .with("id", nid.as_str().into())
                     .with("cls", cls.as_str().into())
@@ -369,32 +653,18 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
                     .with("outs", outs),
             );
         }
-    } else {
+    }
+    if !bf.tls.is_empty() {
         for (ti, tl) in bf.tls.iter().enumerate() {
-            let nid: String = format!("tl:{ti}");
-            let params: Json = Json::obj()
-                .with("duration", Json::Int(tl.dur as i64))
-                .with("actors", Json::Int(tl.actors.len() as i64))
-                .with("clips", Json::Int(tl.clips.len() as i64))
-                .with("triggers", Json::Int(tl.trigs.len() as i64));
-            nodes.push(
-                Json::obj()
-                    .with("id", nid.as_str().into())
-                    .with("cls", "EventTimeline".into())
-                    .with("short", tl.name.as_str().into())
-                    .with("module", Json::Null)
-                    .with("params", params)
-                    .with("ins", Json::Arr(Vec::new()))
-                    .with("outs", Json::Arr(Vec::new())),
-            );
+            append_timeline_graph(ti, tl, &mut g);
         }
     }
 
     let mut gd: Json = Json::obj();
-    let flags: BS<&String> = gd_reads.keys().chain(gd_writes.keys()).collect();
+    let flags: BS<&String> = g.gd_reads.keys().chain(g.gd_writes.keys()).collect();
     for fl in flags {
-        let r: Vec<Json> = gd_reads.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
-        let w: Vec<Json> = gd_writes.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
+        let r: Vec<Json> = g.gd_reads.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
+        let w: Vec<Json> = g.gd_writes.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
         gd.put(fl, Json::obj().with("reads", Json::Arr(r)).with("writes", Json::Arr(w)));
     }
 
@@ -406,9 +676,9 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
         .with("title", stem.into())
         .with("source", if from_mod { "mod" } else { "game" }.into())
         .with("entries", Json::Arr(entries_list))
-        .with("nodes", Json::Arr(nodes))
+        .with("nodes", Json::Arr(g.nodes))
         .with("frames", Json::Arr(Vec::new()))
-        .with("wires", Json::Arr(wires))
+        .with("wires", Json::Arr(g.wires))
         .with("gamedata", gd)
 }
 
@@ -432,6 +702,7 @@ pub fn eventflow_graph(lib: &mut Library, raw_name: &str, mod_idx: Option<usize>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ootrr_core::bfevfl::Cut;
 
     #[test]
     fn extract_flag_param_picks_gamedata_string() {
@@ -524,6 +795,343 @@ mod tests {
         assert!(tl_nodes.iter().all(|n| {
             n.get("cls").and_then(Json::as_str) == Some("EventTimeline")
                 && n.get("params").and_then(|p| p.get("focused")).is_none()
+        }));
+    }
+
+    fn test_actor(name: &str, actions: Vec<&str>) -> Actor {
+        Actor {
+            name: name.to_string(),
+            sub: String::new(),
+            arg: String::new(),
+            actions: actions.into_iter().map(str::to_string).collect(),
+            queries: Vec::new(),
+            params: None,
+            ep: u16::MAX,
+            cut: 0,
+        }
+    }
+
+    fn find_node<'a>(rec: &'a Json, id: &str) -> &'a Json {
+        rec.get("nodes")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .find(|n| n.get("id").and_then(Json::as_str) == Some(id))
+            .unwrap()
+    }
+
+    #[test]
+    fn timeline_expands_clips_shots_triggers_and_flags_in_frame_order() {
+        let tl: Timeline = Timeline {
+            name: "Test_Tl".to_string(),
+            dur: 120.0,
+            actors: vec![test_actor("Npc_Kaepora", vec!["EventPlayAS", "EventSetFlag"])],
+            clips: vec![
+                Clip {
+                    start: 100.0,
+                    dur: 20.0,
+                    actor: 0,
+                    act: 0,
+                    flags: 3,
+                    params: Some(Cont {
+                        items: vec![
+                            ("ASName".into(), Val::Str("Fly".into())),
+                            ("GameDataName".into(), Val::Str("IsOwlFlown".into())),
+                        ],
+                    }),
+                },
+                Clip {
+                    start: 20.0,
+                    dur: 10.0,
+                    actor: 0,
+                    act: 1,
+                    flags: 1,
+                    params: Some(Cont {
+                        items: vec![("GameDataName".into(), Val::Str("IsOwlStarted".into()))],
+                    }),
+                },
+                Clip {
+                    start: 20.0,
+                    dur: 5.0,
+                    actor: 99,
+                    act: 0,
+                    flags: 0,
+                    params: None,
+                },
+            ],
+            shots: vec![Shot {
+                time: 50.0,
+                actor: 0,
+                act: 0,
+                params: None,
+            }],
+            trigs: vec![
+                Trig { clip: 0, kind: 1, pad: 0 },
+                Trig { clip: 1, kind: 2, pad: 1 },
+                Trig { clip: u16::MAX, kind: 1, pad: 0 },
+                Trig { clip: 99, kind: 1, pad: 0 },
+            ],
+            subs: vec!["Sub_A".to_string()],
+            cuts: vec![
+                Cut { start: 50.0, x4: 0, name: "C2".to_string(), params: None },
+                Cut { start: 0.0, x4: 0, name: "C1".to_string(), params: None },
+            ],
+            params: None,
+        };
+        let bf: Bf = Bf {
+            ver: [0, 4, 0, 0],
+            bom: 0xFEFF,
+            shift: 3,
+            pad: 0,
+            name: "Test_Tl".to_string(),
+            flows: Vec::new(),
+            tls: vec![tl],
+        };
+        let rec: Json = build_flow_record(&bf, "Test_Tl", None, false);
+        let root: &Json = find_node(&rec, "tl:0");
+        assert_eq!(root.get("cls").and_then(Json::as_str), Some("EventTimeline"));
+        assert_eq!(root.get("short").and_then(Json::as_str), Some("Test_Tl"));
+        let rp: &Json = root.get("params").unwrap();
+        assert_eq!(rp.get("duration").and_then(Json::as_i64), Some(120));
+        assert_eq!(rp.get("actors").and_then(Json::as_i64), Some(1));
+        assert_eq!(rp.get("clips").and_then(Json::as_i64), Some(3));
+        assert_eq!(rp.get("triggers").and_then(Json::as_i64), Some(4));
+        assert_eq!(rp.get("shots").and_then(Json::as_i64), Some(1));
+        assert_eq!(rp.get("subs").and_then(Json::as_i64), Some(1));
+        assert_eq!(rp.get("cuts").and_then(Json::as_i64), Some(2));
+        let cut_names: Vec<&str> = rp
+            .get("cut_names")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(Json::as_str)
+            .collect();
+        assert_eq!(cut_names, vec!["C1@0", "C2@50"]);
+        let outs: Vec<&str> = root
+            .get("outs")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.get("name").and_then(Json::as_str))
+            .collect();
+        assert_eq!(outs, vec!["clip 1 @20", "clip 2 @20", "shot 0 @50", "clip 0 @100"]);
+
+        let c0: &Json = find_node(&rec, "tl:0:clip:0");
+        assert_eq!(c0.get("cls").and_then(Json::as_str), Some("Npc_Kaepora.EventPlayAS"));
+        assert_eq!(c0.get("short").and_then(Json::as_str), Some("EventPlayAS"));
+        let c0p: &Json = c0.get("params").unwrap();
+        assert_eq!(c0p.get("actor").and_then(Json::as_str), Some("Npc_Kaepora"));
+        assert_eq!(c0p.get("action").and_then(Json::as_str), Some("EventPlayAS"));
+        assert_eq!(c0p.get("start").and_then(Json::as_i64), Some(100));
+        assert_eq!(c0p.get("dur").and_then(Json::as_i64), Some(20));
+        assert_eq!(c0p.get("end").and_then(Json::as_i64), Some(120));
+        assert_eq!(c0p.get("flags").and_then(Json::as_i64), Some(3));
+        assert_eq!(c0p.get("ASName").and_then(Json::as_str), Some("Fly"));
+
+        let c2: &Json = find_node(&rec, "tl:0:clip:2");
+        assert_eq!(c2.get("cls").and_then(Json::as_str), Some("TimelineClip"));
+        assert_eq!(c2.get("params").and_then(|p| p.get("actor")).and_then(Json::as_str), Some("Actor#99"));
+        assert_eq!(c2.get("params").and_then(|p| p.get("action")).and_then(Json::as_str), Some("Action#0"));
+
+        let trig_ids: Vec<&str> = rec
+            .get("nodes")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|n| n.get("id").and_then(Json::as_str))
+            .filter(|id| id.starts_with("tl:0:trig:"))
+            .collect();
+        assert_eq!(trig_ids, vec!["tl:0:trig:1", "tl:0:trig:0"]);
+        let t1p: &Json = find_node(&rec, "tl:0:trig:1").get("params").unwrap();
+        assert_eq!(t1p.get("clip").and_then(Json::as_i64), Some(1));
+        assert_eq!(t1p.get("kind").and_then(Json::as_i64), Some(2));
+        assert_eq!(t1p.get("pad").and_then(Json::as_i64), Some(1));
+        assert_eq!(t1p.get("frame").and_then(Json::as_i64), Some(30));
+
+        let wires: &[Json] = rec.get("wires").and_then(Json::as_arr).unwrap();
+        assert!(wires.iter().any(|w| {
+            w.get("from").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<_>>())
+                == Some(vec!["tl:0:clip:1", "end @30"])
+                && w.get("to").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<_>>())
+                    == Some(vec!["tl:0:trig:1", "Exec"])
+        }));
+
+        let gd: &Json = rec.get("gamedata").unwrap();
+        assert_eq!(
+            gd.get("IsOwlFlown").and_then(|f| f.get("reads")).and_then(Json::as_arr).map(|a| a.len()),
+            Some(1)
+        );
+        assert_eq!(
+            gd.get("IsOwlStarted").and_then(|f| f.get("writes")).and_then(Json::as_arr).map(|a| a.len()),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn flow_and_timeline_coexist_when_both_present() {
+        let f: Flow = Flow {
+            name: "Main".to_string(),
+            actors: vec![test_actor("EventSystemActor", vec!["EventWait"])],
+            events: vec![ootrr_core::bfevfl::Event {
+                name: "Ev0".to_string(),
+                kind: Kind::Action { next: NONE, actor: 0, act: 0, params: None },
+            }],
+            entries: vec![ootrr_core::bfevfl::Entry {
+                name: "Start".to_string(),
+                subs: Vec::new(),
+                vars: Vec::new(),
+                main: 0,
+                pad: 0,
+            }],
+        };
+        let tl: Timeline = Timeline {
+            name: "Tl0".to_string(),
+            dur: 30.0,
+            actors: vec![test_actor("Npc_Navi", vec!["EventGoOffstageForUser"])],
+            clips: vec![Clip { start: 0.0, dur: 30.0, actor: 0, act: 0, flags: 0, params: None }],
+            shots: Vec::new(),
+            trigs: vec![Trig { clip: 0, kind: 1, pad: 0 }],
+            subs: Vec::new(),
+            cuts: Vec::new(),
+            params: None,
+        };
+        let bf: Bf = Bf {
+            ver: [0, 4, 0, 0],
+            bom: 0xFEFF,
+            shift: 3,
+            pad: 0,
+            name: "Mixed".to_string(),
+            flows: vec![f],
+            tls: vec![tl],
+        };
+        let rec: Json = build_flow_record(&bf, "Mixed", None, false);
+        let ids: Vec<&str> = rec
+            .get("nodes")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|n| n.get("id").and_then(Json::as_str))
+            .collect();
+        assert!(ids.contains(&"entry:0"));
+        assert!(ids.contains(&"ev:0"));
+        assert!(ids.contains(&"tl:0"));
+        assert!(ids.contains(&"tl:0:clip:0"));
+        assert!(ids.contains(&"tl:0:trig:0"));
+    }
+
+    #[test]
+    fn eventflow_graph_expands_dm_deathmttrail_0030_timeline_from_romfs() {
+        let Some(root): Option<String> = std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty()) else {
+            return;
+        };
+        let mut lib: Library = Library::open(crate::files::Files::folder(std::path::Path::new(&root)).unwrap(), Vec::new()).unwrap();
+        let rec: Json = eventflow_graph(&mut lib, "Dm_DeathMtTrail_0030", None).unwrap();
+        assert_eq!(rec.get("file").and_then(Json::as_str), Some("Dm_DeathMtTrail_0030"));
+        let root_node: &Json = find_node(&rec, "tl:0");
+        assert_eq!(root_node.get("cls").and_then(Json::as_str), Some("EventTimeline"));
+        assert_eq!(root_node.get("short").and_then(Json::as_str), Some("Dm_DeathMtTrail_0030"));
+        let rp: &Json = root_node.get("params").unwrap();
+        assert_eq!(rp.get("duration").and_then(Json::as_i64), Some(1100));
+        assert_eq!(rp.get("actors").and_then(Json::as_i64), Some(12));
+        assert_eq!(rp.get("clips").and_then(Json::as_i64), Some(32));
+        assert_eq!(rp.get("triggers").and_then(Json::as_i64), Some(64));
+        assert_eq!(rp.get("subs").and_then(Json::as_i64), Some(1));
+        assert_eq!(rp.get("cuts").and_then(Json::as_i64), Some(1));
+        let sub_names: Vec<&str> = rp
+            .get("sub_names")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(Json::as_str)
+            .collect();
+        assert_eq!(sub_names, vec!["Dm_DeathMtTrail_0030_Effect"]);
+        let cut_names: Vec<&str> = rp
+            .get("cut_names")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(Json::as_str)
+            .collect();
+        assert_eq!(cut_names, vec!["cut1@0"]);
+        let root_outs: Vec<&str> = root_node
+            .get("outs")
+            .and_then(Json::as_arr)
+            .unwrap()
+            .iter()
+            .filter_map(|p| p.get("name").and_then(Json::as_str))
+            .collect();
+        assert_eq!(root_outs.len(), 32);
+        assert_eq!(root_outs.first().copied(), Some("clip 0 @0"));
+        assert_eq!(root_outs.last().copied(), Some("clip 31 @1018"));
+        assert!(root_outs.contains(&"clip 16 @47"));
+        assert!(root_outs.contains(&"clip 1 @70"));
+        assert!(root_outs.contains(&"clip 6 @1000"));
+
+        let nodes: &[Json] = rec.get("nodes").and_then(Json::as_arr).unwrap();
+        let clip_nodes: Vec<&Json> = nodes
+            .iter()
+            .filter(|n| n.get("id").and_then(Json::as_str).is_some_and(|s| s.starts_with("tl:0:clip:")))
+            .collect();
+        assert_eq!(clip_nodes.len(), 32);
+        let clip_starts: Vec<f64> = clip_nodes
+            .iter()
+            .map(|n| n.get("params").and_then(|p| p.get("start")).and_then(Json::as_f64).unwrap())
+            .collect();
+        assert!(clip_starts.windows(2).all(|w| w[0] <= w[1]));
+
+        let c0: &Json = find_node(&rec, "tl:0:clip:0");
+        assert_eq!(c0.get("cls").and_then(Json::as_str), Some("TerrainSystemActor.EventTerrainCalcCenter"));
+        assert_eq!(c0.get("short").and_then(Json::as_str), Some("EventTerrainCalcCenter"));
+        assert_eq!(c0.get("params").and_then(|p| p.get("start")).and_then(Json::as_i64), Some(0));
+        assert_eq!(c0.get("params").and_then(|p| p.get("end")).and_then(Json::as_i64), Some(70));
+
+        let c8: &Json = find_node(&rec, "tl:0:clip:8");
+        assert_eq!(c8.get("cls").and_then(Json::as_str), Some("Npc_Kaepora.EventPlayASForTimeline"));
+        assert_eq!(c8.get("params").and_then(|p| p.get("end")).and_then(Json::as_i64), Some(1100));
+
+        let c6: &Json = find_node(&rec, "tl:0:clip:6");
+        assert_eq!(c6.get("cls").and_then(Json::as_str), Some("UISystemActor.EventLoadingFadeOut"));
+        assert_eq!(c6.get("params").and_then(|p| p.get("start")).and_then(Json::as_i64), Some(1000));
+        assert_eq!(c6.get("params").and_then(|p| p.get("end")).and_then(Json::as_i64), Some(1100));
+
+        let trig_nodes: Vec<&Json> = nodes
+            .iter()
+            .filter(|n| n.get("id").and_then(Json::as_str).is_some_and(|s| s.starts_with("tl:0:trig:")))
+            .collect();
+        assert_eq!(trig_nodes.len(), 64);
+        let trig_frames: Vec<f64> = trig_nodes
+            .iter()
+            .map(|n| n.get("params").and_then(|p| p.get("frame")).and_then(Json::as_f64).unwrap())
+            .collect();
+        assert!(trig_frames.windows(2).all(|w| w[0] <= w[1]));
+
+        let wires: &[Json] = rec.get("wires").and_then(Json::as_arr).unwrap();
+        let tl_wires: Vec<&Json> = wires
+            .iter()
+            .filter(|w| w.get("from").and_then(Json::as_arr).and_then(|a| a.first()).and_then(Json::as_str) == Some("tl:0"))
+            .collect();
+        assert_eq!(tl_wires.len(), 32);
+        let tl_wire_pins: Vec<&str> = tl_wires
+            .iter()
+            .filter_map(|w| w.get("from").and_then(Json::as_arr).and_then(|a| a.get(1)).and_then(Json::as_str))
+            .collect();
+        assert_eq!(tl_wire_pins, root_outs);
+        let trig_wires: Vec<&Json> = wires
+            .iter()
+            .filter(|w| {
+                w.get("to")
+                    .and_then(Json::as_arr)
+                    .and_then(|a| a.first())
+                    .and_then(Json::as_str)
+                    .is_some_and(|s| s.starts_with("tl:0:trig:"))
+            })
+            .collect();
+        assert_eq!(trig_wires.len(), 64);
+        assert!(trig_wires.iter().any(|w| {
+            w.get("from").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<_>>())
+                == Some(vec!["tl:0:clip:16", "start @47"])
+                && w.get("to").and_then(Json::as_arr).map(|a| a.iter().filter_map(Json::as_str).collect::<Vec<_>>())
+                    == Some(vec!["tl:0:trig:13", "Exec"])
         }));
     }
 }

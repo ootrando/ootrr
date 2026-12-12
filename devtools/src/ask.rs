@@ -97,7 +97,7 @@ pub fn actors(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     } else {
         s.rows(&all, &map, &t).map(|f| (f.rows, f.how)).unwrap_or_else(|_| (Vec::new(), ""))
     };
-    let most: usize = o.count.unwrap_or(ROWS);
+    let most: usize = if o.all { rows.len() } else { o.count.unwrap_or(ROWS) };
     let out: Json = Json::obj()
         .with("map", map.as_str().into())
         .with("by", how.into())
@@ -264,5 +264,56 @@ mod tests {
         let rows: Vec<Json> = vec![row("base"), row("enemy"), row("enemy").with("by", Json::Arr(vec![Json::Int(0)])), row("base").with("gate", Json::obj().with("0", Json::Int(1)))];
         let t: Json = tally(&rows);
         assert_eq!(["base", "enemy", "gate", "gold"].map(|k| t.get(k).and_then(Json::as_i64)), [Some(2), Some(1), Some(1), Some(0)]);
+    }
+
+    fn actors_json(args: &[&str]) -> Json {
+        let v: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let o: Opts = Opts::parse(&v).unwrap();
+        let mut s: Shelf = Shelf::open(&o).ok().unwrap();
+        actors(&mut s, &o).ok().unwrap().json
+    }
+
+    #[test]
+    fn actors_accepts_all_option() {
+        let words = |t: &str| t.split_whitespace().map(str::to_string).collect::<Vec<String>>();
+        let a: Opts = Opts::parse(&words("actors HyruleField_Child --all")).unwrap();
+        assert!(a.all && a.words == ["HyruleField_Child"]);
+        let b: Opts = Opts::parse(&words("actors HyruleField_Child --count 500")).unwrap();
+        assert_eq!(b.count, Some(crate::opts::MOST));
+    }
+
+    #[test]
+    fn actors_all_returns_every_actor_without_cap() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let capped: Json = actors_json(&["actors", "HyruleField_Child"]);
+        let total: i64 = capped.get("of").and_then(Json::as_i64).unwrap();
+        assert!(total > crate::opts::MOST as i64, "{total}");
+        assert_eq!(list(&capped, "actors").len(), ROWS);
+        let all: Json = actors_json(&["actors", "HyruleField_Child", "--all"]);
+        assert_eq!(list(&all, "actors").len() as i64, total);
+        assert!(list(&all, "actors").len() > crate::opts::MOST);
+    }
+
+    #[test]
+    fn actors_resolves_banc_actor_hashes_and_check_hashes() {
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let chest: Json = actors_json(&["actors", "KokiriForest_Child", "10831981390482426294"]);
+        assert_eq!(chest.get("by").and_then(Json::as_str), Some("hash"));
+        assert_eq!(list(&chest, "actors").len(), 1);
+        assert_eq!(text(&list(&chest, "actors")[0], "hash"), "10831981390482426294");
+        let hex: String = format!("0x{:x}", 10831981390482426294u64);
+        let by_hex: Json = actors_json(&["actors", "KokiriForest_Child", &hex]);
+        assert_eq!(text(&list(&by_hex, "actors")[0], "hash"), "10831981390482426294");
+        let cross: Json = actors_json(&["actors", "KokiriForest_Child", "12317452644253046635"]);
+        assert_eq!(cross.get("by").and_then(Json::as_str), Some("another name of a check"));
+        assert_eq!(list(&cross, "actors").len(), 1);
+        assert_eq!(text(&list(&cross, "actors")[0], "hash"), "9778104484775444655");
+        let gs: Json = actors_json(&["actors", "BottomOfTheWell", "12165938013608963604"]);
+        assert_eq!(list(&gs, "actors").len(), 1);
+        assert_eq!(text(&list(&gs, "actors")[0], "hash"), "12165938013608963606");
     }
 }

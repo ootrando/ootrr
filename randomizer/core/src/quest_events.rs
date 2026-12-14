@@ -37,6 +37,8 @@ impl Ev {
             (Goal::Rewards(_), _) => "Stones and Medallions",
             (Goal::Medallions(_), 1) => "Medallion",
             (Goal::Medallions(_), _) => "Medallions",
+            (Goal::Stones(_), 1) => "Spiritual Stone",
+            (Goal::Stones(_), _) => "Spiritual Stones",
             (Goal::TriforceBridge(_) | Goal::TriforceLacs(_), 1) => "Triforce Piece",
             (Goal::TriforceBridge(_) | Goal::TriforceLacs(_), _) => "Triforce Pieces",
         };

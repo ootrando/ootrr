@@ -26,12 +26,15 @@ pub const REWARDS: &str = "bridge_rewards";
 pub const MEDALLIONS: &str = "bridge_medallions";
 pub const VALUE: &str = "dungeons";
 pub const MEDALLIONS_VALUE: &str = "medallions";
+pub const STONES: &str = "bridge_stones";
+pub const STONES_VALUE: &str = "stones";
 pub const OPEN: &str = "open";
 pub const MODULE: &str = "Logic/GanonCastle_Level_Field_00_Prefab_14ba.logic.module.ainb";
 pub const READY_EXP: &str = "Defeat_Ganon_IsAfter_Ready_Exp";
 pub const BRIDGE_EXP: &str = "Defeat_Ganon_IsAfter_Step03_Exp";
 pub const PLAYED: &str = "HavePlayedEvent.GanonCastle_Adult_Field_Rainbow";
 pub const NOTE: &str = "The Rainbow Bridge to Ganon's Castle appears once you hold the set number of Stones and Medallions together, with or without the Light Arrows Cutscene. The bridge's logic module reads a rewritten computed flag (Defeat_Ganon_IsAfter_Step03_Exp) in place of the quest step, and the Light Arrows scene no longer moves the Defeat_Ganon quest back once the bridge is built. Experimental and untested in the game.";
+pub const STONES_NOTE: &str = "The Rainbow Bridge to Ganon's Castle appears once you hold the set number of Spiritual Stones, with or without the Light Arrows Cutscene. The bridge's logic module reads a rewritten computed flag (Defeat_Ganon_IsAfter_Step03_Exp) in place of the quest step, and the Light Arrows scene no longer moves the Defeat_Ganon quest back once the bridge is built. Experimental and untested in the game.";
 pub const OPEN_NOTE: &str = "The Rainbow Bridge to Ganon's Castle needs nothing. It appears when you walk up to it as an adult. Experimental and untested in the game.";
 const READ_EXP: &str = "HoldGameDataGetBoolExpSimple";
 const EXP_IN: &str = "GameDataNameBoolExp";
@@ -46,9 +49,10 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Goal> {
         Ok(OPEN) => return Some(Goal::Rewards(0)),
         Ok(VALUE) => (REWARDS, 9, Goal::Rewards),
         Ok(MEDALLIONS_VALUE) => (MEDALLIONS, 6, Goal::Medallions),
+        Ok(STONES_VALUE) => (STONES, 3, Goal::Stones),
         Ok(crate::triforce::BRIDGE_VALUE) => (crate::triforce::BRIDGE_COUNT, crate::triforce::MAX_SETTING, Goal::TriforceBridge),
         Ok(v) => {
-            bad.push(format!("{SETTING} is {v}, which this build cannot apply yet (only vanilla, open, medallions, dungeons and triforce work)"));
+            bad.push(format!("{SETTING} is {v}, which this build cannot apply yet (only vanilla, open, stones, medallions, dungeons and triforce work)"));
             return None;
         }
         Err(e) => {
@@ -72,6 +76,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Option<Goal> {
 pub fn note(s: &Settings) -> &'static str {
     match s.text(SETTING) {
         Ok(OPEN) => OPEN_NOTE,
+        Ok(STONES_VALUE) => STONES_NOTE,
         _ => NOTE,
     }
 }
@@ -80,6 +85,7 @@ pub fn logic(g: Goal) -> [(&'static str, &'static str); 2] {
     let key: &str = match g {
         Goal::Rewards(_) => REWARDS,
         Goal::Medallions(_) => MEDALLIONS,
+        Goal::Stones(_) => STONES,
         Goal::TriforceBridge(_) | Goal::TriforceLacs(_) => crate::triforce::BRIDGE_COUNT,
     };
     [(SETTING, g.kind()), (key, g.count())]
@@ -159,7 +165,7 @@ pub fn patch_lacs_step(b: &mut Bf) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::medal_gate::REWARD_ITEMS;
+    use crate::medal_gate::{MEDALLION_ITEMS, REWARD_ITEMS, STONE_ITEMS};
     use crate::settings::Value;
     use crate::slice::data::Data;
     use crate::slice::support::{plan, Plan};
@@ -206,7 +212,7 @@ mod tests {
 
     #[test]
     fn the_greyed_bridge_values_are_refused_and_the_refusal_names_open_as_working() {
-        for v in ["stones", "tokens", "hearts", "random"] {
+        for v in ["tokens", "hearts", "random"] {
             let mut bad: Vec<String> = Vec::new();
             assert_eq!(read(&with(&[(SETTING, Value::s(v))]), &mut bad), None, "{v}");
             assert_eq!(bad.len(), 1, "{v}: {bad:?}");
@@ -237,6 +243,45 @@ mod tests {
         assert_eq!(note(&with(&[(SETTING, Value::s(MEDALLIONS_VALUE)), (MEDALLIONS, Value::Int(0))])), NOTE);
     }
 
+    fn stones(n: i64) -> Settings {
+        with(&[(SETTING, Value::s(STONES_VALUE)), (STONES, Value::Int(n))])
+    }
+
+    #[test]
+    fn spiritual_stones_read_as_a_stone_goal_from_zero_to_three() {
+        for n in 0..=3 {
+            let mut bad: Vec<String> = Vec::new();
+            assert_eq!(read(&stones(n), &mut bad), Some(Goal::Stones(n as u8)), "{n}");
+            assert!(bad.is_empty(), "{n}: {bad:?}");
+        }
+        let mut s: Settings = stones(3);
+        assert!(s.set(STONES, Value::Int(4)).is_err());
+    }
+
+    #[test]
+    fn spiritual_stones_terms_count_only_the_three_stones() {
+        let t: Vec<(i32, String)> = terms(Goal::Stones(2));
+        let flags: Vec<&str> = t.iter().filter(|(k, f)| *k == 0 && f.as_str() != PLAYED).map(|(_, f)| f.as_str()).collect();
+        assert!(!flags.is_empty());
+        assert!(flags.iter().all(|f| STONE_ITEMS.contains(f)), "{flags:?}");
+        assert!(STONE_ITEMS.iter().all(|f| flags.contains(f)), "{flags:?}");
+        assert!(!flags.iter().any(|f| MEDALLION_ITEMS.contains(f)), "{flags:?}");
+        assert!(t.iter().any(|(_, f)| f == PLAYED));
+    }
+
+    #[test]
+    fn spiritual_stones_tell_the_logic_the_stone_count_and_have_their_own_note() {
+        let mut bad: Vec<String> = Vec::new();
+        let g: Goal = read(&stones(2), &mut bad).unwrap();
+        assert_eq!(logic(g), [(SETTING, STONES_VALUE), (STONES, "2")]);
+        assert_eq!(note(&stones(2)), STONES_NOTE);
+        assert!(STONES_NOTE.contains("Spiritual Stones") && !STONES_NOTE.contains("Medallions"));
+        let p: Plan = plan(&stones(2)).unwrap();
+        assert_eq!(p.rainbow, Some(Goal::Stones(2)));
+        assert!(p.notes.iter().any(|n| n == STONES_NOTE));
+        assert!(!p.notes.iter().any(|n| n == NOTE || n == OPEN_NOTE));
+    }
+
     fn ledge(s: &Settings) -> bool {
         let d: Data = Data::load().unwrap();
         let w: World = crate::slice::logic::world_with(&d, &plan(s).unwrap().logic()).unwrap();
@@ -258,6 +303,11 @@ mod tests {
     fn with_the_bridge_always_open_an_adult_reaches_the_castle_ledge_with_no_medallion_or_light_arrows() {
         assert!(ledge(&open()));
         assert!(!ledge(&Settings::default()));
+    }
+
+    #[test]
+    fn with_the_bridge_on_three_stones_an_adult_reaches_the_castle_ledge_with_no_medallion_or_light_arrows() {
+        assert!(ledge(&stones(3)));
     }
 
     fn real() -> Option<PB> {
@@ -302,5 +352,16 @@ mod tests {
         let reads: Vec<usize> = a.find_els(READ_EXP);
         assert_eq!(reads.iter().filter(|&&i| a.in_str(i, EXP_IN) == Some(BRIDGE_EXP)).count(), 1);
         assert_eq!(reads.iter().filter(|&&i| a.in_str(i, EXP_IN) == Some(READY_EXP)).count(), 0);
+    }
+
+    #[test]
+    fn spiritual_stones_build_the_bridge_module_like_dungeon_rewards() {
+        let Some(root) = real() else {
+            return;
+        };
+        let s: Vec<Option<Vec<u8>>> = built(&root, &stones(2), "ootrr-rb-s");
+        let z: Vec<Option<Vec<u8>>> = built(&root, &zero(), "ootrr-rb-sz");
+        assert!(s[0].is_some(), "the bridge module is not written with the bridge on stones");
+        assert!(s[0] == z[0], "the bridge module differs between stones and dungeon rewards");
     }
 }

@@ -22,7 +22,7 @@ pub(crate) const UNCHANGED: [&str; 18] = [
     "ganon_bosskey_hearts",
 ];
 
-pub(crate) const APPLIED: [&str; 10] = ["starting_hearts", "starting_songs", "bridge", "bridge_rewards", "bridge_medallions", "trials", "triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", "starting_age"];
+pub(crate) const APPLIED: [&str; 11] = ["starting_hearts", "starting_songs", "bridge", "bridge_stones", "bridge_rewards", "bridge_medallions", "trials", "triforce_hunt", "triforce_count_per_world", "triforce_goal_per_world", "starting_age"];
 
 pub fn not_yet(id: &str) -> bool {
     UNCHANGED.contains(&id) && !APPLIED.contains(&id)
@@ -66,6 +66,6 @@ mod tests {
         assert!(!not_yet("starting_age"));
         assert!(UNCHANGED.contains(&"starting_age"));
         assert_eq!(UNCHANGED.len(), 18);
-        assert_eq!(APPLIED.len(), 10);
+        assert_eq!(APPLIED.len(), 11);
     }
 }

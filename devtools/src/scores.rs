@@ -1241,8 +1241,12 @@ mod tests {
         assert_eq!(dot.get("legacy"), Some(&Json::Bool(true)));
 
         let bs_row: &Json = by_id("bridge_stones");
-        assert_eq!(bs_row.get("unsupported"), Some(&Json::Bool(true)));
+        assert_eq!(bs_row.get("unsupported"), Some(&Json::Bool(false)));
         assert_eq!(bs_row.get("deps"), Some(&Json::strs(["Rainbow Bridge is Spiritual Stones"])));
+
+        let bt_row: &Json = by_id("bridge_tokens");
+        assert_eq!(bt_row.get("unsupported"), Some(&Json::Bool(true)));
+        assert_eq!(bt_row.get("deps"), Some(&Json::strs(["Rainbow Bridge is Gold Skulltula Tokens"])));
 
         let of_row: &Json = by_id("open_forest");
         assert_eq!(of_row.get("deps"), Some(&Json::strs(["Starting age is not Adult"])));

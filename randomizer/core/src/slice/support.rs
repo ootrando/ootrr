@@ -828,12 +828,12 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set("shuffle_scrubs", Value::s("low")).unwrap();
         s.set("shuffle_smallkeys", Value::s("remove")).unwrap();
-        s.set("bridge", Value::s("stones")).unwrap();
+        s.set("bridge", Value::s("tokens")).unwrap();
         s.set("starting_hearts", Value::Int(5)).unwrap();
         let e: String = plan(&s).err().unwrap().to_string();
         assert!(e.contains("shuffle_scrubs is low"));
         assert!(e.contains("shuffle_smallkeys is remove"));
-        assert!(e.contains("bridge is stones"));
+        assert!(e.contains("bridge is tokens"));
         assert!(!e.contains("starting_hearts"));
     }
 

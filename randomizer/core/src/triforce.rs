@@ -1,10 +1,11 @@
+use crate::bfevfl::idx16;
 use std::collections::BTreeSet as BS;
 use std::sync::OnceLock;
 
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind as Ev, Val};
 use crate::byml::{Byml, Node};
-use crate::dungeon_credit::{action_slot, add_int, idx, push, talk, HOLDER, TALK, TALKER};
+use crate::dungeon_credit::{action_slot, add_int, push, talk, HOLDER, TALK, TALKER};
 use crate::dungeon_text::{FILE, FILE_ID};
 use crate::error::{Error as E, Res};
 use crate::logic_items::ItemId;
@@ -486,26 +487,26 @@ fn ladder(f: &mut Flow, h: Hunt, end: &Ending) -> Res<u16> {
     let after: usize = at;
     for k in 1..=n {
         let start: usize = starts[k - 1];
-        let above: u16 = if k < n { idx(starts[k])? } else { NONE };
-        let cases: Vec<Case> = vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx(start + 1)? }, Case { val: 2, ev: above }];
+        let above: u16 = if k < n { idx16(starts[k])? } else { NONE };
+        let cases: Vec<Case> = vec![Case { val: 0, ev: NONE }, Case { val: 1, ev: idx16(start + 1)? }, Case { val: 2, ev: above }];
         push(f, Ev::Switch { actor: q_actor, query: q, cases, params: Some(int_query(k as u16)) })?;
         let sets: Vec<String> = h.sets_at(k as u16);
         for (j, flag) in sets.iter().enumerate() {
-            push(f, Ev::Action { next: idx(start + 2 + j)?, actor: g, act: set, params: Some(crate::dungeon_credit::set_bool(flag.clone())) })?;
+            push(f, Ev::Action { next: idx16(start + 2 + j)?, actor: g, act: set, params: Some(crate::dungeon_credit::set_bool(flag.clone())) })?;
         }
-        let next: u16 = if k == usize::from(h.goal) { idx(after)? } else { NONE };
+        let next: u16 = if k == usize::from(h.goal) { idx16(after)? } else { NONE };
         push(f, Ev::Action { next, actor: t, act: say, params: Some(talk(message_id(&label(k as u16)))) })?;
     }
     if h.ganon {
-        push(f, Ev::Action { next: idx(after + 1)?, actor: t, act: say, params: Some(talk(message_id(h.done_label()))) })?;
+        push(f, Ev::Action { next: idx16(after + 1)?, actor: t, act: say, params: Some(talk(message_id(h.done_label()))) })?;
         push(f, Ev::Action { next: NONE, actor: gs, act: save, params: None })?;
     } else {
-        push(f, Ev::Action { next: idx(after + 1)?, actor: t, act: say, params: Some(talk(message_id(DONE))) })?;
-        push(f, Ev::Action { next: idx(after + 2)?, actor: gs, act: save, params: None })?;
-        push(f, Ev::Action { next: idx(after + 3)?, actor: ui, act: roll, params: None })?;
+        push(f, Ev::Action { next: idx16(after + 1)?, actor: t, act: say, params: Some(talk(message_id(DONE))) })?;
+        push(f, Ev::Action { next: idx16(after + 2)?, actor: gs, act: save, params: None })?;
+        push(f, Ev::Action { next: idx16(after + 3)?, actor: ui, act: roll, params: None })?;
         push(f, Ev::Action { next: NONE, actor: gs, act: banc, params: end.banc.clone() })?;
     }
-    idx(base)
+    idx16(base)
 }
 
 fn set_next(k: &mut Ev, to: u16) {
@@ -522,12 +523,12 @@ pub fn credit(f: &mut Flow, h: Hunt, end: &Ending) -> Res<()> {
     let (g, add): (u16, u16) = action_slot(f, HOLDER, ADD)?;
     let (w, wt): (u16, u16) = action_slot(f, WAITER, WAIT)?;
     let base: usize = f.events.len();
-    push(f, Ev::Action { next: idx(base + 1)?, actor: g, act: add, params: Some(add_int(COUNTER.to_string())) })?;
-    push(f, give(idx(base + 2)?))?;
+    push(f, Ev::Action { next: idx16(base + 1)?, actor: g, act: add, params: Some(add_int(COUNTER.to_string())) })?;
+    push(f, give(idx16(base + 2)?))?;
     let wait_at: u16 = push(f, Ev::Action { next: NONE, actor: w, act: wt, params: Some(wait()) })?;
     let first: u16 = ladder(f, h, end)?;
     set_next(&mut f.events[usize::from(wait_at)].kind, first);
-    f.entries.push(Entry { name: ENTRY.to_string(), subs: vec![idx(base + 1)?], vars: Vec::new(), main: idx(base)?, pad });
+    f.entries.push(Entry { name: ENTRY.to_string(), subs: vec![idx16(base + 1)?], vars: Vec::new(), main: idx16(base)?, pad });
     if let Some(m) = crate::dungeon_credit::sound(f).first() {
         return Err(E::Msg(format!("triforce: the chest flow is broken after the new entry, {m}")));
     }
@@ -542,7 +543,7 @@ const HOOK: &str = "OOTRRTriforce";
 const ASK: &str = "EventQueryIsGameDataString64";
 
 fn hook_push(f: &mut Flow, kind: Ev) -> Res<u16> {
-    let i: u16 = idx(f.events.len())?;
+    let i: u16 = idx16(f.events.len())?;
     f.events.push(crate::bfevfl::Event { name: format!("{HOOK}{i}"), kind });
     Ok(i)
 }
@@ -555,11 +556,11 @@ pub fn count_entry(f: &mut Flow, h: Hunt, end: &Ending) -> Res<()> {
     let (g, add): (u16, u16) = action_slot(f, HOLDER, ADD)?;
     let (w, wt): (u16, u16) = action_slot(f, WAITER, WAIT)?;
     let base: usize = f.events.len();
-    push(f, Ev::Action { next: idx(base + 1)?, actor: g, act: add, params: Some(add_int(COUNTER.to_string())) })?;
+    push(f, Ev::Action { next: idx16(base + 1)?, actor: g, act: add, params: Some(add_int(COUNTER.to_string())) })?;
     let wait_at: u16 = push(f, Ev::Action { next: NONE, actor: w, act: wt, params: Some(wait()) })?;
     let first: u16 = ladder(f, h, end)?;
     set_next(&mut f.events[usize::from(wait_at)].kind, first);
-    f.entries.push(Entry { name: COUNT_ENTRY.to_string(), subs: Vec::new(), vars: Vec::new(), main: idx(base)?, pad });
+    f.entries.push(Entry { name: COUNT_ENTRY.to_string(), subs: Vec::new(), vars: Vec::new(), main: idx16(base)?, pad });
     Ok(())
 }
 
@@ -652,10 +653,7 @@ pub fn shop_file(raw: &[u8], h: Hunt, end: &Ending) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("triforce: the shop flow file holds no flow"))?;
     patch_shop(f, h, end)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(E::Format("triforce: the written shop flow does not parse back to the edited model"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 
@@ -735,10 +733,7 @@ pub fn flow_file(raw: &[u8], h: Hunt, end: &Ending) -> Res<Vec<u8>> {
     let mut b: Bf = Bf::parse(raw)?;
     let f: &mut Flow = b.flows.first_mut().ok_or(E::Format("triforce: the chest flow file has no flow"))?;
     credit(f, h, end)?;
-    let out: Vec<u8> = b.write()?;
-    if Bf::parse(&out)? != b {
-        return Err(E::Format("triforce: the written chest flow does not parse back to the edited model"));
-    }
+    let out: Vec<u8> = b.write_checked()?;
     Ok(out)
 }
 
@@ -781,8 +776,7 @@ fn late(rf: &mut Romfs, work: &std::path::Path, more: &mut Vec<Out>, path: &str,
         more[i].z = crate::zs::compress_raw(&out, id)?;
         return Ok(());
     }
-    let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
-    more.push(crate::qol::edit_zs(rf, &have, path, f)?);
+    more.push(crate::staging::with_staged(work, |have| crate::qol::edit_zs(rf, have, path, f))?);
     Ok(())
 }
 

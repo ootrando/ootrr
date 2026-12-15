@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
-use std::sync::{Mutex as Mx, MutexGuard as MG};
+use std::sync::MutexGuard as MG;
 
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::{self as js, Json};
@@ -19,12 +19,6 @@ pub const REMAKE: [&str; 2] = ["pots_remake.json", "free_remake.json"];
 pub const KINDS: [&str; 3] = ["gs_pool", "location", "remake"];
 const STEP: &str = "    ";
 const DEPTH: usize = 64;
-
-static LOCK: Mx<()> = Mx::new(());
-
-fn write_lock() -> MG<'static, ()> {
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 #[derive(Clone, Debug)]
 pub enum Kind {
@@ -648,7 +642,7 @@ fn save_world(dir: &P, kind: &str, id: &str, region: &str, rule: &str, old: Opti
         .with("moved_from", Json::strs(moved.iter().map(String::as_str))))
 }
 
-fn save_remake(world: Option<&P>, remake: Option<&P>, id: &str, region: &str, rule: &str) -> Hr<Json> {
+fn save_remake(world: Option<&P>, remake: Option<&P>, id: &str, region: &str, rule: &str, held: &MG<'static, ()>) -> Hr<Json> {
     let dir: &P = remake.ok_or_else(|| Fail::new(409, "no ootrr data folder was found, so the remake catalogs can't be edited"))?;
     if let Some(w) = world.map(load).transpose()?
         && w.page_of(region).is_none()
@@ -656,8 +650,8 @@ fn save_remake(world: Option<&P>, remake: Option<&P>, id: &str, region: &str, ru
         return Err(Fail::new(422, &format!("region {region} is not a region of World/*.json")));
     }
     let (file, idx, _): (String, usize, Json) = remake_row(dir, id)?.ok_or_else(|| Fail::new(404, &format!("{id} is in neither {} nor {}", REMAKE[0], REMAKE[1])))?;
-    let edit: Json = Json::obj().with("file", file.as_str().into()).with("idx", Json::Int(idx as i64)).with("region", region.into()).with("rule", rule.into());
-    editor::apply_edits(Some(dir), &Json::obj().with("edits", Json::Arr(vec![edit])))?;
+    let edit: Json = Json::obj().with("file", file.as_str().into()).with("idx", Json::Int(idx as i64)).with("was", id.into()).with("region", region.into()).with("rule", rule.into());
+    editor::apply_edits_held(Some(dir), &Json::obj().with("edits", Json::Arr(vec![edit])), held)?;
     Ok(Json::obj().with("ok", true.into()).with("kind", "remake".into()).with("id", id.into()).with("file", file.as_str().into()).with("region", region.into()).with("rule", rule.into()).with("moved_from", Json::Arr(Vec::new())))
 }
 
@@ -670,9 +664,9 @@ pub fn save(world: Option<&P>, remake: Option<&P>, j: &Json) -> Hr<Json> {
     let region: &str = word(j, "region")?;
     let rule: String = check_rule(j.get("rule").and_then(Json::as_str).unwrap_or(""))?;
     let old: Option<&str> = j.get("old_region").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty());
-    let _g: MG<'static, ()> = write_lock();
+    let held: MG<'static, ()> = crate::data_lock::hold();
     match kind {
-        "remake" => save_remake(world, remake, id, region, &rule),
+        "remake" => save_remake(world, remake, id, region, &rule, &held),
         _ => {
             let dir: &P = world.ok_or_else(|| Fail::new(409, "no data/logic/World folder was found, so logic can't be saved"))?;
             save_world(dir, kind, id, region, &rule, old)
@@ -927,5 +921,20 @@ mod tests {
         assert_eq!(pot_back.get("rule").and_then(Json::as_str), Some("is_child"));
         fs::remove_dir_all(&primary).unwrap();
         fs::remove_dir_all(&other).unwrap();
+    }
+
+    #[test]
+    fn a_logic_save_waits_for_the_data_lock_and_a_remake_save_does_not_take_it_twice() {
+        let d: PB = tmp("lock");
+        fs::write(d.join("pots_remake.json"), "{\"format\":1,\"locations\":[\n{\"name\":\"KF Remake Pot 1\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"region\":\"Kokiri Forest\",\"rule\":\"True\",\"refs\":[]}\n]}\n").unwrap();
+        let w: PB = wd(&d);
+        let (w1, w2, d2): (PB, PB, PB) = (w.clone(), w.clone(), d.clone());
+        let pool: Json = js::parse(r#"{"kind":"gs_pool","id":"kf-2","region":"Kokiri Forest","rule":"is_child"}"#).unwrap();
+        let pot: Json = js::parse(r#"{"kind":"remake","id":"KF Remake Pot 1","region":"KF Outside Deku Tree","rule":"is_child"}"#).unwrap();
+        crate::data_lock::waits(move || save(Some(&w1), None, &pool)).unwrap();
+        crate::data_lock::waits(move || save(Some(&w2), Some(&d2), &pot)).unwrap();
+        assert_eq!(pool_rule(Some(&w), "kf-2").as_deref(), Some("is_child"));
+        assert!(fs::read_to_string(d.join("pots_remake.json")).unwrap().contains("\"region\":\"KF Outside Deku Tree\",\"rule\":\"is_child\""));
+        fs::remove_dir_all(&d).unwrap();
     }
 }

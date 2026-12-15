@@ -30,6 +30,7 @@ Filter rows by free-text search (name, area, hash, region, rule), **Kind** (`gs`
 
 - Click **Edit** on any row to open the right-hand drawer and edit `name`, `area`, `kind`, `verified`, `conf`, `grade`, `region`, and `rule`, with read-only hash/evidence references and a **Show on Map** button.
 - Saves go through `POST /api/editor/apply`, which enforces same-origin checks, allow-lists only the 5 catalog files, and writes atomically via `.tmp` + rename.
+- Every edit that names a row by `idx` (`/api/editor/apply`, `/associate`, `/vanilla`, `/retire` by index, and each `remove_from` entry of `/associate` and `/create`) also sends `was`, the row's name as the page loaded it. If the file changed on disk and that row now holds another name, nothing is saved and the answer is `409`: reload the page and make the edit again. An `idx` without `was` is refused with `400`.
 
 ## Cross-Map Hashes
 

@@ -396,9 +396,9 @@ test("Verify snapshots payload before await, updates live counter without map re
   assert.equal(dom.els.get("map-ver-cnt").textContent, "Verified: 3 / 3");
   assert.equal(dom.els.get("toast").textContent, "All checks on ShadowTemple_Adult verified");
   assert.deepEqual(posts, [
-    { edits: [{ file: "pots_catalog.json", idx: 0, verified: true }] },
-    { edits: [{ file: "pots_catalog.json", idx: 2, verified: true }] },
-    { edits: [{ file: "pots_catalog.json", idx: 1, verified: true }] }
+    { edits: [{ file: "pots_catalog.json", idx: 0, was: "Pot A", verified: true }] },
+    { edits: [{ file: "pots_catalog.json", idx: 2, was: "Pot Near", verified: true }] },
+    { edits: [{ file: "pots_catalog.json", idx: 1, was: "Pot Far", verified: true }] }
   ]);
 });
 
@@ -505,8 +505,8 @@ test("Batch Set Area, Rename Area Everywhere, and Dangling Rename banner", async
     url: "/api/editor/apply",
     body: {
       edits: [
-        { file: "locations.json", idx: 0, area: "Zora's River" },
-        { file: "pots_catalog.json", idx: 4, area: "Zora's River" }
+        { file: "locations.json", idx: 0, was: "ZR Spot 1", area: "Zora's River" },
+        { file: "pots_catalog.json", idx: 4, was: "ZR Spot 2", area: "Zora's River" }
       ]
     }
   });
@@ -563,7 +563,7 @@ test("Batch Rename sends cascade:true and shows Archipelago note in banner", asy
   assert.deepEqual(calls[0], {
     url: "/api/editor/apply",
     body: {
-      edits: [{ file: "pots_remake.json", idx: 0, name: "KF House Remake Pot 1" }],
+      edits: [{ file: "pots_remake.json", idx: 0, was: "KF Remake Pot 1", name: "KF House Remake Pot 1" }],
       cascade: true
     }
   });
@@ -573,4 +573,84 @@ test("Batch Rename sends cascade:true and shows Archipelago note in banner", asy
   const bannerText = banner.children.map(c => c.textContent).join(" ");
   assert.ok(bannerText.includes("Archipelago note:"));
   assert.ok(bannerText.includes("stable_id"));
+});
+
+test("A batch edit refused as stale (409) tells the user to reload and shows the rows now on disk", async () => {
+  const calls = [];
+  const loaded = [
+    { file: "locations.json", idx: 0, name: "Pot A", area: "Kokiri Forest", kind: "pot", hashes: ["1"], verified: false, status: "unverified" },
+    { file: "locations.json", idx: 1, name: "Pot B", area: "Kokiri Forest", kind: "pot", hashes: ["2"], verified: false, status: "unverified" }
+  ];
+  const onDisk = [
+    { file: "locations.json", idx: 0, name: "Pot New", area: "Kokiri Forest", kind: "pot", hashes: ["3"], verified: false, status: "unverified" },
+    { file: "locations.json", idx: 1, name: "Pot A", area: "Kokiri Forest", kind: "pot", hashes: ["1"], verified: false, status: "unverified" },
+    { file: "locations.json", idx: 2, name: "Pot B", area: "Kokiri Forest", kind: "pot", hashes: ["2"], verified: false, status: "unverified" }
+  ];
+  const refusal = "locations.json changed on disk since this page read it: row 1 is now 'Pot A', not 'Pot B'. Nothing was saved, reload the page and make the edit again";
+  const { dom, LE } = loadEditor({
+    fetch: async (url, opts) => {
+      calls.push({ url, body: opts && opts.body ? JSON.parse(opts.body) : null });
+      if (url === "/api/editor/apply") return { ok: false, status: 409, json: async () => ({ error: refusal }) };
+      return { ok: true, status: 200, json: async () => ({ rows: onDisk, files: ["locations.json"] }) };
+    }
+  });
+  LE._state.E.rows = loaded;
+  LE._state.E.loaded = true;
+  LE._state.E.selected.add("locations.json#1");
+
+  dom.els.get("le-batch-area").value = "Lost Woods";
+  dom.els.get("le-apply-area").dispatch("click");
+  await new Promise(r => setTimeout(r, 0));
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.deepEqual(calls[0], {
+    url: "/api/editor/apply",
+    body: { edits: [{ file: "locations.json", idx: 1, was: "Pot B", area: "Lost Woods" }] }
+  });
+  assert.equal(dom.els.get("le-status").textContent, "Save failed: " + refusal);
+  assert.equal(calls.filter(c => c.url === "/api/editor/catalog").length, 1);
+  assert.deepEqual(LE._state.E.rows.map(r => r.name), ["Pot New", "Pot A", "Pot B"]);
+});
+
+test("A verify refused as stale (409) changes no row, asks for a reload and marks the catalog as not loaded", async () => {
+  const posts = [];
+  const rows = [
+    { file: "locations.json", idx: 0, name: "Check 1", hashes: ["501"], verified: false, retired: false, ev: [], grade: "", conf: "forced", status: "forced" }
+  ];
+  const { LE } = loadEditor({
+    fetch: async (url, opts) => {
+      if (url === "/api/editor/apply") {
+        posts.push(JSON.parse(opts.body));
+        return { ok: false, status: 409, json: async () => ({ error: "row 0 moved" }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ rows, files: ["locations.json"] }) };
+    }
+  });
+  LE._state.E.rows = rows;
+  LE._state.E.loaded = true;
+
+  const res = await LE.verifyCatalogRow(rows[0], true, false);
+  assert.deepEqual(posts, [{ edits: [{ file: "locations.json", idx: 0, was: "Check 1", verified: true }] }]);
+  assert.equal(res.ok, false);
+  assert.equal(res.error, "row 0 moved. The data files changed on disk, reload the page and make the edit again");
+  assert.equal(rows[0].verified, false);
+  assert.equal(LE._state.E.loaded, false);
+  assert.equal(LE._state.MV.statusMsg, "Verify failed: " + res.error);
+});
+
+test("An edit refused for another reason keeps its message and the loaded catalog", async () => {
+  const rows = [
+    { file: "locations.json", idx: 0, name: "Check 1", hashes: ["501"], verified: false, retired: false, ev: [], grade: "", conf: "forced", status: "forced" }
+  ];
+  const { LE } = loadEditor({
+    fetch: async url => {
+      if (url === "/api/editor/apply") return { ok: false, status: 422, json: async () => ({ error: "locations.json already has a location named 'X'" }) };
+      return { ok: true, status: 200, json: async () => ({ rows, files: ["locations.json"] }) };
+    }
+  });
+  LE._state.E.rows = rows;
+  LE._state.E.loaded = true;
+  const res = await LE.verifyCatalogRow(rows[0], true, false);
+  assert.equal(res.error, "locations.json already has a location named 'X'");
+  assert.equal(LE._state.E.loaded, true);
 });

@@ -48,6 +48,18 @@
   };
   const rowKey = r => r.file + "#" + r.idx;
 
+  function saveError(r, j) {
+    const e = new Error((j && j.error) || ("HTTP " + r.status));
+    if (r.status === 409) {
+      e.stale = true;
+      E.loaded = false;
+      C.loaded = false;
+      V.loaded = false;
+      if (e.message.toLowerCase().indexOf("reload") < 0) e.message += ". The data files changed on disk, reload the page and make the edit again";
+    }
+    return e;
+  }
+
   async function ensureLoaded(force) {
     if ((E.loaded && !force) || E.loading) return;
     E.loading = true;
@@ -115,7 +127,7 @@
   function buildBatchAreaEdits(rows, areaText) {
     const area = String(areaText || "").trim();
     if (!area) return [];
-    return (rows || []).map(r => ({ file: r.file, idx: r.idx, area }));
+    return (rows || []).map(r => ({ file: r.file, idx: r.idx, was: r.name, area }));
   }
 
   function areaSummary(rows) {
@@ -306,7 +318,7 @@
         body: bodyStr
       });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      if (!r.ok) throw saveError(r, j);
       if (st) st.textContent = (msg || "Saved") + " (" + j.updated + " row(s) in " + (j.files || []).join(", ") + ")";
       if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
       C.loaded = false;
@@ -314,6 +326,7 @@
       await ensureLoaded(true);
       return j;
     } catch (e) {
+      if (e && e.stale) await ensureLoaded(true);
       if (st) st.textContent = "Save failed: " + (e.message || e);
       return null;
     }
@@ -339,7 +352,7 @@
     const saveBtn = mk("button", { className: "on", textContent: "Save to " + row.file });
     saveBtn.addEventListener("click", () => {
       postEdits([{
-        file: row.file, idx: row.idx,
+        file: row.file, idx: row.idx, was: row.name,
         name: fName.value.trim(), area: fArea.value.trim(), kind: fKind.value.trim(),
         conf: fConf.value, grade: fGrade.value, verified: fVer.checked,
         region: fReg.value.trim(), rule: fRule.value.trim()
@@ -439,7 +452,7 @@
       body: JSON.stringify({ file, name, retired: !!retired })
     });
     const j = await r.json();
-    if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+    if (!r.ok) throw saveError(r, j);
     E.loaded = false;
     C.loaded = false;
     V.loaded = false;
@@ -550,7 +563,7 @@
         region: fRegion.value.trim(),
         rule: fRule.value.trim(),
         refs: chosen.map(a => ({ hash: String(a.hash), files: [a.file] })),
-        remove_from: removeChecks.filter(x => x.cb.checked).map(x => ({ idx: x.cf.idx, hash: String(x.cf.hash) }))
+        remove_from: removeChecks.filter(x => x.cb.checked).map(x => ({ idx: x.cf.idx, was: x.cf.name, hash: String(x.cf.hash) }))
       };
       createBtn.disabled = true;
       statusLine.className = "soft";
@@ -562,7 +575,7 @@
           body: JSON.stringify(payload)
         });
         const j = await r.json();
-        if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+        if (!r.ok) throw saveError(r, j);
         statusLine.className = "dt-pill ok";
         statusLine.textContent = "Created \"" + j.name + "\" in " + j.file + " (#" + j.idx + ")";
         E.loaded = false;
@@ -738,8 +751,8 @@
       if (!chosen.length) { statusLine.textContent = "Select at least one actor hash to associate."; return; }
       const chosenHashes = new Set(chosen.map(a => String(a.hash)));
       const add_refs = chosen.map(a => ({ hash: String(a.hash), files: [a.file] }));
-      const remove_from = removeChecks.filter(x => x.cb.checked && chosenHashes.has(String(x.cf.hash))).map(x => ({ idx: x.cf.idx, hash: String(x.cf.hash) }));
-      const payload = { file: target.file, idx: target.idx, add_refs, remove_from };
+      const remove_from = removeChecks.filter(x => x.cb.checked && chosenHashes.has(String(x.cf.hash))).map(x => ({ idx: x.cf.idx, was: x.cf.name, hash: String(x.cf.hash) }));
+      const payload = { file: target.file, idx: target.idx, was: target.name, add_refs, remove_from };
       if (ageSel.value) payload.age = ageSel.value;
 
       saveBtn.disabled = true;
@@ -752,7 +765,7 @@
           body: JSON.stringify(payload)
         });
         const j = await r.json();
-        if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+        if (!r.ok) throw saveError(r, j);
         statusLine.className = "dt-pill ok";
         statusLine.textContent = "Saved " + (j.name || target.name) + " (" + (j.refs || []).length + " ref(s) in " + j.file + ")";
         E.loaded = false;
@@ -1009,7 +1022,7 @@
       mapName
     };
     const bodyStr = JSON.stringify({
-      edits: [{ file: snap.file, idx: snap.idx, verified: snap.verified }]
+      edits: [{ file: snap.file, idx: snap.idx, was: snap.name, verified: snap.verified }]
     });
     MV.busy = true;
     MV.statusMsg = (snap.verified ? "Verifying " : "Unverifying ") + snap.name + "...";
@@ -1021,7 +1034,7 @@
         body: bodyStr
       });
       const j = await r.json();
-      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+      if (!r.ok) throw saveError(r, j);
       applyVerifiedSnapshot(snap);
       if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
       C.loaded = false;
@@ -1933,7 +1946,7 @@
       if (!val) { stLine.className = "warn"; stLine.textContent = "Enter or select a vanilla drop name."; return; }
       if (!cbCatalog.checked && !cbVJson.checked) { stLine.className = "warn"; stLine.textContent = "Select at least one file to update."; return; }
       const payload = {};
-      if (cbCatalog.checked) payload.catalog = { file: row.file, idx: row.idx, vanilla: val, item: inpItem.value.trim() };
+      if (cbCatalog.checked) payload.catalog = { file: row.file, idx: row.idx, was: row.name, vanilla: val, item: inpItem.value.trim() };
       if (cbVJson.checked) payload.vanilla_json = { name: row.name, vanilla: val };
       saveBtn.disabled = true;
       stLine.className = "soft";
@@ -1945,7 +1958,7 @@
           body: JSON.stringify(payload)
         });
         const j = await r.json();
-        if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+        if (!r.ok) throw saveError(r, j);
         stLine.className = "dt-pill ok";
         stLine.textContent = "Saved to " + (j.files || []).join(", ");
         if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
@@ -2067,7 +2080,7 @@
     const renameBtn = mk("button", { className: "on", textContent: "Rename Selected Location" });
     renameBtn.addEventListener("click", async () => {
       if (!picked) { stLine.className = "warn"; stLine.textContent = "Select a catalog location to rename first."; return; }
-      const edit = { file: picked.file, idx: picked.idx, name: row.name };
+      const edit = { file: picked.file, idx: picked.idx, was: picked.name, name: row.name };
       if (cbSyncVanilla.checked && row.vanilla) edit.vanilla = row.vanilla;
       renameBtn.disabled = true;
       stLine.className = "soft";
@@ -2079,7 +2092,7 @@
           body: JSON.stringify({ edits: [edit], cascade: true })
         });
         const j = await r.json();
-        if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+        if (!r.ok) throw saveError(r, j);
         stLine.className = "dt-pill ok";
         stLine.textContent = "Renamed in " + (j.files || []).join(", ");
         if ((j.dangling_refs && j.dangling_refs.length) || j.ap_notice) showDanglingBanner(j.dangling_refs, j.ap_notice);
@@ -2566,7 +2579,7 @@
       const list = selectedRows(), p = (byId("le-pat").value || "").trim();
       const start = Math.max(0, parseInt(byId("le-start").value || "1", 10) || 1);
       if (!list.length || !p) return;
-      const edits = list.map((r, i) => ({ file: r.file, idx: r.idx, name: p + " " + (start + i) }));
+      const edits = list.map((r, i) => ({ file: r.file, idx: r.idx, was: r.name, name: p + " " + (start + i) }));
       postEdits(edits, "Batch renamed " + edits.length + " locations");
     });
 
@@ -2574,14 +2587,14 @@
     if (bVer) bVer.addEventListener("click", () => {
       const list = selectedRows();
       if (!list.length) return;
-      postEdits(list.map(r => ({ file: r.file, idx: r.idx, verified: true })), "Marked verified");
+      postEdits(list.map(r => ({ file: r.file, idx: r.idx, was: r.name, verified: true })), "Marked verified");
     });
 
     const bUnv = byId("le-apply-unver");
     if (bUnv) bUnv.addEventListener("click", () => {
       const list = selectedRows();
       if (!list.length) return;
-      postEdits(list.map(r => ({ file: r.file, idx: r.idx, verified: false })), "Marked unverified");
+      postEdits(list.map(r => ({ file: r.file, idx: r.idx, was: r.name, verified: false })), "Marked unverified");
     });
 
     const bArea = byId("le-apply-area");

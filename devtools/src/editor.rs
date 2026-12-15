@@ -2,19 +2,16 @@ use std::collections::{BTreeMap as BM, BTreeSet as BS};
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex as Mx, MutexGuard as MG};
+use std::sync::MutexGuard as MG;
 
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::{self, Json};
 use ootrr_core::pot_slice::data::Kind;
 use ootrr_web::error::{Fail, Hr};
 
-static WRITE_LOCK: Mx<()> = Mx::new(());
-static SEQ: AtomicU64 = AtomicU64::new(0);
+use crate::data_lock;
 
-fn write_lock() -> MG<'static, ()> {
-    WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
+static SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub fn can_retire_row(fname: &str, kind: &str) -> bool {
     fname == "rocks_catalog.json" || (fname == "locations.json" && Kind::of(kind).is_some())
@@ -231,6 +228,13 @@ fn format_pretty(j: &Json, indent: usize, out: &mut String) {
                     }
                     out.push_str(&pad(indent + 1));
                     out.push(']');
+                } else if k == "retire"
+                    && let Json::Arr(items) = v
+                {
+                    let parts: Vec<String> = items.iter().map(Json::to_string).collect();
+                    out.push('[');
+                    out.push_str(&parts.join(", "));
+                    out.push(']');
                 } else {
                     out.push_str(&v.to_string());
                 }
@@ -246,43 +250,9 @@ fn format_pretty(j: &Json, indent: usize, out: &mut String) {
     }
 }
 
-fn format_catalog(fname: &str, doc: &Json, out: &mut String) {
-    if matches!(fname, "locations.json" | "pots_catalog.json" | "rocks_catalog.json")
-        && let Json::Obj(entries) = doc
-    {
-        out.push_str("{\n");
-        for (i, (k, v)) in entries.iter().enumerate() {
-            out.push_str(&Json::from(k.as_str()).to_string());
-            out.push_str(": ");
-            if matches!(k.as_str(), "locations" | "unmatched_oot" | "unmatched_remake")
-                && let Json::Arr(items) = v
-            {
-                out.push_str("[\n");
-                for (j_i, item) in items.iter().enumerate() {
-                    out.push_str(&item.to_string());
-                    if j_i + 1 < items.len() {
-                        out.push(',');
-                    }
-                    out.push('\n');
-                }
-                out.push(']');
-            } else {
-                out.push_str(&v.to_string());
-            }
-            if i + 1 < entries.len() {
-                out.push(',');
-            }
-            out.push('\n');
-        }
-        out.push('}');
-        return;
-    }
-    format_pretty(doc, 0, out);
-}
-
-fn format_catalog_string(fname: &str, doc: &Json) -> String {
+fn format_catalog_string(doc: &Json) -> String {
     let mut out: String = String::new();
-    format_catalog(fname, doc, &mut out);
+    format_pretty(doc, 0, &mut out);
     out.push('\n');
     out
 }
@@ -356,8 +326,8 @@ fn commit_files(writes: &[(PB, String)]) -> Res<()> {
     commit_files_with(writes, |src, dst| fs::rename(src, dst))
 }
 
-fn write_catalog_doc(p: &P, fname: &str, doc: &Json) -> Res<()> {
-    let out: String = format_catalog_string(fname, doc);
+fn write_catalog_doc(p: &P, doc: &Json) -> Res<()> {
+    let out: String = format_catalog_string(doc);
     commit_files(&[(p.to_path_buf(), out)])
 }
 
@@ -411,25 +381,52 @@ fn prepare_pruned_writes(
 ) -> Res<Vec<(PB, String)>> {
     if fname == "locations.json" {
         prune_unmatched_in_doc(&mut doc, claimed_name, claimed_hashes);
-        return Ok(vec![(dir.join(fname), format_catalog_string(fname, &doc))]);
+        return Ok(vec![(dir.join(fname), format_catalog_string(&doc))]);
     }
-    let mut writes: Vec<(PB, String)> = vec![(dir.join(fname), format_catalog_string(fname, &doc))];
+    let mut writes: Vec<(PB, String)> = vec![(dir.join(fname), format_catalog_string(&doc))];
     let loc_p: PB = dir.join("locations.json");
     if loc_p.is_file() {
         let loc_text: String = fs::read_to_string(&loc_p)?;
         let mut loc_doc: Json = json::parse(&loc_text)?;
         if prune_unmatched_in_doc(&mut loc_doc, claimed_name, claimed_hashes) {
-            writes.push((loc_p, format_catalog_string("locations.json", &loc_doc)));
+            writes.push((loc_p, format_catalog_string(&loc_doc)));
         }
     }
     Ok(writes)
+}
+
+fn fresh(fname: &str, locs: &[Json], idx: usize, e: &Json) -> Hr<()> {
+    let was: &str = e
+        .get("was")
+        .and_then(Json::as_str)
+        .ok_or_else(|| Fail::bad(&format!("an edit of {fname} row {idx} must name in 'was' the row it was made against")))?;
+    let end: &str = "Nothing was saved, reload the page and make the edit again";
+    let Some(row) = locs.get(idx) else {
+        return Err(Fail::new(409, &format!("{fname} changed on disk since this page read it: it has no row {idx} any more, where '{was}' was. {end}")));
+    };
+    let now: &str = row.get("name").and_then(Json::as_str).unwrap_or("");
+    if now != was {
+        return Err(Fail::new(409, &format!("{fname} changed on disk since this page read it: row {idx} is now '{now}', not '{was}'. {end}")));
+    }
+    Ok(())
+}
+
+fn fresh_takes(fname: &str, locs: &[Json], body: &Json) -> Hr<()> {
+    for rm in body.get("remove_from").and_then(Json::as_arr).unwrap_or(&[]) {
+        if let Some(i) = rm.get("idx").and_then(Json::as_i64).and_then(|i| usize::try_from(i).ok())
+            && rm.get("hash").and_then(Json::as_str).is_some()
+        {
+            fresh(fname, locs, i, rm)?;
+        }
+    }
+    Ok(())
 }
 
 fn rename_area_with<F>(data_dir: &P, from_area: &str, to_area: &str, rename_fn: F) -> Hr<Json>
 where
     F: FnMut(&P, &P) -> std::io::Result<()>,
 {
-    let _guard: MG<'static, ()> = write_lock();
+    let _guard: MG<'static, ()> = data_lock::hold();
     let from: &str = from_area.trim();
     let to: &str = to_area.trim();
     if from.is_empty() || to.is_empty() {
@@ -465,7 +462,7 @@ where
             }
         }
         if count > 0 {
-            writes.push((p, format_catalog_string(fname, &doc)));
+            writes.push((p, format_catalog_string(&doc)));
             file_counts.push((fname, count));
             total += count;
         }
@@ -489,8 +486,12 @@ pub fn rename_area(data_dir: &P, from_area: &str, to_area: &str) -> Hr<Json> {
     rename_area_with(data_dir, from_area, to_area, |src, dst| fs::rename(src, dst))
 }
 
-pub fn associate_refs(override_dir: Option<&P>, body: &Json) -> Res<Json> {
-    let _guard: MG<'static, ()> = write_lock();
+pub fn associate_refs(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let _guard: MG<'static, ()> = data_lock::hold();
+    associate_refs_in(override_dir, body)?
+}
+
+fn associate_refs_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let fname: &str = body.get("file").and_then(Json::as_str).ok_or_else(|| Error::Msg("missing catalog file".into()))?;
     if !CATALOG_FILES.contains(&fname) {
@@ -538,6 +539,9 @@ pub fn associate_refs(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     let Some((_, Json::Arr(locs))) = top.iter_mut().find(|(k, _)| k == "locations") else {
         return Err(Error::Msg(format!("{fname}: missing locations array")));
     };
+    if let Err(f) = fresh(fname, locs, idx, body).and_then(|()| fresh_takes(fname, locs, body)) {
+        return Ok(Err(f));
+    }
     if idx >= locs.len() {
         return Err(Error::Msg(format!("{fname}: row idx {idx} out of range")));
     }
@@ -613,15 +617,19 @@ pub fn associate_refs(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     let writes: Vec<(PB, String)> = prepare_pruned_writes(&dir, fname, doc, Some(name.as_str()), &claimed_hashes)?;
     commit_files(&writes)?;
 
-    Ok(Json::obj()
+    Ok(Ok(Json::obj()
         .with("file", fname.into())
         .with("idx", Json::Int(idx as i64))
         .with("name", name.as_str().into())
-        .with("refs", Json::Arr(merged_refs)))
+        .with("refs", Json::Arr(merged_refs))))
 }
 
-pub fn create_location(override_dir: Option<&P>, body: &Json) -> Res<Json> {
-    let _guard: MG<'static, ()> = write_lock();
+pub fn create_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let _guard: MG<'static, ()> = data_lock::hold();
+    create_location_in(override_dir, body)?
+}
+
+fn create_location_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let fname: &str = body.get("file").and_then(Json::as_str).ok_or_else(|| Error::Msg("missing catalog file".into()))?;
     if !CATALOG_FILES.contains(&fname) {
@@ -737,6 +745,9 @@ pub fn create_location(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     if locs.iter().any(|l| l.get("name").and_then(Json::as_str) == Some(name)) {
         return Err(Error::Msg(format!("{fname} already contains a location named '{name}'")));
     }
+    if let Err(f) = fresh_takes(fname, locs, body) {
+        return Ok(Err(f));
+    }
 
     if let Some(removals) = body.get("remove_from").and_then(Json::as_arr) {
         for rm in removals {
@@ -806,15 +817,19 @@ pub fn create_location(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     let writes: Vec<(PB, String)> = prepare_pruned_writes(&dir, fname, doc, Some(name), &claimed_hashes)?;
     commit_files(&writes)?;
 
-    Ok(Json::obj()
+    Ok(Ok(Json::obj()
         .with("file", fname.into())
         .with("idx", Json::Int(new_idx as i64))
         .with("name", name.into())
-        .with("refs", Json::Arr(new_refs)))
+        .with("refs", Json::Arr(new_refs))))
 }
 
-pub fn set_retired(override_dir: Option<&P>, body: &Json) -> Res<Json> {
-    let _guard: MG<'static, ()> = write_lock();
+pub fn set_retired(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let _guard: MG<'static, ()> = data_lock::hold();
+    set_retired_in(override_dir, body)?
+}
+
+fn set_retired_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let fname: &str = body.get("file").and_then(Json::as_str).ok_or_else(|| Error::Msg("missing catalog file".into()))?;
     if !CATALOG_FILES.contains(&fname) {
@@ -833,6 +848,9 @@ pub fn set_retired(override_dir: Option<&P>, body: &Json) -> Res<Json> {
             let name: String = if let Some(n) = body.get("name").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty()) {
                 n.to_string()
             } else if let Some(idx) = body.get("idx").and_then(Json::as_i64).and_then(|i| usize::try_from(i).ok()) {
+                if let Err(f) = fresh(fname, doc.get("locations").and_then(Json::as_arr).unwrap_or(&[]), idx, body) {
+                    return Ok(Err(f));
+                }
                 doc.get("locations")
                     .and_then(Json::as_arr)
                     .and_then(|a| a.get(idx))
@@ -852,6 +870,9 @@ pub fn set_retired(override_dir: Option<&P>, body: &Json) -> Res<Json> {
             let doc: Json = json::parse(&text)?;
             let locs: &[Json] = doc.get("locations").and_then(Json::as_arr).unwrap_or(&[]);
             let row: Option<&Json> = if let Some(idx) = body.get("idx").and_then(Json::as_i64).and_then(|i| usize::try_from(i).ok()) {
+                if let Err(f) = fresh(fname, locs, idx, body) {
+                    return Ok(Err(f));
+                }
                 locs.get(idx)
             } else if let Some(n) = body.get("name").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty()) {
                 locs.iter().find(|r| r.get("name").and_then(Json::as_str) == Some(n))
@@ -916,14 +937,14 @@ pub fn set_retired(override_dir: Option<&P>, body: &Json) -> Res<Json> {
         top.push(("retire".to_string(), retire_json));
     }
 
-    write_catalog_doc(&tp, target_file, &doc)?;
+    write_catalog_doc(&tp, &doc)?;
 
-    Ok(Json::obj()
+    Ok(Ok(Json::obj()
         .with("file", target_file.into())
         .with("source_file", fname.into())
         .with("name", target_name.as_str().into())
         .with("retired", retired.into())
-        .with("retire_count", Json::Int(list.len() as i64)))
+        .with("retire_count", Json::Int(list.len() as i64))))
 }
 
 fn format_vanilla_json(doc: &Json, out: &mut String) {
@@ -1230,8 +1251,12 @@ fn scan_dangling_refs(dir: &P, renames: &[(String, String)]) -> Vec<Json> {
         .collect()
 }
 
-pub fn update_vanilla(override_dir: Option<&P>, body: &Json) -> Res<Json> {
-    let _guard: MG<'static, ()> = write_lock();
+pub fn update_vanilla(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let _guard: MG<'static, ()> = data_lock::hold();
+    update_vanilla_in(override_dir, body)?
+}
+
+fn update_vanilla_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let cascade: bool = body.get("cascade").and_then(Json::as_bool).unwrap_or(false);
     let cascade_world: bool = body.get("cascade_world").and_then(Json::as_bool).unwrap_or(false);
@@ -1259,6 +1284,9 @@ pub fn update_vanilla(override_dir: Option<&P>, body: &Json) -> Res<Json> {
         let Some((_, Json::Arr(locs))) = top.iter_mut().find(|(k, _)| k == "locations") else {
             return Err(Error::Msg(format!("{fname}: missing locations array")));
         };
+        if let Err(f) = fresh(fname, locs, idx, cat) {
+            return Ok(Err(f));
+        }
         if idx >= locs.len() {
             return Err(Error::Msg(format!("{fname}: row idx {idx} out of range")));
         }
@@ -1307,7 +1335,7 @@ pub fn update_vanilla(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     let mut writes: Vec<(PB, String)> = Vec::new();
     let mut touched: Vec<String> = Vec::new();
     if let Some((p, fname, doc)) = prepared_cat {
-        writes.push((p, format_catalog_string(&fname, &doc)));
+        writes.push((p, format_catalog_string(&doc)));
         touched.push(fname);
     }
     if let Some((vp, out)) = prepared_vanilla {
@@ -1324,7 +1352,7 @@ pub fn update_vanilla(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     if let Some(note) = ap_rename_notice(&renames) {
         res.put("ap_notice", note.into());
     }
-    Ok(res)
+    Ok(Ok(res))
 }
 
 fn check_rename(dir: &P, fname: &str, locs: &[Json], idx: usize, new_name: &str) -> Res<()> {
@@ -1346,15 +1374,23 @@ fn check_rename(dir: &P, fname: &str, locs: &[Json], idx: usize, new_name: &str)
     Ok(())
 }
 
-pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Res<Json> {
-    let _guard: MG<'static, ()> = write_lock();
+pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    let held: MG<'static, ()> = data_lock::hold();
+    apply_edits_held(override_dir, body, &held)
+}
+
+pub(crate) fn apply_edits_held(override_dir: Option<&P>, body: &Json, _held: &MG<'static, ()>) -> Hr<Json> {
+    apply_edits_in(override_dir, body)?
+}
+
+fn apply_edits_in(override_dir: Option<&P>, body: &Json) -> Res<Hr<Json>> {
     let dir: PB = data_dir(override_dir).ok_or_else(|| Error::Msg("ootrr data/ folder not found".into()))?;
     let edits: &[Json] = body.get("edits").and_then(Json::as_arr).ok_or_else(|| Error::Msg("edits array is missing".into()))?;
     if edits.is_empty() {
-        return Ok(Json::obj()
+        return Ok(Ok(Json::obj()
             .with("updated", Json::Int(0))
             .with("files", Json::Arr(Vec::new()))
-            .with("dangling_refs", Json::Arr(Vec::new())));
+            .with("dangling_refs", Json::Arr(Vec::new()))));
     }
     let cascade: bool = body.get("cascade").and_then(Json::as_bool).unwrap_or(false);
     let cascade_world: bool = body.get("cascade_world").and_then(Json::as_bool).unwrap_or(false);
@@ -1382,6 +1418,13 @@ pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Res<Json> {
         let Some((_, Json::Arr(locs))) = top.iter_mut().find(|(k, _)| k == "locations") else {
             continue;
         };
+        for e in &list {
+            if let Some(idx) = e.get("idx").and_then(Json::as_i64).and_then(|i| usize::try_from(i).ok())
+                && let Err(f) = fresh(&fname, locs, idx, e)
+            {
+                return Ok(Err(f));
+            }
+        }
         let mut changed_here: bool = false;
         for e in list {
             let Some(idx) = e.get("idx").and_then(Json::as_i64).and_then(|i| usize::try_from(i).ok()) else {
@@ -1440,7 +1483,7 @@ pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Res<Json> {
             updated += 1;
         }
         if changed_here {
-            writes.push((p, format_catalog_string(&fname, &doc)));
+            writes.push((p, format_catalog_string(&doc)));
             touched.push(fname);
         }
     }
@@ -1456,7 +1499,7 @@ pub fn apply_edits(override_dir: Option<&P>, body: &Json) -> Res<Json> {
     if let Some(note) = ap_rename_notice(&renames) {
         res.put("ap_notice", note.into());
     }
-    Ok(res)
+    Ok(Ok(res))
 }
 
 #[cfg(test)]
@@ -1490,7 +1533,7 @@ mod tests {
         .unwrap();
 
         let req: Json = json::parse(
-            r#"{"file":"locations.json","idx":0,"add_refs":[{"hash":"200","files":["Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs"]}],"remove_from":[{"idx":1,"hash":"200"}],"age":"both"}"#,
+            r#"{"file":"locations.json","idx":0,"was":"Pot 1","add_refs":[{"hash":"200","files":["Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.zs"]}],"remove_from":[{"idx":1,"was":"Pot 2","hash":"200"}],"age":"both"}"#,
         )
         .unwrap();
         let res: Json = associate_refs(Some(&dir), &req).unwrap();
@@ -1515,7 +1558,7 @@ mod tests {
         )
         .unwrap();
         let req: Json = json::parse(
-            r#"{"file":"pots_remake.json","idx":0,"add_refs":[{"hash":"200","files":["b.zs"]}]}"#,
+            r#"{"file":"pots_remake.json","idx":0,"was":"Remake Pot","add_refs":[{"hash":"200","files":["b.zs"]}]}"#,
         )
         .unwrap();
         assert!(associate_refs(Some(&dir), &req).is_err());
@@ -1603,7 +1646,7 @@ mod tests {
         .unwrap();
 
         let req: Json = json::parse(
-            r#"{"catalog":{"file":"locations.json","idx":0,"vanilla":"Rupee (5)","item":"Obj_Rupee_Blue"},"vanilla_json":{"name":"KF Pot 1","vanilla":"Rupee (5)"}}"#,
+            r#"{"catalog":{"file":"locations.json","idx":0,"was":"KF Pot 1","vanilla":"Rupee (5)","item":"Obj_Rupee_Blue"},"vanilla_json":{"name":"KF Pot 1","vanilla":"Rupee (5)"}}"#,
         )
         .unwrap();
         let res: Json = update_vanilla(Some(&dir), &req).unwrap();
@@ -1642,13 +1685,13 @@ mod tests {
         )
         .unwrap();
 
-        let dup: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"name":"Pot B"}]}"#).unwrap();
+        let dup: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Pot A","name":"Pot B"}]}"#).unwrap();
         assert!(apply_edits(Some(&dir), &dup).is_err());
 
-        let ret: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":1,"name":"Pot C"}]}"#).unwrap();
+        let ret: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":1,"was":"Pot B","name":"Pot C"}]}"#).unwrap();
         assert!(apply_edits(Some(&dir), &ret).is_err());
 
-        let rem: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"name":"AAA Remake Pot Renamed"}],"cascade":true}"#).unwrap();
+        let rem: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"was":"Remake Pot 1","name":"AAA Remake Pot Renamed"}],"cascade":true}"#).unwrap();
         let rem_res: Json = apply_edits(Some(&dir), &rem).unwrap();
         let rem_files: Vec<&str> = rem_res.get("files").and_then(Json::as_arr).unwrap().iter().filter_map(Json::as_str).collect();
         assert!(rem_files.contains(&"pots_remake.json"), "{rem_files:?}");
@@ -1664,14 +1707,14 @@ mod tests {
             .collect();
         assert_eq!(scan_names, vec!["AAA Remake Pot Renamed", "Alpha Remake Pot"]);
 
-        let dup_v: Json = json::parse(r#"{"catalog":{"file":"locations.json","idx":0,"name":"Pot B"}}"#).unwrap();
+        let dup_v: Json = json::parse(r#"{"catalog":{"file":"locations.json","idx":0,"was":"Pot A","name":"Pot B"}}"#).unwrap();
         assert!(update_vanilla(Some(&dir), &dup_v).is_err());
 
-        let ok_ed: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"name":"Pot A2"}]}"#).unwrap();
+        let ok_ed: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Pot A","name":"Pot A2"}]}"#).unwrap();
         let ok_res: Json = apply_edits(Some(&dir), &ok_ed).unwrap();
         assert!(ok_res.get("ap_notice").and_then(Json::as_str).is_some_and(|s| s.contains("Renamed 1 location")));
 
-        let no_ren: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"area":"Lost Woods"}]}"#).unwrap();
+        let no_ren: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Pot A2","area":"Lost Woods"}]}"#).unwrap();
         let no_ren_res: Json = apply_edits(Some(&dir), &no_ren).unwrap();
         assert!(no_ren_res.get("ap_notice").is_none());
 
@@ -1757,7 +1800,7 @@ mod tests {
         assert_eq!(ur[0].get("refs").and_then(Json::as_arr).unwrap().len(), 2);
 
         let assoc_req: Json = json::parse(
-            r#"{"file":"pots_catalog.json","idx":0,"add_refs":[{"hash":"502","files":["a.zs"]}]}"#,
+            r#"{"file":"pots_catalog.json","idx":0,"was":"New Pot 1","add_refs":[{"hash":"502","files":["a.zs"]}]}"#,
         )
         .unwrap();
         associate_refs(Some(&dir), &assoc_req).unwrap();
@@ -1768,7 +1811,7 @@ mod tests {
         assert_eq!(ur1[0].get("refs").and_then(Json::as_arr).unwrap().len(), 1);
 
         let assoc_req2: Json = json::parse(
-            r#"{"file":"pots_catalog.json","idx":0,"add_refs":[{"hash":"503","files":["b.zs"]}]}"#,
+            r#"{"file":"pots_catalog.json","idx":0,"was":"New Pot 1","add_refs":[{"hash":"503","files":["b.zs"]}]}"#,
         )
         .unwrap();
         associate_refs(Some(&dir), &assoc_req2).unwrap();
@@ -1831,13 +1874,13 @@ mod tests {
         )
         .unwrap();
 
-        let rem_free: Json = json::parse(r#"{"edits":[{"file":"free_remake.json","idx":0,"name":"New Remake Free"}],"cascade":true}"#).unwrap();
+        let rem_free: Json = json::parse(r#"{"edits":[{"file":"free_remake.json","idx":0,"was":"Old Remake Free","name":"New Remake Free"}],"cascade":true}"#).unwrap();
         let res_free: Json = apply_edits(Some(&dir), &rem_free).unwrap();
         assert!(res_free.get("ap_notice").and_then(Json::as_str).is_some_and(|s| s.contains("Archipelago")));
         let tt_free: Json = json::parse(&fs::read_to_string(dir.join("tracker_targets.json")).unwrap()).unwrap();
         assert_eq!(tt_free.get("targets").and_then(Json::as_arr).unwrap()[2].get("ootr").and_then(Json::as_str), Some("New Remake Free"));
 
-        let rem_pot_nocasc: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"name":"New Remake Pot 1"}]}"#).unwrap();
+        let rem_pot_nocasc: Json = json::parse(r#"{"edits":[{"file":"pots_remake.json","idx":0,"was":"Old Remake Pot 1","name":"New Remake Pot 1"}]}"#).unwrap();
         let res_pot: Json = apply_edits(Some(&dir), &rem_pot_nocasc).unwrap();
         let d_pot: Vec<(&str, i64)> = res_pot
             .get("dangling_refs")
@@ -1848,7 +1891,7 @@ mod tests {
             .collect();
         assert!(d_pot.contains(&("pots_remake_scan.json", 1)), "{d_pot:?}");
 
-        let rename_only: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"name":"New Spot"}]}"#).unwrap();
+        let rename_only: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Old Spot","name":"New Spot"}]}"#).unwrap();
         let res1: Json = apply_edits(Some(&dir), &rename_only).unwrap();
         let d1: Vec<(&str, i64)> = res1
             .get("dangling_refs")
@@ -1863,7 +1906,7 @@ mod tests {
         assert!(d1.contains(&("pots_scan.json", 1)), "{d1:?}");
         assert!(d1.contains(&("logic/World/Overworld/Kokiri Forest.json", 1)), "{d1:?}");
 
-        let cascade_req: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":1,"name":"New Spot 2"}],"cascade":true}"#).unwrap();
+        let cascade_req: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":1,"was":"Old Spot 2","name":"New Spot 2"}],"cascade":true}"#).unwrap();
         let res2: Json = apply_edits(Some(&dir), &cascade_req).unwrap();
         let d2: Vec<&str> = res2
             .get("dangling_refs")
@@ -1885,6 +1928,83 @@ mod tests {
         let ps_names: Vec<&str> = ps.get("locations").and_then(Json::as_arr).unwrap().iter().filter_map(|r| r.get("name").and_then(Json::as_str)).collect();
         assert!(ps_names.contains(&"New Spot 2"), "{ps_names:?}");
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn catalog_files_round_trip_unchanged() {
+        let dir: PB = manifest_data_dir().unwrap();
+        for fname in CATALOG_FILES {
+            let text: String = fs::read_to_string(dir.join(fname)).unwrap().replace("\r\n", "\n");
+            let doc: Json = json::parse(&text).unwrap();
+            assert_eq!(format_catalog_string(&doc), text, "{fname}");
+        }
+    }
+
+    fn pots(tag: &str) -> (PB, String) {
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-editor-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let text: String = "{\n \"format\": 1,\n \"locations\": [\n  {\"name\":\"Pot A\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"refs\":[{\"hash\":\"100\",\"files\":[\"a.zs\"]}]},\n  {\"name\":\"Pot B\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"refs\":[{\"hash\":\"200\",\"files\":[\"b.zs\"]}]}\n ]\n}\n".to_string();
+        fs::write(dir.join("locations.json"), &text).unwrap();
+        fs::write(dir.join("pots_catalog.json"), "{\n \"format\": 1,\n \"retire\": [],\n \"locations\": [\n ]\n}\n").unwrap();
+        fs::write(dir.join("pots_remake.json"), "{\n \"format\": 1,\n \"locations\": [\n  {\"name\":\"Remake Pot\",\"area\":\"Kokiri Forest\",\"kind\":\"pot\",\"refs\":[]}\n ]\n}\n").unwrap();
+        (dir, text)
+    }
+
+    #[test]
+    fn an_index_edit_that_does_not_name_its_row_is_refused_and_changes_nothing() {
+        let (dir, text): (PB, String) = pots("unnamed");
+        let ask = |b: &str| json::parse(b).unwrap();
+        let cases: [Hr<Json>; 6] = [
+            apply_edits(Some(&dir), &ask(r#"{"edits":[{"file":"locations.json","idx":1,"area":"Lost Woods"}]}"#)),
+            associate_refs(Some(&dir), &ask(r#"{"file":"locations.json","idx":1,"add_refs":[{"hash":"900","files":["z.zs"]}]}"#)),
+            associate_refs(Some(&dir), &ask(r#"{"file":"locations.json","idx":0,"was":"Pot A","add_refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":1,"hash":"200"}]}"#)),
+            create_location(Some(&dir), &ask(r#"{"file":"locations.json","name":"Pot C","kind":"pot","refs":[{"hash":"200","files":["b.zs"]}],"remove_from":[{"idx":1,"hash":"200"}]}"#)),
+            set_retired(Some(&dir), &ask(r#"{"file":"locations.json","idx":1,"retired":true}"#)),
+            update_vanilla(Some(&dir), &ask(r#"{"catalog":{"file":"locations.json","idx":1,"vanilla":"Rupee (5)"}}"#)),
+        ];
+        for (i, c) in cases.iter().enumerate() {
+            let f: &Fail = c.as_ref().unwrap_err();
+            assert!(f.status == 400 && f.msg.contains("'was'"), "{i} {f:?}");
+        }
+        assert_eq!(fs::read_to_string(dir.join("locations.json")).unwrap(), text);
+        assert!(fs::read_to_string(dir.join("pots_catalog.json")).unwrap().contains("\"retire\": []"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_stale_edit_in_a_batch_saves_none_of_the_batch() {
+        let (dir, text): (PB, String) = pots("batch");
+        let remake: String = fs::read_to_string(dir.join("pots_remake.json")).unwrap();
+        let req: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Pot A","area":"Lost Woods"},{"file":"pots_remake.json","idx":0,"was":"Other Pot","area":"Lost Woods"}]}"#).unwrap();
+        let f: Fail = apply_edits(Some(&dir), &req).unwrap_err();
+        assert!(f.status == 409 && f.msg.contains("row 0 is now 'Remake Pot', not 'Other Pot'") && f.msg.contains("reload"), "{f:?}");
+        let gone: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Pot A","area":"Lost Woods"},{"file":"locations.json","idx":2,"was":"Pot C","area":"Lost Woods"}]}"#).unwrap();
+        let g: Fail = apply_edits(Some(&dir), &gone).unwrap_err();
+        assert!(g.status == 409 && g.msg.contains("no row 2") && g.msg.contains("'Pot C'"), "{g:?}");
+        assert_eq!(fs::read_to_string(dir.join("locations.json")).unwrap(), text);
+        assert_eq!(fs::read_to_string(dir.join("pots_remake.json")).unwrap(), remake);
+        let twice: Json = json::parse(r#"{"edits":[{"file":"locations.json","idx":0,"was":"Pot A","name":"Pot A2"},{"file":"locations.json","idx":0,"was":"Pot A","area":"Lost Woods"}]}"#).unwrap();
+        assert_eq!(apply_edits(Some(&dir), &twice).unwrap().get("updated").and_then(Json::as_i64), Some(2));
+        assert!(fs::read_to_string(dir.join("locations.json")).unwrap().contains("{\"name\":\"Pot A2\",\"area\":\"Lost Woods\","));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn every_catalog_writer_waits_for_the_data_lock() {
+        let (dir, text): (PB, String) = pots("lock");
+        let none: Json = Json::obj();
+        let (d1, d2, d3, d4, d5, d6): (PB, PB, PB, PB, PB, PB) = (dir.clone(), dir.clone(), dir.clone(), dir.clone(), dir.clone(), dir.clone());
+        let (b1, b2, b3, b4, b5): (Json, Json, Json, Json, Json) = (none.clone(), none.clone(), none.clone(), none.clone(), none.clone());
+        assert!(data_lock::waits(move || apply_edits(Some(&d1), &b1)).is_err());
+        assert!(data_lock::waits(move || associate_refs(Some(&d2), &b2)).is_err());
+        assert!(data_lock::waits(move || create_location(Some(&d3), &b3)).is_err());
+        assert!(data_lock::waits(move || set_retired(Some(&d4), &b4)).is_err());
+        assert!(data_lock::waits(move || update_vanilla(Some(&d5), &b5)).is_err());
+        let moved: Json = data_lock::waits(move || rename_area(&d6, "Kokiri Forest", "Kokiri")).unwrap();
+        assert_eq!(moved.get("updated").and_then(Json::as_i64), Some(3));
+        assert_eq!(fs::read_to_string(dir.join("locations.json")).unwrap(), text.replace("Kokiri Forest", "Kokiri"));
         let _ = fs::remove_dir_all(&dir);
     }
 }

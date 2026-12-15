@@ -189,7 +189,7 @@
     "can_kill_flare_dancer": "has_soul(Flare_Dancer) and (Bombs or can_use(Megaton_Hammer) or can_use(Hookshot)) and (adult_sword or child_only(Sticks) or child_only(Kokiri_Sword) or can_use(Megaton_Hammer))",
     "can_kill_torch_slug": "has_soul(Torch_Slug) and (adult_sword or child_only(Sticks) or child_only(Kokiri_Sword) or Bombs or can_use(Megaton_Hammer))",
     "can_kill_freezard": "has_soul(Freezard) and (adult_sword or child_only(Sticks) or Bombs or can_use(Dins_Fire) or can_use(Megaton_Hammer))",
-    "can_kill_GS": "(is_child and (Sticks or Kokiri_Sword or Slingshot or Bombs or can_use(Dins_Fire)) or (is_adult and (adult_sword or Bow or Hookshot or can_use(Dins_Fire) or can_use(Megaton_Hammer)))",
+    "can_kill_GS": "(is_child and (Sticks or Kokiri_Sword or Slingshot or Bombs or can_use(Dins_Fire))) or (is_adult and (adult_sword or Bow or Hookshot or can_use(Dins_Fire) or can_use(Megaton_Hammer)))",
 
 
     # Bridge Requirements

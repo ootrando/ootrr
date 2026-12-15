@@ -13,8 +13,6 @@
                 Gerudo_Membership_Card and can_ride_epona and Bow",
             "GF HBA 1500 Points": "
                 Gerudo_Membership_Card and can_ride_epona and Bow",
-            "GF Sign Wonderitem Near Entrance": "can_use(Hookshot)",
-            "GF Sign Wonderitem Near HBA": "Gerudo_Membership_Card and can_use(Hookshot)",
             "GF Crate 1": "can_break_crate",
             "GF Crate 2": "can_break_crate",
             "GF Crate 3": "can_break_crate",
@@ -41,7 +39,9 @@
             "GF Hanging Sign HBA Access Wonder Item 1": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
             "GF Hanging Sign HBA Access Wonder Item 2": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
             "GF Hanging Sign HBA Access Wonder Item 3": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
-            "GF Hanging Sign HBA Access Wonder Item 4": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))"
+            "GF Hanging Sign HBA Access Wonder Item 4": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
+            "Hideout Link's Jail Cow Skull Wonder Item": "can_use(Bow) or can_use(Hookshot)"
+            
         },
         "exits": {
             "GV Fortress Side": "True",
@@ -184,8 +184,8 @@
             "Hideout 1 Torch Jail Pot 2": "True",
             "Hideout 1 Torch Jail Pot 3": "True",
             "Hideout 1 Torch Jail Crate": "can_break_crate",
-            "Hideout 1 Torch Jail Wonderitem 1": "can_use(Bow)",
-            "Hideout 1 Torch Jail Wonderitem 2": "can_use(Bow)"
+            "Hideout Jail B1 Cow Skull Wonder Item 1": "can_use(Bow) or can_use(Hookshot)",
+            "Hideout Jail B1 Cow Skull Wonder Item 2": "can_use(Bow) or can_use(Hookshot)"
         },
         "exits": {
             "Gerudo Fortress": "True",
@@ -214,8 +214,7 @@
             "Hideout 2 Torch Jail In Cell Pot 4": "True",
             "Hideout 2 Torch Jail Crate 1": "can_break_crate",
             "Hideout 2 Torch Jail Crate 2": "can_break_crate",
-            "Hideout 2 Torch Jail Wonderitem 1": "can_use(Bow)",
-            "Hideout 2 Torch Jail Wonderitem 2": "can_use(Bow)"
+            "Hideout Jail NE Corner Cow Skull Wonder Item": "can_use(Bow) or can_use(Hookshot)"
         },
         "exits": {
             "Gerudo Fortress": "True",
@@ -236,8 +235,8 @@
         "locations": {
             "Hideout 3 Torches Jail Gerudo Key": "'Hideout 3 Torches Jail Gerudo'",
             "Hideout 3 Torch Jail Crate": "can_break_crate",
-            "Hideout 3 Torch Jail Wonderitem 1": "can_use(Bow)",
-            "Hideout 3 Torch Jail Wonderitem 2": "can_use(Bow)"
+            "Hideout Jail Near GTG Cow Skull Wonder Item 1": "can_use(Bow) or can_use(Hookshot)",
+            "Hideout Jail Near GTG Cow Skull Wonder Item 2": "can_use(Bow) or can_use(Hookshot)"
         },
         "exits": {
             "GF 3 Torches Jail Exterior": "True"
@@ -258,8 +257,8 @@
             "Hideout 4 Torches Jail Gerudo Key": "'Hideout 4 Torches Jail Gerudo'",
             "Hideout 4 Torch Jail Pot 1": "True",
             "Hideout 4 Torch Jail Pot 2": "True",
-            "Hideout 4 Torch Jail Wonderitem 1": "can_use(Bow)",
-            "Hideout 4 Torch Jail Wonderitem 2": "can_use(Bow)"
+            "Hideout Jail 1F Cow Skull Wonder Item 1": "can_use(Bow) or can_use(Hookshot)",
+            "Hideout Jail NE Corner Access Cow Skull Wonder Item": "can_use(Bow) or can_use(Hookshot)"
         },
         "exits": {
             "Gerudo Fortress": "True",
@@ -279,10 +278,10 @@
             "Hideout Near Kitchen Crate 3": "can_break_crate",
             "Hideout Near Kitchen Crate 4": "can_break_crate",
             "Hideout Near Kitchen Crate 5": "can_break_crate",
-            "Hideout Kitchen Wonderitem": "can_use(Bow)",
             "Hideout Kitchen Stove Wonderitem": "
                 (Gerudo_Membership_Card or can_use(Bow) or can_use(Hookshot) or logic_gerudo_kitchen) and
-                (damage_multiplier != 'ohko' or can_use(Nayrus_Love) or can_use(Goron_Tunic))"
+                (damage_multiplier != 'ohko' or can_use(Nayrus_Love) or can_use(Goron_Tunic))",
+            "Hideout Kitchen Hallway Cow Skull Wonder Item": "can_use(Bow) or can_use(Hookshot)"
         },
         "exits": {
             "GF Entrances Behind Crates": "True",
@@ -315,6 +314,9 @@
         "scene": "Hideout Kitchen",
         "hint": "THIEVES_HIDEOUT",
         "savewarp": "Gerudo Fortress -> Hideout 1 Torch Jail",
+        "locations": {
+            "Hideout Kitchen Cow Skull Wonder Item": "can_use(Bow) or can_use(Hookshot)"
+        },
         "exits": {
             "GF Kitchen Roof Access": "True",
             "Hideout Kitchen Front": "

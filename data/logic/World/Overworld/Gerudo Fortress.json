@@ -36,7 +36,12 @@
             "GF HBA Crate 13": "((is_adult and Gerudo_Membership_Card) or is_child) and can_break_crate",
             "GF Cow": "is_adult and Gerudo_Membership_Card and can_play(Eponas_Song)",
             "GF GS Archery Range": "
-                can_use(Hookshot) and Gerudo_Membership_Card and can_get_night_gs"
+                can_use(Hookshot) and Gerudo_Membership_Card and can_get_night_gs",
+            "GF Hanging Sign Entrance Wonder Item": "can_use(Bow) or can_use(Hookshot)",
+            "GF Hanging Sign HBA Access Wonder Item 1": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
+            "GF Hanging Sign HBA Access Wonder Item 2": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
+            "GF Hanging Sign HBA Access Wonder Item 3": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))",
+            "GF Hanging Sign HBA Access Wonder Item 4": "Gerudo_Membership_Card and (can_use(Bow) or can_use(Hookshot))"
         },
         "exits": {
             "GV Fortress Side": "True",

@@ -30,7 +30,8 @@
             "GV Crate Near Cow": "is_child and can_break_crate",
             "GV Gossip Stone": "True",
             "Gossip Stone Fairy": "can_summon_gossip_fairy and has_bottle",
-            "Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle"
+            "Bean Plant Fairy": "is_child and can_plant_bean and can_play(Song_of_Storms) and has_bottle",
+            "GV Hanging Sign Wonder Item": "can_use(Bow) or can_use(Hookshot)"
         },
         "exits": {
             "GV Lower Stream": "True"

@@ -8,7 +8,8 @@ use crate::difficulty::flows::{
     SYSTEM,
 };
 use crate::error::{Error as E, Res};
-use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_OWN_ANIM, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM};
+use crate::flair::hud::{HUD_HIDDEN_FRAME, HUD_OWN_ANIM, HUD_SHOWN_FRAME, HUD_TOGGLE_ANIM, TIME_PANE};
+use crate::flair::layout::Layout;
 use crate::flair::state::{GAME_OVER_COUNT, PLAY_FRAMES, PLAY_HOURS, PLAY_MIN_ONES, PLAY_MIN_TENS, SAVED_COUNTERS};
 use crate::romfs::Romfs;
 use crate::staging::Out;
@@ -43,7 +44,9 @@ const GET_BOOL_NODE: &str = "SeqQueryGetGameDataBool";
 const GET_STRUCT_NODE: &str = "SeqQueryGetNonStructGameDataStruct";
 const MASTER_NODE: &str = "SeqQueryIsProMasterMode";
 const STRUCT_CLASS: &str = "const void";
+const TEXT_NODE: &str = "SeqOneShotSetMessageScreen";
 const HUD_SCREEN: &str = "PlayerStatus_00";
+const HUD_TEXT: &str = "LayoutMsg/PlayerStatus_00";
 const PAUSE_SCREEN: &str = "MenuOverlay_00";
 const OPTION_DATA: &str = "OptionData";
 const SUBTITLES: &str = "VoiceSubtitle";
@@ -656,16 +659,49 @@ pub fn patch_hud_toggle_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     check_and_write(&a, "hud toggle")
 }
 
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
+fn when_shown(a: &mut Ainb, write: usize) -> Res<()> {
+    let show: usize = shown_screen_parent(a, HUD_SCREEN)?;
+    append_kid(a, show, write)
+}
+
+fn each_minute(a: &mut Ainb, write: usize) -> Res<()> {
+    let zero: usize = a.find_els(SET_NODE).into_iter().find(|&i| a.in_str(i, FULL_NAME) == Some(PLAY_FRAMES)).ok_or(E::Format("flair playtime: no node starts a new minute"))?;
+    let roll: usize = a.parent_of(zero)?.0;
+    let count: usize = a.params[roll].group(2).last().map(|g| g.a as usize).ok_or(E::Format("flair playtime: a new minute counts nothing"))?;
+    redirect_children(a, count, write);
+    let both: usize = a.add_node(&Spec::composite(SIMULTANEOUS, "ootrr-flair#minute").prop(S32, "EndPolicy", vec![0; 4]).prop(S32, "ResultPolicy", vec![0; 4]).kid(count, "").kid(roll, ""))?;
+    redirect_children(a, roll, both);
+    Ok(())
+}
+
+fn add_time_write(raw: &[u8], join: fn(&mut Ainb, usize) -> Res<()>) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let mut write: Spec = Spec::node(TEXT_NODE, "ootrr-flair#write-time").prop(BOOL, "ExecuteEveryFrame", vec![0; 4]);
+    for (name, v) in [("LabelName", TIME_PANE.0), ("MessagePath", HUD_TEXT), ("ScreenName", HUD_SCREEN), ("TextID", TIME_PANE.0)] {
+        let v: Vec<u8> = str_val(&mut a, v);
+        write = write.constant(STR, name, v);
+    }
+    let node: usize = a.add_node(&write)?;
+    join(&mut a, node)?;
+    check_and_write(&a, "play time")
+}
+
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, l: &Layout) -> Res<()> {
+    let timed = |raw: Vec<u8>, join: fn(&mut Ainb, usize) -> Res<()>| -> Res<Vec<u8>> {
+        if l.play.play_time.is_none() {
+            return Ok(raw);
+        }
+        add_time_write(&raw, join)
+    };
     crate::story_skip::stage_late(rf, late, work, OVER_FLOW, patch_game_over_flow)?;
     crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, patch_boot_flow)?;
     let have = |p: &str| -> Option<Vec<u8>> { std::fs::read(p.split('/').fold(work.to_path_buf(), |a, s| a.join(s))).ok() };
     late.push(crate::qol::edit_plain(rf, &have, RETRY_AINB, patch_retry_ainb)?);
-    late.push(crate::qol::edit_plain(rf, &have, MAIN_UPDATE_AINB, patch_main_update_ainb)?);
+    late.push(crate::qol::edit_plain(rf, &have, MAIN_UPDATE_AINB, |raw: &[u8]| timed(patch_main_update_ainb(raw)?, each_minute))?);
     late.push(crate::qol::edit_plain(rf, &have, PLUS_MENU_AINB, patch_menu_refresh_ainb)?);
     late.push(crate::qol::edit_plain(rf, &have, MINUS_MENU_AINB, patch_menu_refresh_ainb)?);
     for path in HUD_AINBS {
-        late.push(crate::qol::edit_plain(rf, &have, path, patch_hud_toggle_ainb)?);
+        late.push(crate::qol::edit_plain(rf, &have, path, |raw: &[u8]| timed(patch_hud_toggle_ainb(raw)?, when_shown))?);
     }
     Ok(())
 }
@@ -777,7 +813,7 @@ mod tests {
         assert_eq!(back.write().unwrap(), out, "{MAIN_UPDATE_AINB}");
         assert!(patch_main_update_ainb(&out).is_err(), "{MAIN_UPDATE_AINB} patched twice");
         let before_n: usize = Ainb::parse(&raw).unwrap().els.len();
-        assert!((before_n..back.els.len()).all(|i| back.in_str(i, "ScreenName").is_none()), "MainUpdate must not touch screens");
+        assert!((before_n..back.els.len()).all(|i| back.in_str(i, "ScreenName").is_none()), "counting the play time must not touch screens");
     }
 
     fn f32_in(a: &Ainb, i: usize, name: &str) -> f32 {
@@ -916,6 +952,87 @@ mod tests {
                 assert_eq!(source_of(&back, *node, BOOL, "Input"), Some(from), "{path}");
             }
         }
+    }
+
+    fn staged(rf: &mut Romfs, play_time: bool) -> Vec<(String, Vec<u8>)> {
+        let mut l: Layout = crate::flair::layout::shipped().unwrap();
+        if !play_time {
+            l.play.play_time = None;
+        }
+        let mut outs: Vec<Out> = Vec::new();
+        stage(rf, &mut outs, P::new("no work folder"), &l).unwrap();
+        outs.into_iter().map(|o| (o.path, o.z)).collect()
+    }
+
+    fn minute_nodes(a: &Ainb) -> (usize, usize, usize) {
+        let counts = |i: &usize, flag: &str| source_of(a, *i, S32, "ValueA").is_some_and(|s| a.in_str(s, FULL_NAME) == Some(flag));
+        let tick: usize = a.find_els(CMP_NODE).into_iter().find(|i| counts(i, PLAY_FRAMES)).unwrap();
+        let roll: usize = kids_of(a, tick).into_iter().find(|k| k.1 == "Bigger").unwrap().0;
+        let kids: Vec<(usize, String)> = kids_of(a, roll);
+        assert_eq!((a.el_type(roll), kids.len(), a.in_str(kids[0].0, FULL_NAME)), (SEQUENTIAL, 2, Some(PLAY_FRAMES)));
+        assert!(counts(&kids[1].0, PLAY_MIN_ONES));
+        (tick, roll, kids[1].0)
+    }
+
+    #[test]
+    fn feat_real_romfs_no_step_waits_for_a_compare_node_because_that_never_reports_its_end() {
+        let Some(mut rf) = romfs() else { return };
+        for (path, raw) in staged(&mut rf, true).into_iter().filter(|(p, _)| p.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&raw).unwrap();
+            for i in (0..a.els.len()).filter(|i| a.el_type(*i) == SEQUENTIAL) {
+                let kids: Vec<(usize, String)> = kids_of(&a, i);
+                assert!(kids.iter().rev().skip(1).all(|k| a.el_name(k.0) != CMP_NODE), "{path} {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_the_play_time_is_written_when_the_hud_shows_and_once_a_minute_if_the_layout_has_it_in_play() {
+        let Some(mut rf) = romfs() else { return };
+        let title: Ainb = Ainb::parse(&rf.read("Sequence/OpenTitle.module.ainb").unwrap()).unwrap();
+        let mut own: String = block(&title, 7);
+        for (from, to) in [("\"0000\"", "\"T_Time_00\""), ("LayoutMsg/Title_00", "LayoutMsg/PlayerStatus_00"), ("\"Title_00\"", "\"PlayerStatus_00\""), ("Pa_Button_00/T_Btn_00", "T_Time_00")] {
+            assert!(own.contains(from), "{from}");
+            own = own.replace(from, to);
+        }
+        let (with, without): (Vec<(String, Vec<u8>)>, Vec<(String, Vec<u8>)>) = (staged(&mut rf, true), staged(&mut rf, false));
+        assert_eq!(with.len(), without.len());
+        let mut written: Vec<&str> = Vec::new();
+        for ((path, now), (same, was)) in with.iter().zip(&without) {
+            assert_eq!(path, same);
+            if now == was {
+                continue;
+            }
+            written.push(path);
+            let raw: Vec<u8> = rf.read(path).unwrap();
+            let main: bool = path == MAIN_UPDATE_AINB;
+            let plain: Vec<u8> = if main { patch_main_update_ainb(&raw) } else { patch_hud_toggle_ainb(&raw) }.unwrap();
+            assert!(*was == plain, "{path} changes with no play time in play");
+            let (a, b): (Ainb, Ainb) = (Ainb::parse(now).unwrap(), Ainb::parse(was).unwrap());
+            let n: usize = b.els.len();
+            assert_eq!(block(&a, n), own, "{path}");
+            let ids = |i: usize| -> Vec<usize> { kids_of(&a, i).into_iter().map(|k| k.0).collect() };
+            let changed: Vec<usize> = if main {
+                let (tick, roll, count): (usize, usize, usize) = minute_nodes(&b);
+                let both: usize = n + 1;
+                assert_eq!((a.els.len(), a.el_type(both), ids(both)), (n + 2, SIMULTANEOUS, vec![count, roll]));
+                assert_eq!(shape(&a, both)[1..3], shape(&b, 0)[1..3]);
+                assert_eq!(ids(roll), [kids_of(&b, roll)[0].0, n]);
+                let ticks: Vec<(usize, String)> = kids_of(&b, tick).into_iter().map(|(k, name)| (if k == roll { both } else { k }, name)).collect();
+                assert_eq!((kids_of(&a, tick), ticks.iter().filter(|k| k.0 == both).count()), (ticks, 2));
+                vec![tick, roll]
+            } else {
+                let at: usize = shown_screen_parent(&b, HUD_SCREEN).unwrap();
+                let mut kids: Vec<(usize, String)> = kids_of(&b, at);
+                kids.push((n, kids.last().unwrap().1.clone()));
+                assert_eq!((a.els.len(), kids_of(&a, at)), (n + 1, kids), "{path}");
+                vec![at]
+            };
+            for i in (0..n).filter(|i| !changed.contains(i)) {
+                assert_eq!(block(&a, i), block(&b, i), "{path} {i}");
+            }
+        }
+        assert_eq!(written, [[MAIN_UPDATE_AINB].as_slice(), &HUD_AINBS].concat());
     }
 
     #[test]

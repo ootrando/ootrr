@@ -38,6 +38,6 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, dif
     state::stage(rf, work, outs)?;
     ui::stage(rf, work, outs, randomness, difficulty)?;
     hud::stage_blarc(rf, work, outs, l)?;
-    gameover::stage(rf, outs, work)?;
+    gameover::stage(rf, outs, work, l)?;
     Ok(())
 }

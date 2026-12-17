@@ -49,10 +49,12 @@ struct Host<'a> {
     text: &'a str,
     parent: u32,
     ancestors: &'a [usize],
+    time_text: &'a str,
 }
 
 const NUM_FONT: &str = "Number";
 const NUM_TEXT: &str = "*";
+const LIVE_TIME_TEXT: &str = "@T_Time_00";
 const ICON_COLOR_MODE: u32 = 0x001c4bb1;
 
 const PLAYER_STATUS_ALL: u32 = 2;
@@ -72,9 +74,9 @@ const STILL_POS: (f32, f32) = (0.0, -2.0);
 
 const ICON_CUT: usize = 52;
 
-const MENU_OVERLAY_HOST: Host = Host { icon: "P_Icon_00", text: "T_Slash_00", parent: 0, ancestors: &[0] };
-const GAME_OVER_HOST: Host = Host { icon: "P_CaptureBG_00", text: "T_Text_00", parent: 9, ancestors: &[0, 9] };
-const STAFF_ROLL_END_HOST: Host = Host { icon: "P_Fade_00", text: "T_SubTitle_00", parent: 1, ancestors: &[0, 1] };
+const MENU_OVERLAY_HOST: Host = Host { icon: "P_Icon_00", text: "T_Slash_00", parent: 0, ancestors: &[0], time_text: NUM_TEXT };
+const GAME_OVER_HOST: Host = Host { icon: "P_CaptureBG_00", text: "T_Text_00", parent: 9, ancestors: &[0, 9], time_text: NUM_TEXT };
+const STAFF_ROLL_END_HOST: Host = Host { icon: "P_Fade_00", text: "T_SubTitle_00", parent: 1, ancestors: &[0, 1], time_text: NUM_TEXT };
 
 const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
 const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
@@ -139,8 +141,8 @@ fn add_screen(raw: &[u8], h: &Host, s: &Screen) -> Res<Vec<u8>> {
         };
         out = buil::append_picture(&out, &spec)?;
     }
-    let numbers = NUMBER_PANES.into_iter().zip(s.numbers).map(|(pane, at)| (pane, at, 96.0, 1.7));
-    for ((name, hash), at, least_w, wide) in numbers.chain([(TIME_PANE, s.play_time, 0.0, 3.0)]) {
+    let numbers = NUMBER_PANES.into_iter().zip(s.numbers).map(|(pane, at)| (pane, at, 96.0, 1.7, NUM_TEXT));
+    for ((name, hash), at, least_w, wide, text) in numbers.chain([(TIME_PANE, s.play_time, 0.0, 3.0, h.time_text)]) {
         let Some(p): Option<Place> = at else { continue };
         let spec: Tbs = Tbs {
             template: h.text,
@@ -153,7 +155,7 @@ fn add_screen(raw: &[u8], h: &Host, s: &Screen) -> Res<Vec<u8>> {
             font: Some(NUM_FONT),
             font_size: Some((p.size, p.size)),
             scale: Some((1.0, 1.0)),
-            text: Some(NUM_TEXT),
+            text: Some(text),
             alpha: None,
             left: true,
         };
@@ -177,7 +179,7 @@ fn patch_player_status_buil(raw: &[u8], l: &Layout) -> Res<Vec<u8>> {
     };
     let with_magic: Vec<u8> = buil::append_null_pane(&grouped, &magic)?;
     let ancestors: [usize; 4] = [0, PLAYER_STATUS_ALL as usize, group, group + 1];
-    let host: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: parent + 1, ancestors: &ancestors };
+    let host: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: parent + 1, ancestors: &ancestors, time_text: LIVE_TIME_TEXT };
     let mut out: Vec<u8> = add_screen(&with_magic, &host, &l.play)?;
     if l.follow {
         for ((anim, like), pane) in [(HEARTS_MOVE, group), (MAGIC_MOVE, group + 1)] {
@@ -479,6 +481,7 @@ pub fn apply_bntx(mod_root: &P, romfs: &P) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ainb::Ainb;
     use crate::flair::buil::{PaneView, PictureView, TextBoxView};
     use crate::flair::layout;
     use std::time::Instant;
@@ -613,7 +616,8 @@ mod tests {
             want.push(name);
             let tv: TextBoxView = buil::textbox_view(after, name).unwrap();
             assert_eq!((tv.pane.pos, tv.font_size, tv.pane.scale), ((p.x, p.y), (p.size, p.size), (1.0, 1.0)), "{name}");
-            assert_eq!((tv.pane.parent, tv.font.as_str(), tv.text.as_str()), (h.parent, NUM_FONT, NUM_TEXT), "{name}");
+            let text: &str = if name == TIME_PANE.0 { h.time_text } else { NUM_TEXT };
+            assert_eq!((tv.pane.parent, tv.font.as_str(), tv.text.as_str()), (h.parent, NUM_FONT, text), "{name}");
             assert!(tv.left, "{name} is not left-aligned");
             let longest: f32 = if name == TIME_PANE.0 { 2.42 * p.size + 10.0 } else { 1.5 * p.size + 6.0 };
             assert!(tv.pane.wh.0 >= longest && tv.pane.wh.1 >= p.size, "{name} at size {}: the box {:?} is smaller than {longest} by {}", p.size, tv.pane.wh, p.size);
@@ -631,7 +635,7 @@ mod tests {
         for l in [layout::shipped().unwrap(), moved_layout()] {
             let after: Vec<Entry> = sarc::parse(&patch_blarc(&raw, &l).unwrap()).unwrap();
             let group: usize = buil::pane_names(copies(&before, PLAYER_STATUS_BUIL)[0]).unwrap().len();
-            let play: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: group as u32 + 1, ancestors: &[] };
+            let play: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: group as u32 + 1, ancestors: &[], time_text: "@T_Time_00" };
             for (name, h, s) in [
                 (PLAYER_STATUS_BUIL, &play, &l.play),
                 (MENU_OVERLAY_BUIL, &MENU_OVERLAY_HOST, &l.pause),
@@ -642,6 +646,42 @@ mod tests {
                     check_screen(b, a, h, s);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_every_text_written_in_play_has_one_box_and_a_label_and_no_play_time_has_neither_box_nor_write() {
+        let Some(p) = romfs_path() else { return };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read_zs(BLARC_PATH).unwrap();
+        let lang: String = crate::hints::languages(&rf).unwrap().remove(0);
+        let texts: Vec<Entry> = sarc::parse(&crate::flair::ui::edit_language_sarc(&rf.read_zs(&lang).unwrap(), 49, 16).unwrap()).unwrap();
+        let shipped: Layout = layout::shipped().unwrap();
+        assert!(shipped.play.play_time.is_some());
+        for play_time in [shipped.play.play_time, None] {
+            let l: Layout = Layout { play: Screen { play_time, ..shipped.play }, ..shipped };
+            let screens: Vec<Entry> = sarc::parse(&patch_blarc(&raw, &l).unwrap()).unwrap();
+            let mut outs: Vec<Out> = Vec::new();
+            crate::flair::gameover::stage(&mut rf, &mut outs, P::new("no work folder"), &l).unwrap();
+            let mut writes: usize = 0;
+            for o in outs.iter().filter(|o| o.path.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&o.z).unwrap();
+                for i in a.find_els("SeqOneShotSetMessageScreen") {
+                    let [screen, text, file, label] = ["ScreenName", "TextID", "MessagePath", "LabelName"].map(|k| a.in_str(i, k).unwrap());
+                    let layouts: Vec<&[u8]> = copies(&screens, &format!("{screen}.buil"));
+                    assert_eq!(layouts.len(), EXPECTED_BUIL_COPIES, "{} {screen}", o.path);
+                    for d in layouts {
+                        let boxes: Vec<String> =
+                            buil::pane_names(d).unwrap().into_iter().filter(|n| n.starts_with("T_") && buil::textbox_view(d, n).unwrap().text == format!("@{text}")).collect();
+                        assert_eq!(boxes, [text], "{}", o.path);
+                    }
+                    let m: crate::msbt::Msbt = crate::msbt::parse(&sarc::get(&texts, &format!("{file}.msbt")).unwrap().data).unwrap();
+                    assert!(m.find(label).is_some(), "{} {file} {label}", o.path);
+                    writes += 1;
+                }
+            }
+            let panes: Vec<bool> = copies(&screens, PLAYER_STATUS_BUIL).into_iter().map(|d| buil::pane_names(d).unwrap().iter().any(|n| n == TIME_PANE.0)).collect();
+            assert_eq!((writes, panes), if play_time.is_some() { (4, vec![true; 4]) } else { (0, vec![false; 4]) });
         }
     }
 

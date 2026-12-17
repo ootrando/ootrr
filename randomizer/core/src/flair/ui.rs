@@ -19,20 +19,23 @@ pub const STAFF_ROLL_END_FILE: &str = "LayoutMsg/StaffRollEnd_00.msbt";
 pub const STAFF_ROLL_THE_END: &str = "T_TheEnd_00";
 const LAYOUT_FILES: [&str; 4] = [PLAYER_STATUS_FILE, MENU_OVERLAY_FILE, GAME_OVER_FILE, STAFF_ROLL_END_FILE];
 
-pub fn number_tag(flag_name: &str) -> Res<String> {
+const APPLIED: u8 = 0;
+const QUEUED: u8 = 1;
+
+fn number_tag(flag_name: &str, value: u8) -> Res<String> {
     let n: u16 = u16::try_from(flag_name.len()).map_err(|_| E::Format("flair ui: flag name is too long for number tag"))?;
     let mut b: Vec<u8> = Vec::with_capacity(flag_name.len() + 5);
     b.extend_from_slice(&n.to_le_bytes());
     b.extend_from_slice(flag_name.as_bytes());
-    b.extend_from_slice(&[0xff, 0xff, 0x00]);
+    b.extend_from_slice(&[0xff, 0xff, value]);
     let hex: String = b.iter().map(|v| format!("{v:02x}")).collect();
     Ok(format!("{{2.1:{hex}}}"))
 }
 
-pub fn time_markup() -> Res<String> {
-    let h: String = number_tag(PLAY_HOURS)?;
-    let mt: String = number_tag(PLAY_MIN_TENS)?;
-    let mo: String = number_tag(PLAY_MIN_ONES)?;
+fn time_markup(value: u8) -> Res<String> {
+    let h: String = number_tag(PLAY_HOURS, value)?;
+    let mt: String = number_tag(PLAY_MIN_TENS, value)?;
+    let mo: String = number_tag(PLAY_MIN_ONES, value)?;
     Ok(format!("{h}:{mt}{mo}"))
 }
 
@@ -59,18 +62,18 @@ fn edit_member(es: &mut Vec<Entry>, name: &str, f: impl FnOnce(&[u8]) -> Res<Vec
 }
 
 pub fn edit_language_sarc(raw: &[u8], randomness: u16, difficulty: u16) -> Res<Vec<u8>> {
-    let count_tag: String = number_tag(GAME_OVER_COUNT)?;
-    let time_tag: String = time_markup()?;
+    let count_tag: String = number_tag(GAME_OVER_COUNT, APPLIED)?;
     let rand_s: String = randomness.to_string();
     let diff_s: String = difficulty.to_string();
-    let pairs: [(&str, &str); 4] = [
-        (NUM_PANE.0, rand_s.as_str()),
-        (TOTAL_PANE.0, diff_s.as_str()),
-        (NAME_PANE.0, count_tag.as_str()),
-        (TIME_PANE.0, time_tag.as_str()),
-    ];
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     for path in LAYOUT_FILES {
+        let time_tag: String = time_markup(if path == PLAYER_STATUS_FILE { QUEUED } else { APPLIED })?;
+        let pairs: [(&str, &str); 4] = [
+            (NUM_PANE.0, rand_s.as_str()),
+            (TOTAL_PANE.0, diff_s.as_str()),
+            (NAME_PANE.0, count_tag.as_str()),
+            (TIME_PANE.0, time_tag.as_str()),
+        ];
         edit_member(&mut es, path, |b| add_labels(b, &pairs))?;
     }
     sarc::write(&es)
@@ -125,9 +128,14 @@ mod tests {
         msbt::parse(raw).unwrap().names().into_iter().map(|(n, _)| n.to_string()).collect()
     }
 
+    fn time_in(path: &str) -> String {
+        let end: &str = if path == PLAYER_STATUS_FILE { "ffff01}" } else { "ffff00}" };
+        time_markup(0).unwrap().replace("ffff00}", end)
+    }
+
     #[test]
     fn number_and_time_tags_match_msbt_encoding() {
-        let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
+        let tag: String = number_tag(GAME_OVER_COUNT, 0).unwrap();
         assert!(tag.starts_with("{2.1:") && tag.ends_with("ffff00}"));
         let toks: Vec<Tok> = msbt::from_markup(&tag).unwrap();
         assert_eq!(toks.len(), 1);
@@ -141,7 +149,7 @@ mod tests {
             }
             other => panic!("unexpected token {other:?}"),
         }
-        let ttoks: Vec<Tok> = msbt::from_markup(&time_markup().unwrap()).unwrap();
+        let ttoks: Vec<Tok> = msbt::from_markup(&time_markup(0).unwrap()).unwrap();
         assert_eq!(ttoks.len(), 4);
         assert!(matches!(&ttoks[1], Tok::Text(s) if s == ":"));
     }
@@ -172,8 +180,7 @@ mod tests {
         let edited: Vec<u8> = edit_language_sarc(&archive, 49, 16).unwrap();
         let es: Vec<Entry> = sarc::parse(&edited).unwrap();
         assert_eq!(sarc::get(&es, "LayoutMsg/Other_00.msbt").unwrap().data, other);
-        let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
-        let time: String = time_markup().unwrap();
+        let tag: String = number_tag(GAME_OVER_COUNT, 0).unwrap();
         for path in LAYOUT_FILES {
             let was: &[u8] = &sarc::get(&input, path).unwrap().data;
             let now: &[u8] = &sarc::get(&es, path).unwrap().data;
@@ -183,7 +190,7 @@ mod tests {
             assert_eq!(markup_of(now, NUM_PANE.0), "49", "{path}");
             assert_eq!(markup_of(now, TOTAL_PANE.0), "16", "{path}");
             assert_eq!(markup_of(now, NAME_PANE.0), tag, "{path}");
-            assert_eq!(markup_of(now, TIME_PANE.0), time, "{path}");
+            assert_eq!(markup_of(now, TIME_PANE.0), time_in(path), "{path}");
             assert_eq!(names_of(now).len(), names_of(was).len() + 4, "{path}");
         }
         assert!(edit_language_sarc(&edited, 49, 16).is_err());
@@ -200,8 +207,7 @@ mod tests {
         let langs: Vec<String> = languages(&rf).unwrap();
         assert!(!langs.is_empty());
         let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
-        let tag: String = number_tag(GAME_OVER_COUNT).unwrap();
-        let time: String = time_markup().unwrap();
+        let tag: String = number_tag(GAME_OVER_COUNT, 0).unwrap();
         for lang in langs {
             assert!(rst.get(&lang).is_some(), "{lang} has no ResourceSizeTable entry");
             let raw: Vec<u8> = rf.read_zs(&lang).unwrap();
@@ -218,7 +224,7 @@ mod tests {
                 assert_eq!(markup_of(now, NUM_PANE.0), "49", "{lang} {path}");
                 assert_eq!(markup_of(now, TOTAL_PANE.0), "16", "{lang} {path}");
                 assert_eq!(markup_of(now, NAME_PANE.0), tag, "{lang} {path}");
-                assert_eq!(markup_of(now, TIME_PANE.0), time, "{lang} {path}");
+                assert_eq!(markup_of(now, TIME_PANE.0), time_in(path), "{lang} {path}");
             }
         }
     }

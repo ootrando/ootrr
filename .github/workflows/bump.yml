@@ -1,0 +1,97 @@
+name: bump and release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, as major.minor.patch (for example 0.9.1)
+        required: true
+        type: string
+      release:
+        description: Tag the version and start the release workflow (untick to only bump)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      VERSION: ${{ inputs.version }}
+      RELEASE: ${{ inputs.release }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the request
+        id: c
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "branch" ]; then
+            echo "Run this workflow on a branch, not on the $GITHUB_REF_TYPE $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$VERSION" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
+            echo "The version must be major.minor.patch, not '$VERSION'" >&2
+            exit 1
+          fi
+          old="$(grep -m1 '^version' Cargo.toml | cut -d '"' -f2)"
+          if [ "$(printf '%s\n%s\n' "$old" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+            echo "$VERSION is older than the current version $old" >&2
+            exit 1
+          fi
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+          if [ "$RELEASE" != "true" ]; then
+            exit 0
+          fi
+          if [ ! -s "CHANGELOG-$VERSION.md" ]; then
+            echo "CHANGELOG-$VERSION.md is missing: write the release notes before releasing $VERSION" >&2
+            exit 1
+          fi
+          there="$(git ls-remote --tags origin "refs/tags/v$VERSION" | cut -f1)"
+          head="$(git rev-parse HEAD)"
+          if [ -n "$there" ] && { [ "$old" != "$VERSION" ] || [ "$there" != "$head" ]; }; then
+            echo "The tag v$VERSION already exists on ${there:0:10}, which is not the commit this run would release" >&2
+            exit 1
+          fi
+          echo "tagged=$there" >> "$GITHUB_OUTPUT"
+      - name: Bump
+        if: steps.c.outputs.old != inputs.version
+        env:
+          OLD: ${{ steps.c.outputs.old }}
+        run: |
+          python3 -I tools/nightly_version.py set "$VERSION"
+          rustup toolchain install stable --profile minimal
+          cargo metadata --locked --format-version 1 > /dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.toml Cargo.lock
+          git commit -q -m "Release $VERSION: version bump"
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          echo "Bumped $GITHUB_REF_NAME from $OLD to $VERSION." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_REF_NAME" = main ]; then
+            gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+            echo "Started the pages workflow, so the website shows $VERSION." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Nothing to bump
+        if: steps.c.outputs.old == inputs.version
+        run: |
+          echo "$GITHUB_REF_NAME is already at $VERSION, so nothing was bumped." >> "$GITHUB_STEP_SUMMARY"
+      - name: Tag
+        if: inputs.release && steps.c.outputs.tagged == ''
+        run: |
+          git tag "v$VERSION"
+          git push origin "refs/tags/v$VERSION"
+          echo "Tagged $(git rev-parse --short=10 HEAD) as v$VERSION." >> "$GITHUB_STEP_SUMMARY"
+      - name: Start the release
+        if: inputs.release
+        run: |
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "v$VERSION"
+          echo "Started the release workflow on v$VERSION: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/release.yml" >> "$GITHUB_STEP_SUMMARY"

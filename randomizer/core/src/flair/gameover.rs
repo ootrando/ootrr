@@ -60,7 +60,7 @@ const PTR: usize = 5;
 
 pub const PLUS_MENU_AINB: &str = "Sequence/PlusMenu.module.ainb";
 pub const MINUS_MENU_AINB: &str = "Sequence/MinusMenu.module.ainb";
-const HUD_AINBS: [&str; 3] = ["Sequence/CloseHUD.module.ainb", "Sequence/OpenCloseUnuseUIForMenu.module.ainb", "Sequence/OpenCloseUnuseUIForEvent.module.ainb"];
+pub(crate) const HUD_AINBS: [&str; 3] = ["Sequence/CloseHUD.module.ainb", "Sequence/OpenCloseUnuseUIForMenu.module.ainb", "Sequence/OpenCloseUnuseUIForEvent.module.ainb"];
 
 fn flow_mut<'a>(b: &'a mut Bf, name: &str) -> Res<&'a mut Flow> {
     b.flows.iter_mut().find(|f| f.name == name).ok_or_else(|| E::Msg(format!("flair gameover: missing flow {name}")))
@@ -962,6 +962,19 @@ mod tests {
         let mut outs: Vec<Out> = Vec::new();
         stage(rf, &mut outs, P::new("no work folder"), &l).unwrap();
         outs.into_iter().map(|o| (o.path, o.z)).collect()
+    }
+
+    #[test]
+    fn feat_real_romfs_the_check_of_a_game_folder_names_every_file_flair_changes() {
+        let Some(mut rf) = romfs() else { return };
+        let l: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
+        let mut outs: Vec<Out> = Vec::new();
+        crate::flair::stage(&mut rf, P::new("no work folder"), &mut outs, 1, 2, &crate::flair::layout::shipped().unwrap()).unwrap();
+        let changed: Vec<String> = outs.into_iter().map(|o| o.path).filter(|p| !p.starts_with("Mals/")).chain([crate::flair::hud::BNTX_PATH.to_string()]).collect();
+        assert_eq!(changed.len(), 12);
+        for p in changed {
+            assert!(l.contains(&p), "missing {p}");
+        }
     }
 
     fn minute_nodes(a: &Ainb) -> (usize, usize, usize) {

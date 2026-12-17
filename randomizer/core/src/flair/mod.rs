@@ -16,6 +16,13 @@ pub mod ui;
 
 use layout::Layout;
 
+pub fn sources() -> Vec<String> {
+    use crate::difficulty::flows::{BOOT_FILE, OVER_FILE};
+    use gameover::{HUD_AINBS, MAIN_UPDATE_AINB, MINUS_MENU_AINB, PLUS_MENU_AINB, RETRY_AINB};
+    let one: [&str; 8] = [hud::BLARC_PATH, hud::BNTX_PATH, OVER_FILE, BOOT_FILE, RETRY_AINB, MAIN_UPDATE_AINB, PLUS_MENU_AINB, MINUS_MENU_AINB];
+    one.into_iter().chain(HUD_AINBS).map(str::to_string).collect()
+}
+
 pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
     let orig_z: Vec<u8> = rf.read(path)?;
     let id: Option<u32> = dict_id(&orig_z);

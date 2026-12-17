@@ -249,7 +249,7 @@ pub fn cosmetics(b: &Json) -> Hr<Cosmetics> {
     let mut pairs: Vec<(String, String)> = Vec::new();
     if let Some(v) = b.get("color_parts") {
         let o: &[(String, Json)] = v.as_obj().ok_or_else(|| refuse("Colors: the part colors must be a list of part names and colors."))?;
-        if o.len() > colors::ITEMS.len() {
+        if o.len() > colors::ITEMS.len() + 2 * colors::containers::Category::ALL.len() * colors::containers::GROUPS.len() {
             return Err(refuse("Colors: too many part colors."));
         }
         for (k, x) in o {
@@ -383,7 +383,8 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     if ootrr_core::ap::build::running() {
         return Err(Fail::new(409, "An Archipelago mod is being built. Wait for it to finish, then build again."));
     }
-    let p: Plan = plan(b)?;
+    let mut p: Plan = plan(b)?;
+    let container_picks: ootrr_core::colors::Picks = p.cos.container_picks();
     let target: String = pathsafe::text(&p.target);
     let n: usize = p.seed.placements.len();
     // A race seed always shows its hash, drawn with the Randomizer line.
@@ -451,9 +452,9 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             Ok(())
         };
         let built_res: ootrr_core::error::Res<slice::Built> = if flair_scores.is_some() {
-            slice::build_for_with(&p.seed, &romfs, &p.load, &p.name, p.host, Some(&mut flair_hook))
+            slice::edit::build_for_colored(&p.seed, &romfs, &p.load, &p.name, p.host, Some(&mut flair_hook), &container_picks)
         } else {
-            slice::build_for(&p.seed, &romfs, &p.load, &p.name, p.host)
+            slice::edit::build_for_colored(&p.seed, &romfs, &p.load, &p.name, p.host, None, &container_picks)
         };
         match built_res {
             Ok(mut built) => {

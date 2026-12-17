@@ -143,6 +143,10 @@ pub fn read(text: &str) -> Res<Patch> {
 
 /// Checks the patch against OOTRR's own logic and writes its mod to `load/<name>`.
 pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Built, Summary)> {
+    build_colored(p, romfs, load, name, host, &crate::colors::Picks::new())
+}
+
+pub fn build_colored(p: &Patch, romfs: &P, load: &P, name: &str, host: Host, colors: &crate::colors::Picks) -> Res<(Built, Summary)> {
     let _one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _extras: Extras = Extras::on();
     let foreign: Vec<Foreign> = p.foreign_list();
@@ -179,7 +183,7 @@ pub fn build(p: &Patch, romfs: &P, load: &P, name: &str, host: Host) -> Res<(Bui
         super::stage(rf, outs, work, &key, &recs, &marks, &given, bag, &chests)?;
         super::item::stage(rf, work, outs, &foreign, &forms)
     };
-    let mut b: Built = crate::slice::edit::build_for_with(&c.seed, romfs, load, name, host, Some(&mut hook))?;
+    let mut b: Built = crate::slice::edit::build_for_colored(&c.seed, romfs, load, name, host, Some(&mut hook), colors)?;
     let s: Summary = summary(p);
     b.report.push_str(&format!(
         "Archipelago: slot {} of {}, {} items to receive, {} items for other players, seed marker {}\n",

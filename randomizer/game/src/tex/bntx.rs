@@ -9,6 +9,9 @@ pub const MAX_SIDE: usize = 8192;
 const MAX_TEX: usize = 8192;
 const MAX_NAME: usize = 256;
 const BLOCK_PX: usize = 4;
+const TEXTURE_ARRAY_PTR: usize = 0x28;
+const BRTI_MIP_COUNT: usize = 0x16;
+const BRTI_MIP_ARRAY_PTR: usize = 0x70;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tex {
@@ -58,7 +61,7 @@ fn info(b: &[u8], o: usize) -> Res<Tex> {
         return Err(bad("bntx: a texture name is too long"));
     }
     let raw: &[u8] = b.get(np + 2..np + 2 + n).ok_or(bad("bntx: a texture name leaves the file"))?;
-    let mips: usize = ptr_at(b, o + 0x70)?;
+    let mips: usize = ptr_at(b, o + BRTI_MIP_ARRAY_PTR)?;
     Ok(Tex {
         name: String::from_utf8_lossy(raw).into_owned(),
         fmt: u32_at(b, o + 0x1c)?,
@@ -79,12 +82,30 @@ pub fn parse(b: &[u8]) -> Res<Vec<Tex>> {
     if n > MAX_TEX {
         return Err(bad("bntx: too many textures"));
     }
-    let arr: usize = ptr_at(b, 0x28)?;
+    let arr: usize = ptr_at(b, TEXTURE_ARRAY_PTR)?;
     let mut out: Vec<Tex> = Vec::with_capacity(n);
     for i in 0..n {
         out.push(info(b, ptr_at(b, arr + 8 * i)?)?);
     }
     Ok(out)
+}
+
+pub fn mip_starts(b: &[u8]) -> Res<Vec<Vec<usize>>> {
+    let textures: Vec<Tex> = parse(b)?;
+    let array: usize = ptr_at(b, TEXTURE_ARRAY_PTR)?;
+    (0..textures.len())
+        .map(|index| {
+            let info: usize = ptr_at(b, array + index * 8)?;
+            let count: usize = u16_at(b, info + BRTI_MIP_COUNT)?;
+            if count == 0 || count > 16 {
+                return Err(bad("bntx: unsupported mip count"));
+            }
+            let pointers: usize = ptr_at(b, info + BRTI_MIP_ARRAY_PTR)?;
+            (0..count)
+                .map(|mip| ptr_at(b, pointers + mip * 8))
+                .collect()
+        })
+        .collect()
 }
 
 pub fn find<'a>(ts: &'a [Tex], name: &str) -> Option<&'a Tex> {
@@ -172,6 +193,8 @@ pub mod fixture {
             heads += 0x100;
             le64(&mut out, arr + 8 * i, o);
             out[o..o + 4].copy_from_slice(b"BRTI");
+            let count: usize = super::BRTI_MIP_COUNT;
+            out[o + count..o + count + 2].copy_from_slice(&1u16.to_le_bytes());
             le32(&mut out, o + 0x1c, f.fmt);
             le32(&mut out, o + 0x24, f.w as u32);
             le32(&mut out, o + 0x28, f.h as u32);
@@ -217,6 +240,24 @@ mod tests {
             Fake { name: "First_00", fmt: ASTC_4X4_SRGB, w: 21, h: 37, layout: 1, comp: [2, 3, 4, 5], rgba: checker },
             Fake { name: "Second", fmt: ASTC_4X4_UNORM, w: 8, h: 4, layout: 0, comp: [2, 2, 2, 5], rgba: grey },
         ])
+    }
+
+    #[test]
+    fn mip_starts_match_the_base_texture_and_read_the_next_level() {
+        let mut b: Vec<u8> = two();
+        let ts: Vec<Tex> = parse(&b).unwrap();
+        let base: usize = ts[0].off;
+        let second: usize = ts[1].off;
+        assert_eq!(mip_starts(&b).unwrap(), vec![vec![base], vec![second]]);
+
+        let entry: usize = 0x40 + 16;
+        let count: usize = entry + BRTI_MIP_COUNT;
+        b[count..count + 2].copy_from_slice(&2u16.to_le_bytes());
+        let next: usize = base + 16;
+        b[entry + 0xf8..entry + 0x100].copy_from_slice(&(next as u64).to_le_bytes());
+        assert_eq!(mip_starts(&b).unwrap(), vec![vec![base, next], vec![second]]);
+        b[count..count + 2].fill(0);
+        assert!(mip_starts(&b).is_err());
     }
 
     #[test]

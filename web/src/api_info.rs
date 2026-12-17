@@ -34,18 +34,33 @@ pub fn info(sh: &Shared) -> Json {
 
 /// The parts the Cosmetics page offers a colour for, in page order.
 pub fn color_parts() -> Json {
-    Json::Arr(
-        colors::ITEMS
-            .iter()
-            .map(|i| {
-                let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
-                match i.parent {
-                    Some(p) => j.with("parent", p.into()),
-                    None => j,
-                }
-            })
-            .collect(),
-    )
+    let mut parts: Vec<Json> = colors::ITEMS
+        .iter()
+        .map(|i| {
+            let j: Json = Json::obj().with("id", i.id.into()).with("label", i.label.into()).with("group", i.group.into());
+            match i.parent {
+                Some(p) => j.with("parent", p.into()),
+                None => j,
+            }
+        })
+        .collect();
+    for (kind, group, accent) in colors::containers::GROUPS {
+        for category in colors::containers::Category::ALL {
+            for (trim, tone) in [(false, "Body"), (true, accent)] {
+                let part: Json = Json::obj()
+                    .with("id", colors::containers::part_id(kind, category, trim).into())
+                    .with("group", group.into())
+                    .with("label", format!("{} · {tone}", category.label()).into())
+                    .with("default_locked", Json::Bool(true))
+                    .with("default_color", colors::containers::default_color(kind, category, trim)
+                        .map(|rgb| colors::Pick::Rgb(rgb).id()).unwrap_or_else(|| "original".to_string()).into());
+                parts.push(if category == colors::containers::Category::Major {
+                    part.with("tip", "Progression items, songs, dungeon rewards, souls, and eligible gear. Bombchus count when they are in logic.".into())
+                } else { part });
+            }
+        }
+    }
+    Json::Arr(parts)
 }
 
 fn gaps(p: &Preset) -> Vec<String> {
@@ -86,7 +101,7 @@ mod tests {
         assert!(j.get("version").is_some());
         assert!(!j.to_string().contains("tok123"));
         let parts: &[Json] = j.get("color_parts").and_then(|x| x.as_arr()).unwrap();
-        assert_eq!(parts.len(), colors::ITEMS.len());
+        assert_eq!(parts.len(), colors::ITEMS.len() + 2 * colors::containers::GROUPS.len() * colors::containers::Category::ALL.len());
         assert!(parts.iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("kokiri_belt") && p.get("group").and_then(|x| x.as_str()) == Some("Kokiri tunic")));
     }
 

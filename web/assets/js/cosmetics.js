@@ -1,6 +1,6 @@
 import { h, fill, toast } from "./dom.js";
 import { post } from "./api.js";
-import { state, touch, color_groups } from "./store.js";
+import { state, touch, color_groups, color_locked } from "./store.js";
 import { open_picker, close_picker } from "./color_pop.js";
 import { export_colors, import_colors } from "./colors_string.js";
 
@@ -60,7 +60,7 @@ function shown(id) {
   const v = state.cosmetic.parts[id];
   if (HEX.test(v || "")) return v;
   const up = follows(id);
-  return up ? shown(up) : SWATCH[id] || "#808080";
+  return up ? shown(up) : (SWATCH[id] || "#808080");
 }
 
 function said(id) {
@@ -97,7 +97,7 @@ export function colour_editor() {
     touch();
     draw();
   };
-  const unlocked = (ps) => ps.filter((p) => !cos.locks[p.id]);
+  const unlocked = (ps) => ps.filter((p) => !color_locked(cos, p));
   const roll_into = async (ps, style) => {
     if (busy) return;
     busy = true;
@@ -114,7 +114,7 @@ export function colour_editor() {
   };
 
   const row = (g, p) => {
-    const lk = !!cos.locks[p.id];
+    const lk = !!color_locked(cos, p);
     const text = h("span", { class: `chex${changed_look(p.id) ? " on" : ""}`, "data-said": p.id }, said(p.id));
     const sw = tinted(h("button", { type: "button", class: "cswatch", "data-sw": p.id, "aria-label": `${g} ${p.label} color, ${said(p.id)}`, "aria-haspopup": "dialog" }), shown(p.id));
     sw.addEventListener("click", () => open_picker(sw, {
@@ -141,22 +141,22 @@ export function colour_editor() {
       },
     }));
     return h("div", { class: `crow${lk ? " lk" : ""}` }, sw,
-      h("div", { class: "cname" }, h("span", null, p.label), text),
+      h("div", { class: "cname" }, h("span", null, p.label), text,
+        p.tip ? h("small", { class: "hint" }, p.tip) : null),
       h("div", { class: "cacts" },
-        ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
+        p.default_locked && lk ? null : ib("die", `Randomize ${g} ${p.label}`, () => roll_into([p], "random")),
         ib("reset", `Reset ${g} ${p.label}`, () => {
           delete cos.parts[p.id];
           changed();
         }),
         ib(lk ? "lock" : "open", lk ? `Unlock ${g} ${p.label}` : `Lock ${g} ${p.label}`, () => {
-          if (lk) delete cos.locks[p.id];
-          else cos.locks[p.id] = true;
+          cos.locks[p.id] = !lk;
           changed();
         }, lk)));
   };
 
   const fold = ([g, ps]) => {
-    const n = ps.filter((p) => cos.locks[p.id]).length;
+    const n = ps.filter((p) => color_locked(cos, p)).length;
     const all = n === ps.length;
     const d = h("details", { class: "cfold" },
       h("summary", null,
@@ -167,8 +167,7 @@ export function colour_editor() {
         ib(all ? "lock" : "open", all ? `Unlock ${g}` : `Lock ${g}`, (e) => {
           e.preventDefault();
           for (const p of ps) {
-            if (all) delete cos.locks[p.id];
-            else cos.locks[p.id] = true;
+            cos.locks[p.id] = !all;
           }
           changed();
         }, all)),
@@ -183,7 +182,10 @@ export function colour_editor() {
 
   const draw = () => {
     const ps = groups.flatMap(([, x]) => x);
-    const n = ps.filter((p) => cos.locks[p.id]).length;
+    const containers = ps.filter((p) => p.default_locked);
+    const has_container_picks = containers.some((p) => cos.parts[p.id] || cos.locks[p.id] === false);
+    const ordinary = ps.filter((p) => !p.default_locked);
+    const n = ordinary.filter((p) => color_locked(cos, p)).length;
     const style = h("select", { "aria-label": "Colors drawn at each build", disabled: !cos.reroll },
       h("option", { value: "random" }, "A random color for each part"),
       h("option", { value: "shared" }, "Shades of one random color"));
@@ -208,19 +210,38 @@ export function colour_editor() {
         h("span", { class: "csp" }),
         h("span", { class: "hint" }, `${n} locked`),
         h("button", { type: "button", class: "btn", onclick: () => {
-          if (n === ps.length) cos.locks = {};
-          else for (const p of ps) cos.locks[p.id] = true;
+          for (const p of ordinary) cos.locks[p.id] = n !== ordinary.length;
           changed();
-        } }, n === ps.length ? "Unlock all" : "Lock all"),
+        } }, n === ordinary.length ? "Unlock all" : "Lock all"),
         h("button", { type: "button", class: "btn", onclick: () => import_colors(cos, changed) }, "Import"),
         h("button", { type: "button", class: "btn", onclick: () => export_colors(cos) }, "Export")),
+      containers.length ? h("div", { class: "cedbar" },
+        h("button", { type: "button", class: "btn", onclick: () => {
+          for (const p of containers) {
+            if (HEX.test(p.default_color || "")) {
+              cos.parts[p.id] = p.default_color;
+              cos.locks[p.id] = true;
+            } else {
+              delete cos.parts[p.id];
+              delete cos.locks[p.id];
+            }
+          }
+          changed();
+        } }, "Apply container palette"),
+        h("button", { type: "button", class: "btn", disabled: !has_container_picks, onclick: () => {
+          for (const p of containers) {
+            delete cos.parts[p.id];
+            delete cos.locks[p.id];
+          }
+          changed();
+        } }, "Clear container colors")) : null,
       h("div", { class: "cfolds" }, groups.map(fold)),
       h("div", { class: "cedbar" },
         h("label", { class: "chk", for: "f_reroll" }, re, h("span", null, "Re-roll unlocked parts on every build")),
         cos.reroll ? style : null),
       h("p", { class: "hint" }, cos.reroll
-        ? "Locked parts keep the color shown. Every other part gets a new color at each build."
-        : "The mod gets exactly the colors shown. Parts marked original keep the game's own color."));
+        ? "Unlocked parts get a new color at each build. Locked container parts without a pick use the normal look."
+        : "Parts marked original use the normal look. Apply the container palette or pick individual colors to customize containers."));
   };
   box.append(body);
   draw();

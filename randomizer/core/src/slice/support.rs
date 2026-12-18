@@ -433,9 +433,6 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if gates.zelda && chosen.iter().any(|i| i == "zeldas_letter") {
         bad.push("starting_items includes zeldas_letter while skip_child_zelda is on, which takes the letter out of the game; drop one of them".to_string());
     }
-    if gates.zelda && s.items("starting_songs").is_ok_and(|v| v.iter().any(|x| x == "zeldas_lullaby")) {
-        bad.push("starting_songs includes zeldas_lullaby while skip_child_zelda is on, which already hands out that check at new game; drop one of them".to_string());
-    }
     let skulls: crate::slice::skulls::Mode = crate::slice::skulls::mode(s, &mut bad);
     let remake: bool = chests != Mode::Off;
     let chus: bool = crate::slice::bombchus::mode(s, &mut bad);
@@ -944,6 +941,27 @@ mod tests {
         let back: Settings = Settings::decode(&s.encode().unwrap()).unwrap().settings;
         assert_eq!(back.get(skip), Some(&Value::Bool(false)));
         assert!(!plan(&back).unwrap().gates.zelda);
+    }
+
+    #[test]
+    fn skipping_zelda_with_starting_lullaby_works_in_each_song_mode() {
+        use crate::slice::data::Data;
+        use crate::slice::generate::{GenOpts, Generated, generate_data};
+
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("open_forest", Value::s("open")).unwrap();
+        s.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        s.set("starting_songs", Value::set(&["zeldas_lullaby"])).unwrap();
+        for mode in ["off", "own", "anywhere"] {
+            s.set("shuffle_songs", Value::s(mode)).unwrap();
+            let p: Plan = plan(&s).unwrap_or_else(|e| panic!("{mode}: {e}"));
+            assert!(p.gates.zelda, "{mode}");
+            let g: Generated = generate_data(&d, &s, "2", &GenOpts::default())
+                .unwrap_or_else(|e| panic!("{mode}: {e}"));
+            crate::slice::edit::start_state(&d, &g.seed_file, &p)
+                .unwrap_or_else(|e| panic!("{mode}: {e}"));
+        }
     }
 
     #[test]

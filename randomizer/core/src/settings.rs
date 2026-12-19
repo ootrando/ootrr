@@ -139,6 +139,25 @@ impl Settings {
     }
 }
 
+// Before combat groups were split, these sliders also governed bosses and
+// minibosses. Enemy Speed already excluded those groups on upstream nightly.
+const LEGACY_COMBAT_SLIDERS: [(&str, &str); 4] = [
+    (crate::difficulty::MINIBOSS_HEALTH, crate::difficulty::HEALTH),
+    (crate::difficulty::BOSS_HEALTH, crate::difficulty::HEALTH),
+    (crate::difficulty::MINIBOSS_DAMAGE, crate::difficulty::DAMAGE),
+    (crate::difficulty::BOSS_DAMAGE, crate::difficulty::DAMAGE),
+];
+
+fn inherit_legacy_combat(vals: &mut Vals, was_written: impl Fn(&str) -> bool) {
+    for (id, enemy) in LEGACY_COMBAT_SLIDERS {
+        if vals.contains_key(id) && !was_written(id)
+            && let Some(value) = vals.get(enemy).cloned()
+        {
+            vals.insert(id.to_string(), value);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

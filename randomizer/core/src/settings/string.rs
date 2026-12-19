@@ -82,7 +82,12 @@ impl Schema {
         for s in order {
             let x: &Value = n.get(&s.id).ok_or(Error::Format("setting vanished during encoding"))?;
             // A legacy setting always reads as its default (normalize), so it is never written.
-            if s.legacy || x == s.wire_value() || !self.enabled(s, &n) {
+            // Old strings omitted the split sliders. Write an explicit 1x
+            // when omission would inherit a different ordinary-enemy value.
+            let differs_from_legacy = super::LEGACY_COMBAT_SLIDERS.iter().any(|&(id, enemy)| {
+                s.id == id && n.get(enemy).is_some_and(|value| value != x)
+            });
+            if s.legacy || (x == s.wire_value() && !differs_from_legacy) || !self.enabled(s, &n) {
                 continue;
             }
             let p: Vec<u8> = self.enc(s, x)?;
@@ -210,6 +215,7 @@ impl Schema {
         let mut trade: Option<bool> = None;
         let mut skulls: Option<u64> = None;
         let mut skulls_set: bool = false;
+        let mut combat_written = std::collections::BTreeSet::new();
         let mut mix: Option<crate::enemy_rando::swap_mix::Mix> = None;
         while !r.done() {
             let num: u64 = r.varint()?;
@@ -234,11 +240,15 @@ impl Schema {
                     chosen |= s.id == crate::door_gate::SETTING;
                     skulls_set |= s.id == crate::slice::skulls::SETTING;
                     if let Some(x) = self.dec(s, p, &mut w)? {
+                        if super::LEGACY_COMBAT_SLIDERS.iter().any(|&(id, _)| s.id == id) {
+                            combat_written.insert(s.id.as_str());
+                        }
                         v.insert(s.id.clone(), x);
                     }
                 }
             }
         }
+        super::inherit_legacy_combat(&mut v, |id| combat_written.contains(id));
         crate::door_gate::legacy(&mut v, chosen);
         crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut w);
         crate::slice::skulls::merge_old(&mut v, skulls, skulls_set);
@@ -254,6 +264,35 @@ mod tests {
     use super::super::model::Group;
     use super::*;
     use crate::rng::Rng;
+
+    #[test]
+    fn legacy_combat_strings_inherit_health_and_damage_and_new_strings_keep_explicit_defaults() {
+        use crate::difficulty as d;
+        use crate::settings::{Settings, schema};
+
+        let mut legacy = schema().clone();
+        legacy.settings.retain(|setting| !super::super::LEGACY_COMBAT_SLIDERS.iter().any(|&(id, _)| setting.id == id));
+        let mut vals = legacy.defaults();
+        vals.insert(d::HEALTH.into(), Value::Int(d::HEALTH_RANGE.0));
+        vals.insert(d::DAMAGE.into(), Value::Int(200));
+        vals.insert(d::SPEED.into(), Value::Int(150));
+        let migrated = Settings::decode(&legacy.encode(&vals).unwrap()).unwrap().settings;
+        assert_eq!(migrated.int(d::BOSS_HEALTH).unwrap(), d::HEALTH_RANGE.0);
+        assert_eq!(migrated.int(d::MINIBOSS_DAMAGE).unwrap(), 200);
+        assert_eq!(migrated.int(d::BOSS_SPEED).unwrap(), d::NORMAL);
+        assert_eq!(Settings::decode(&migrated.encode().unwrap()).unwrap().settings, migrated);
+
+        let json = crate::json::parse(r#"{"enemy_health":500,"boss_health":100}"#).unwrap();
+        let imported = Settings::from_json(&json).unwrap().settings;
+        assert_eq!(imported.int(d::MINIBOSS_HEALTH).unwrap(), 500);
+        assert_eq!(imported.int(d::BOSS_HEALTH).unwrap(), d::NORMAL);
+
+        let mut modern = migrated;
+        modern.set(d::BOSS_HEALTH, Value::Int(d::NORMAL)).unwrap();
+        let round_trip = Settings::decode(&modern.encode().unwrap()).unwrap().settings;
+        assert_eq!(round_trip, modern);
+        assert_eq!(round_trip.int(d::MINIBOSS_HEALTH).unwrap(), d::HEALTH_RANGE.0);
+    }
 
     fn sch() -> Schema {
         Schema {

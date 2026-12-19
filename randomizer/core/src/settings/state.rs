@@ -115,6 +115,7 @@ impl Schema {
                 }
             }
         }
+        super::inherit_legacy_combat(&mut v, |id| m.iter().any(|(key, _)| key == id));
         crate::door_gate::legacy(&mut v, m.iter().any(|(k, _)| k == crate::door_gate::SETTING));
         crate::open_world::trade_shuffle::merge_old(&mut v, trade, &mut warn);
         crate::enemy_rando::swap_mix::merge_old(&mut v, mix, &mut warn);

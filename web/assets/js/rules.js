@@ -120,6 +120,14 @@ export function sanitize(schema, raw) {
     else if (s.kind === "multi" && Array.isArray(v)) out[s.id] = canon(s, v);
     else if (s.kind === "list" && Array.isArray(v) && v.every((x) => typeof x === "string")) out[s.id] = v.slice(0, s.max_items);
   }
+  // Saved web settings from before the split only have enemy health and damage.
+  for (const group of ["boss", "miniboss"]) {
+    for (const stat of ["health", "damage"]) {
+      const id = `${group}_${stat}`;
+      const enemy = `enemy_${stat}`;
+      if (id in out && !(id in raw) && Number.isInteger(out[enemy])) out[id] = out[enemy];
+    }
+  }
   return out;
 }
 

@@ -61,6 +61,14 @@ impl Preset {
             s.check(&v).map_err(|e| Error::Msg(format!("preset {id}: {e}")))?;
             values.push((k.clone(), v));
         }
+        // Older presets only carried the enemy-wide health and damage values.
+        for (part, enemy) in super::LEGACY_COMBAT_SLIDERS {
+            if !values.iter().any(|(key, _)| key == part)
+                && let Some((_, value)) = values.iter().find(|(key, _)| key == enemy)
+            {
+                values.push((part.to_string(), value.clone()));
+            }
+        }
         let p: Preset = Preset { id, name, tip, order, values };
         let done: Settings = p.apply(&Settings::default())?;
         for (k, v) in &p.values {

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
-use std::path::Path as P;
+use std::path::{Path as P, PathBuf as PB};
+use std::sync::Arc;
 
 use ootrr_core::byml::{Byml, Node};
 use ootrr_core::container::{Archive, FileRef};
@@ -12,16 +13,17 @@ use ootrr_web::game_input::{Found, Side, Source, check};
 const DICTS: &str = "Pack/ZsDic.pack.zs";
 
 enum Layer {
-    Dir(Romfs),
-    Pack(Archive, BM<String, FileRef>),
+    Dir(PB, Romfs),
+    Pack(Arc<Archive>, Arc<BM<String, FileRef>>),
 }
 
 pub struct Files {
     layers: Vec<Layer>,
+    dicts: Arc<Vec<Vec<u8>>>,
     zs: Zs,
 }
 
-fn safe(rel: &str) -> Res<&str> {
+pub(crate) fn safe(rel: &str) -> Res<&str> {
     if rel.split('/').any(|s| s.is_empty() || s == "." || s == ".." || s.contains([':', '\\', '\0'])) {
         return Err(Error::BadPath(rel.to_string()));
     }
@@ -31,26 +33,55 @@ fn safe(rel: &str) -> Res<&str> {
 impl Layer {
     fn of(s: &Side) -> Res<Layer> {
         match s {
-            Side::Folder(p) => Ok(Layer::Dir(Romfs::bare(p))),
+            Side::Folder(p) => Ok(Layer::Dir(p.clone(), Romfs::bare(p))),
             Side::Pack(p) => {
                 let a: Archive = Archive::open(p)?;
                 let t: BM<String, FileRef> = a.game()?.newest.files;
                 let files: BM<String, FileRef> = t.into_iter().filter_map(|(k, f)| Some((k.strip_prefix("romfs/")?.to_string(), f))).collect();
-                Ok(Layer::Pack(a, files))
+                Ok(Layer::Pack(Arc::new(a), Arc::new(files)))
             }
+        }
+    }
+
+    fn fork(&self) -> Layer {
+        match self {
+            Layer::Dir(p, _) => Layer::Dir(p.clone(), Romfs::bare(p)),
+            Layer::Pack(a, files) => Layer::Pack(Arc::clone(a), Arc::clone(files)),
         }
     }
 
     fn read(&self, rel: &str) -> Res<Option<Vec<u8>>> {
         match self {
-            Layer::Dir(g) => g.read_opt(safe(rel)?),
+            Layer::Dir(_, g) => g.read_opt(safe(rel)?),
             Layer::Pack(a, files) => files.get(rel).map(|f| a.read(f)).transpose(),
+        }
+    }
+
+    fn size(&self, rel: &str) -> Res<Option<u64>> {
+        match self {
+            Layer::Dir(_, g) => g.size(safe(rel)?),
+            Layer::Pack(_, files) => Ok(files.get(rel).map(|f| f.size)),
+        }
+    }
+
+    fn all(&self, out: &mut BS<String>) -> Res<()> {
+        match self {
+            Layer::Dir(_, g) => {
+                for t in g.tops()? {
+                    self.list(&t, out)?;
+                }
+                Ok(())
+            }
+            Layer::Pack(_, files) => {
+                out.extend(files.keys().cloned());
+                Ok(())
+            }
         }
     }
 
     fn list(&self, sub: &str, out: &mut BS<String>) -> Res<()> {
         match self {
-            Layer::Dir(g) => {
+            Layer::Dir(_, g) => {
                 if g.has_dir(safe(sub)?)? {
                     out.extend(g.list(sub)?);
                 }
@@ -67,18 +98,30 @@ impl Layer {
 
 impl Files {
     fn new(layers: Vec<Layer>) -> Res<Files> {
-        let mut f: Files = Files { layers, zs: Zs::new() };
+        let mut f: Files = Files { layers, dicts: Arc::new(Vec::new()), zs: Zs::new() };
         let pack: Vec<u8> = f.read_zs(DICTS)?;
+        let mut dicts: Vec<Vec<u8>> = Vec::new();
         for e in sarc::parse(&pack)? {
             if e.name.ends_with(".zsdic") {
                 f.zs.add_dict(&e.data)?;
+                dicts.push(e.data);
             }
         }
+        f.dicts = Arc::new(dicts);
         Ok(f)
     }
 
+    pub fn fork(&self) -> Res<Files> {
+        let mut zs: Zs = Zs::new();
+        for d in self.dicts.iter() {
+            zs.add_dict(d)?;
+        }
+        let layers: Vec<Layer> = self.layers.iter().map(Layer::fork).collect();
+        Ok(Files { layers, dicts: Arc::clone(&self.dicts), zs })
+    }
+
     pub fn folder(root: &P) -> Res<Files> {
-        Files::new(vec![Layer::Dir(Romfs::bare(root))])
+        Files::new(vec![Layer::Dir(root.to_path_buf(), Romfs::bare(root))])
     }
 
     pub fn open(game: &P, update: Option<&P>) -> Res<Files> {
@@ -120,11 +163,28 @@ impl Files {
         Byml::view(&b)
     }
 
+    pub fn size(&self, rel: &str) -> Res<Option<u64>> {
+        for l in &self.layers {
+            if let Some(n) = l.size(rel)? {
+                return Ok(Some(n));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn all(&self) -> Res<Vec<String>> {
+        let mut out: BS<String> = BS::new();
+        for l in &self.layers {
+            l.all(&mut out)?;
+        }
+        Ok(out.into_iter().collect())
+    }
+
     pub fn has_dir(&self, sub: &str) -> Res<bool> {
         let start: String = format!("{sub}/");
         for l in &self.layers {
             let here: bool = match l {
-                Layer::Dir(g) => g.has_dir(safe(sub)?)?,
+                Layer::Dir(_, g) => g.has_dir(safe(sub)?)?,
                 Layer::Pack(_, files) => files.range(start.clone()..).next().is_some_and(|k| k.0.starts_with(&start)),
             };
             if here {
@@ -153,11 +213,11 @@ pub mod tests {
     use std::path::PathBuf as PB;
 
     fn bare(layers: Vec<Layer>) -> Files {
-        Files { layers, zs: Zs::new() }
+        Files { layers, dicts: Arc::new(Vec::new()), zs: Zs::new() }
     }
 
     pub fn folder(root: &P) -> Files {
-        bare(vec![Layer::Dir(Romfs::bare(root))])
+        bare(vec![Layer::Dir(root.to_path_buf(), Romfs::bare(root))])
     }
 
     #[test]
@@ -168,20 +228,27 @@ pub mod tests {
             fs::create_dir_all(d.join(f).parent().unwrap()).unwrap();
             fs::write(d.join(f), t).unwrap();
         }
-        let f: Files = bare(vec![Layer::Dir(Romfs::bare(&d.join("update"))), Layer::Dir(Romfs::bare(&d.join("game")))]);
+        let f: Files = bare(vec![
+            Layer::Dir(d.join("update"), Romfs::bare(&d.join("update"))),
+            Layer::Dir(d.join("game"), Romfs::bare(&d.join("game"))),
+        ]);
         assert_eq!(f.read("Banc/two").unwrap(), b"new");
         assert_eq!(f.read("Banc/A/one").unwrap(), b"1");
         assert_eq!(f.list("Banc").unwrap(), ["Banc/A/one", "Banc/three", "Banc/two"]);
+        assert_eq!(f.all().unwrap(), ["Banc/A/one", "Banc/three", "Banc/two"]);
+        assert_eq!((f.size("Banc/two").unwrap(), f.size("Banc/A/one").unwrap(), f.size("Banc/none").unwrap()), (Some(3), Some(1), None));
         assert!(f.read("Banc/none").is_err());
         assert!(f.list("Nothing").is_err());
         assert!(f.has_dir("Banc").unwrap() && f.has_dir("Banc/A").unwrap() && !f.has_dir("Nothing").unwrap() && !f.has_dir("Ban").unwrap());
         assert!(f.has_dir("../x").is_err());
+        let f2: Files = f.fork().unwrap();
+        assert_eq!(f2.read("Banc/two").unwrap(), b"new");
         fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
     fn a_path_never_leaves_the_game() {
-        let f: Files = bare(vec![Layer::Dir(Romfs::bare(P::new(".")))]);
+        let f: Files = bare(vec![Layer::Dir(PB::from("."), Romfs::bare(P::new(".")))]);
         for p in ["../x", "a/../../x", "c:/x", "a\\..\\x", "/x", ""] {
             assert!(f.read(p).is_err(), "{p}");
         }

@@ -219,9 +219,6 @@ function createFakeDom() {
     mkEl("div", { id: "em-info" }),
     mkEl("select", { id: "em-fill" }),
     mkEl("span", { id: "em-fill-note" }),
-    mkEl("button", { id: "em-export-btn" }),
-    mkEl("pre", { id: "em-export-out" }),
-    mkEl("span", { id: "em-export-state" }),
   );
   const svPanel = mkEl("div", { id: "sv-panel" }, mkEl("div", { id: "sv-gates" }));
   root.append(gl, emBtn, emPanel, svPanel);

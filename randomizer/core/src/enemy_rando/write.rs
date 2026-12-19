@@ -14,7 +14,7 @@ use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
 use crate::enemy_rando::swap_ceiling::{self as sc, Wrote as Wr};
 use crate::enemy_rando::swap_miniboss as smb;
-use crate::enemy_rando::swap_plando::Entry as En;
+use crate::enemy_rando::swap_plando::{self, Entry as En};
 use crate::difficulty::{horde as hd, wake as wk};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -36,6 +36,7 @@ pub const BARE: &[&str] = &[
     "Enemy_C_GuayBoss",
     "Enemy_C_BigOcto",
     "Enemy_C_FlareDancer",
+    "Enemy_C_LeeverGiant",
     "Enemy_C_MiddleBossLizalfos",
     "Enemy_MiddleBoss_FlareDancer_FireBody",
     "Enemy_Stalchild",
@@ -463,12 +464,11 @@ pub fn mounted(a: &Nd, n: &mut Nd, from: &ed::Kind, to: &ed::Kind, tilts: bool, 
                     }
                     if !to.anchors.contains(&ed::Anchor::Floor) {
                         set_rot(n, [0.0, yaw, 0.0]);
-                        let (x, z): (f32, f32) = (at[0] + yaw.sin() * WALL_OUT, at[2] + yaw.cos() * WALL_OUT);
-                        if g.and_then(|g| g.floor_near(x, at[1], z, FLOOR_BAND, PERCH_DROP)).is_some() {
-                            set_pos(n, [x, q[1], z]);
-                            return Fate::Pushed;
-                        }
-                        return Fate::Upright;
+                        let Some(f) = spot.and_then(|s| s.measured.as_ref()).and_then(|m| m.row.front.as_ref()) else {
+                            return Fate::Stayed;
+                        };
+                        set_pos(n, [f.x as f32, q[1], f.z as f32]);
+                        return Fate::Pushed;
                     }
                     wall_to_floor(n, at, yaw, lift, to, wants, g)
                 }
@@ -498,6 +498,10 @@ pub fn mounted(a: &Nd, n: &mut Nd, from: &ed::Kind, to: &ed::Kind, tilts: bool, 
     }
 }
 
+fn stays(a: &Nd, fate: Fate, from: &ed::Kind, to: &ed::Kind) -> bool {
+    fate == Fate::Stayed && matches!(mount_of(a), Some(Mount::Wall(_))) && !from.anchors.contains(&ed::Anchor::Floor) && !clings(to)
+}
+
 fn open(a: &Nd, n: &mut Nd, at: [f32; 3], wants: Option<ed::Open>) -> Fate {
     let Some(o) = wants else {
         return Fate::Stayed;
@@ -524,6 +528,7 @@ fn built(a: &Nd, p: &Pk, sh: &Shapes, tilts: &Map<String, bool>, g: Option<&Gr>)
         return Ok((a.clone(), Fate::Kept));
     }
     let mut n: Nd = generic(a, &p.to, s);
+    n.remove("Rails");
     if let Some(sc) = to.scale {
         if sc.min == sc.max && (sc.min - 1.0).abs() > 1e-6 {
             n.set("Scale", am::floats([sc.min as f32; 3]));
@@ -738,15 +743,12 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 let g: Option<&Gr> = stem.as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
                 let (mut n, fate): (Nd, Fate) = built(a, p, &sh, &tilts, g)?;
-                if !pointed && fate == Fate::Stayed && matches!(mount_of(a), Some(Mount::Wall(_))) {
-                    let d: &ed::Data = ed::data()?;
-                    let (from, kind_to): (&ed::Kind, &ed::Kind) = (kind(d, &p.id, &p.from)?, kind(d, &p.id, &p.to)?);
-                    if !from.anchors.contains(&ed::Anchor::Floor) && !clings(kind_to) && kind_to.anchors.contains(&ed::Anchor::Floor) {
-                        notes.push(format!("Enemy randomizer: {map} {:016x}: {}: kept {} on wall mount (no valid floor for {})", p.hash, p.id, p.from, p.to));
-                        fates.push((p.id.clone(), fate));
-                        done.push(p.id.as_str());
-                        continue;
-                    }
+                if !pointed && stays(a, fate, kind(ed::data()?, &p.id, &p.from)?, kind(ed::data()?, &p.id, &p.to)?) {
+                    notes.push(format!("Enemy randomizer: {map} {:016x}: {}: kept {} on wall mount (no free place for {})", p.hash, p.id, p.from, p.to));
+                    points.extend(to.map(|e| swap_plando::stays(e, &p.from)));
+                    fates.push((p.id.clone(), fate));
+                    done.push(p.id.as_str());
+                    continue;
                 }
                 if let Some(e) = to {
                     moved(&mut n, e);
@@ -1609,6 +1611,24 @@ mod tests {
     }
 
     #[test]
+    fn a_swapped_enemy_drops_the_old_ones_rail_and_a_kept_one_keeps_it() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        for id in ["1a020e7a161974ed", "2f01a0e189c0f5d0"] {
+            let p: Pk = pick_of(id, "Enemy_Wolfos");
+            let a: Nd = vanilla(&mut rf, &p);
+            assert_eq!(a.get("Rails").and_then(|r| r.as_arr()).map(|r| r.len()), Some(1), "{id}");
+            let sh: Shapes = [p.from.as_str(), p.to.as_str()].iter().map(|k| (k.to_string(), (Vec::new(), false))).collect();
+            let (n, _): (Nd, Fate) = built(&a, &p, &sh, &Map::new(), None).unwrap();
+            assert!(n.get("Rails").is_none(), "{id}");
+            let same: Pk = Pk { to: p.from.clone(), ..p.clone() };
+            let (k, _): (Nd, Fate) = built(&a, &same, &sh, &Map::new(), None).unwrap();
+            assert_eq!(k.get("Rails"), a.get("Rails"), "{id}");
+        }
+    }
+
+    #[test]
     fn the_old_kinds_tied_keys_stay_with_the_placement() {
         let a: Nd = Nd::Map(vec![("Dynamic".to_string(), Nd::Map(vec![("Drop__DropTable".to_string(), Nd::Str("T".to_string())), ("Event".to_string(), Nd::I32(1)), ("Old".to_string(), Nd::I32(5))])), ("Gyaml".to_string(), Nd::Str("Enemy_Keese".to_string())), ("Hash".to_string(), Nd::U64(3))]);
         let n: Nd = generic(&a, "Enemy_Moblin", &[("Own".to_string(), Nd::I32(1))]);
@@ -1770,6 +1790,7 @@ mod tests {
             has_voids: None,
             offers_from: "region".to_string(),
             water_near: None,
+            measured: None,
         };
         let mut opened_n: Nd = generic(&side, "Enemy_Stalfos", &[]);
         assert_eq!(mounted(&side, &mut opened_n, kee, stal, false, Some(&near_spot), Some(&near_only)), Fate::Opened);
@@ -1799,6 +1820,323 @@ mod tests {
         assert_eq!((rot(&f), pos(&f)), (rot(&flat), pos(&flat)));
         let mut s: Nd = generic(&flat, "Enemy_Skullwalltula", &[]);
         assert_eq!(mounted(&flat, &mut s, kee, wall, false, None, None), Fate::Stayed);
+    }
+
+    fn fliers(d: &ed::Data) -> Vec<&ed::Kind> {
+        d.placeable().into_iter().filter(|k| k.anchors == [ed::Anchor::Air]).collect()
+    }
+
+    struct Spots {
+        rf: Rf,
+        scan: Scan,
+        maps: Map<String, Vec<Nd>>,
+        grounds: Map<String, Option<Gr>>,
+    }
+
+    impl Spots {
+        fn open() -> Option<Spots> {
+            let mut rf: Rf = game()?;
+            let ids: Vec<&str> = fliers(ed::data().unwrap()).iter().map(|k| k.id.as_str()).collect();
+            let scan: Scan = scan(&mut rf, &none, &ids).unwrap();
+            Some(Spots { rf, scan, maps: Map::new(), grounds: Map::new() })
+        }
+
+        fn actor(&mut self, p: &ed::Placement) -> Nd {
+            if p.id.contains('/') {
+                return vanilla(&mut self.rf, &pick_of(&p.id, "Enemy_Keese"));
+            }
+            let all: &Vec<Nd> = self.maps.entry(p.map.clone()).or_insert_with(|| actors_of(&mut self.rf, &p.map));
+            all.iter().find(|a| hof(a) == p.hash).unwrap().clone()
+        }
+
+        fn written(&mut self, p: &ed::Placement, a: &Nd, to: &ed::Kind) -> (Nd, Fate) {
+            let map: &str = &p.spot.as_ref().unwrap().measured.as_ref().unwrap().row.map;
+            if !self.grounds.contains_key(map) {
+                self.grounds.insert(map.to_string(), ground::load(&mut self.rf, map).unwrap());
+            }
+            let mut n: Nd = generic(a, &to.id, &[]);
+            let fate: Fate = mounted(a, &mut n, ed::data().unwrap().kind(&p.kind).unwrap(), to, tilted(&self.scan, &to.id), p.spot.as_ref(), self.grounds[map].as_ref());
+            (n, fate)
+        }
+    }
+
+    fn wall_yaw(d: &ed::Data, p: &ed::Placement, a: &Nd) -> Option<f32> {
+        match mount_of(a) {
+            Some(Mount::Wall(yaw)) if !d.kind(&p.kind).unwrap().anchors.contains(&ed::Anchor::Floor) => Some(yaw),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn bug_a_flier_that_replaces_a_wall_enemy_stays_in_the_wall() {
+        let Some(mut g) = Spots::open() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let (mut walls, mut free, mut pushed, mut perched, mut grounded): (Vec<&ed::Placement>, usize, usize, usize, usize) = (Vec::new(), 0, 0, 0, 0);
+        let (mut bad, mut kept, mut allowed): (Vec<String>, Vec<String>, Vec<String>) = (Vec::new(), Vec::new(), Vec::new());
+        let fits: plan::Fits = plan::fits_of(d);
+        for k in fliers(d) {
+            assert_eq!(k.perches, tilted(&g.scan, &k.id), "{}: the picker and the writer disagree on whether it perches on walls", k.id);
+        }
+        for (i, p) in plan::present(d).filter(|(_, p)| p.source == Src::Vanilla && p.can_be_swapped) {
+            let a: Nd = g.actor(p);
+            let row: &crate::enemy_rando::points::Row = p.spot.as_ref().unwrap().measured.as_ref().unwrap().row;
+            let Some(yaw) = wall_yaw(d, p, &a) else {
+                assert!(!row.wall, "{}: a front and no wall", p.id);
+                continue;
+            };
+            assert!(row.wall, "{} {}: a wall and no front", p.id, p.map);
+            walls.push(p);
+            free += usize::from(row.front.is_some());
+            for k in fits.at[i].iter().filter(|k| g.written(p, &a, k).1 == Fate::Stayed) {
+                if k.anchors.contains(&ed::Anchor::Floor) {
+                    grounded += 1;
+                } else {
+                    allowed.push(format!("{} {} {} -> {}", p.id, p.map, p.kind, k.id));
+                }
+            }
+            for k in fliers(d).into_iter().filter(|k| k.id != p.kind) {
+                let (n, fate): (Nd, Fate) = g.written(p, &a, k);
+                if row.front.is_none() && !k.perches {
+                    if ed::fit_why(k, p.spot.as_ref(), 1.0).is_ok() || fate != Fate::Stayed {
+                        kept.push(format!("{} {} {} -> {}: {fate:?}", p.id, p.map, p.kind, k.id));
+                    }
+                    continue;
+                }
+                let (was, now): ([f32; 3], [f32; 3]) = (at(&a), at(&n));
+                let (dx, dz): (f32, f32) = (now[0] - was[0], now[2] - was[2]);
+                let (out, aside): (f32, f32) = (dx * yaw.sin() + dz * yaw.cos(), dx * yaw.cos() - dz * yaw.sin());
+                if k.perches {
+                    perched += 1;
+                    if now != was || rot(&n) != rot(&a) {
+                        bad.push(format!("{} {} {} -> {}: left its perch, {was:?} -> {now:?}", p.id, p.map, p.kind, k.id));
+                    }
+                } else if fate == Fate::Pushed && (out - WALL_OUT).abs() < 0.01 && aside.abs() < 0.01 && rot(&n) == Some(vec![0.0, yaw, 0.0]) {
+                    pushed += 1;
+                } else {
+                    bad.push(format!("{} {} {} -> {}: {fate:?}, {out:.2} m off the wall", p.id, p.map, p.kind, k.id));
+                }
+            }
+        }
+        println!("WALL-FLIERS {} wall spots, {free} with a free front: {pushed} pairs pushed off the wall, {perched} perched, {} in the wall; {grounded} floor kinds allowed and kept off", walls.len(), bad.len());
+        assert!(bad.is_empty(), "{} fliers in the wall or off their perch: {:#?}", bad.len(), &bad[..bad.len().min(30)]);
+        assert!(kept.is_empty(), "{} fliers allowed where nothing in front is free: {kept:#?}", kept.len());
+        assert!(allowed.is_empty(), "{} kinds allowed and not written: {:#?}", allowed.len(), &allowed[..allowed.len().min(30)]);
+        assert_eq!((free, walls.len() - free), (72, 2), "a new wall spot needs its front measured");
+        let picks: Vec<Pk> = walls.iter().filter(|p| ed::fit_why(d.kind("Enemy_Keese_Fire").unwrap(), p.spot.as_ref(), 1.0).is_ok()).map(|p| pick_of(&p.id, "Enemy_Keese_Fire")).collect();
+        let w: Written = write(&mut g.rf, &none, &picks).unwrap();
+        for p in &picks {
+            let n: Nd = written_of(&mut g.rf, &w, p);
+            let pl: &ed::Placement = d.placement(&p.id).unwrap();
+            let a: Nd = g.actor(pl);
+            assert_eq!((gy(&n), at(&n)), (p.to.as_str(), at(&g.written(pl, &a, d.kind(&p.to).unwrap()).0)), "{}", p.id);
+        }
+    }
+
+    #[test]
+    fn bug_a_wall_enemy_with_no_free_place_in_front_is_replaced_by_a_flier() {
+        let d: &ed::Data = ed::data().unwrap();
+        let (kee, poe, wall, tail): (&ed::Kind, &ed::Kind, &ed::Kind, &ed::Kind) = (d.kind("Enemy_Keese").unwrap(), d.kind("Enemy_Poe").unwrap(), d.kind("Enemy_Skullwalltula").unwrap(), d.kind("Enemy_Tailpasaran").unwrap());
+        let side: Nd = keese([-std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::PI]);
+        let mut n: Nd = generic(&side, "Enemy_Poe", &[]);
+        let fate: Fate = mounted(&side, &mut n, kee, poe, false, None, None);
+        assert_eq!(fate, Fate::Stayed);
+        assert!(stays(&side, fate, kee, poe), "the flier is written into the wall");
+        assert!(!stays(&side, fate, kee, wall) && !stays(&side, fate, tail, poe) && !stays(&side, Fate::Pushed, kee, poe));
+        assert!(!stays(&keese([0.0, 1.0, 0.0]), fate, kee, poe));
+    }
+
+    #[test]
+    fn bug_the_plando_warning_says_a_flier_is_placed_where_the_original_enemy_stays() {
+        let d: &ed::Data = ed::data().unwrap();
+        for (id, to) in [("b6f3d31562590b92", "Enemy_Poe"), ("5db2353b1404ca4e", "Enemy_C_PoeBlue")] {
+            let p: Pk = pick_of(id, to);
+            let e: En = pe(&format!("{}:{id}={to}", p.map)).unwrap();
+            let says = |l: &[String]| -> bool { l.iter().any(|x| x.contains("the original Enemy_Keese stays")) && !l.iter().any(|x| x.contains("forced past")) };
+            let w: Vec<String> = swap_plando::checks(d, &e, d.placement(id).unwrap());
+            assert!(says(&w), "{id}: {w:?}");
+            let Some(mut rf) = game() else {
+                continue;
+            };
+            let (outs, _, fates, points): Done = staged_with(&mut rf, &none, std::slice::from_ref(&p), std::slice::from_ref(&e)).unwrap();
+            assert!(outs.is_empty() && fates == [(id.to_string(), Fate::Stayed)], "{id}: {fates:?}");
+            println!("{points:?}");
+            assert!(says(&points), "{id}: the build report says nothing: {points:?}");
+        }
+    }
+
+    const INSIDE: [&str; 13] = [
+        "17b56952c160d7fc",
+        "27cbb357d566f0a0",
+        "489228920fa0060b",
+        "6b81391bef01efe8",
+        "6e0f7c7c3a1593c4",
+        "a77c50f6f6fcadbf",
+        "b3407d11a768ae6c",
+        "b846608897049b15",
+        "d43b64999c272d7c",
+        "dc58f4f68359bb71",
+        "e323e21b0d9e20ba",
+        "ebc4852cbd574191",
+        "extra/encounter/like_like_lake_hylia_north_east_shore",
+    ];
+
+    #[test]
+    fn bug_a_jellyfish_is_written_above_the_ceiling() {
+        let Some(mut g) = Spots::open() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let (mut over, mut sunk, mut lost, mut inside): (Vec<String>, Vec<String>, Vec<String>, Vec<&str>) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let mut pairs: Tree<&str, [usize; 3]> = Tree::new();
+        let mut closed: Tree<&str, usize> = Tree::new();
+        for p in d.placements.iter().filter(|p| p.can_be_swapped) {
+            let s: &ed::Spot = p.spot.as_ref().unwrap();
+            let m: &ed::Measured = s.measured.as_ref().unwrap();
+            let a: Option<Nd> = (p.source == Src::Vanilla).then(|| g.actor(p));
+            let wall: bool = a.as_ref().is_some_and(|a| wall_yaw(d, p, a).is_some());
+            if m.inside {
+                inside.push(&p.id);
+            }
+            for k in d.placeable().into_iter().filter(|k| k.anchors == [ed::Anchor::Air] || k.ground_lift.is_some()) {
+                let now = |scale: f64| -> bool { ed::fit_why(k, Some(s), scale).is_ok() };
+                let was = |scale: f64| -> bool { ed::why_at(&k.anchors, k.needs.as_ref(), k.enters_voids, k.enters_water, k.movement, Some(s), scale).is_ok() };
+                let before: bool = was(1.0);
+                let n: &mut [usize; 3] = pairs.entry(&k.id).or_default();
+                n[0] += usize::from(before);
+                n[1] += usize::from(now(1.0));
+                *closed.entry(&p.id).or_default() += usize::from(before && !now(1.0));
+                let y: f64 = match &a {
+                    Some(a) => f64::from(at(&g.written(p, a, k).0)[1]),
+                    None => d.lifted_on(&k.id, p),
+                };
+                let lift: f64 = k.ground_lift.unwrap_or(0.0);
+                let own: bool = p.kind == k.id;
+                if own || ed::wet(s) || (m.inside && !wall) {
+                    assert_eq!(now(1.0), before, "{} {}: refused by a ceiling that is not read there", p.id, k.id);
+                    assert!(own || y + 1e-3 >= p.pos[1], "{} {}: lowered under a ceiling that is not read there", p.id, k.id);
+                    continue;
+                }
+                if wall && (k.perches || m.row.front.is_none() || k.anchors.contains(&ed::Anchor::Floor)) {
+                    assert!([2.0, 4.2].into_iter().all(|x| !now(x) || ed::sunk(k, s, x) == 0.0), "{} {}: a big one leaves its perch or sinks in the floor", p.id, k.id);
+                    assert!(!k.perches || now(1.0) == before, "{} {}: a percher refused on a wall", p.id, k.id);
+                    continue;
+                }
+                assert_eq!(ed::sunk(k, s, 0.5), 0.0, "{} {}: a small one is moved", p.id, k.id);
+                let q: &crate::enemy_rando::points::Point = if wall { &m.row.front.as_ref().unwrap().room } else { &m.row.spot };
+                let under: Option<f64> = q.drop.map(|v| p.pos[1] - v);
+                let roof: f64 = match (under, q.head, q.up) {
+                    (Some(f), Some(h), _) if f > p.pos[1] => if h < 30.0 { f + h } else { f64::INFINITY },
+                    (_, _, Some(u)) => p.pos[1] + u,
+                    _ => f64::INFINITY,
+                };
+                let tall: f64 = k.body.unwrap().height;
+                let floor: f64 = under.unwrap_or(f64::NEG_INFINITY);
+                let name: String = format!("{} {} {:?} {} -> {}", p.id, p.map, p.room, p.kind, k.id);
+                for scale in [1.0, 1.5, 2.0] {
+                    let y: f64 = y - ed::sunk(k, s, scale);
+                    if now(scale) && y + tall * scale > roof + 0.02 {
+                        over.push(format!("{name} x{scale}: {:.2} m over", y + tall * scale - roof));
+                    }
+                    if now(scale) && y < (floor + lift).min(p.pos[1]) - 0.02 {
+                        sunk.push(format!("{name} x{scale}: {:.2} m over the floor, hovers at {lift}", y - floor));
+                    }
+                    if was(scale) && !now(scale) && roof - floor > lift + tall * scale + 0.02 {
+                        lost.push(format!("{name} x{scale}: {:.2} m of room", roof - floor));
+                    }
+                }
+                if now(1.0) && y < p.pos[1] - 1e-3 {
+                    n[2] += 1;
+                }
+            }
+        }
+        for (k, n) in &pairs {
+            println!("AIR-PAIRS {k}: before {} now {} below the spot {}", n[0], n[1], n[2]);
+        }
+        let f: plan::Fits = plan::fits_of(d);
+        for (i, p) in plan::present(d).filter(|(i, p)| p.can_be_swapped && f.at[*i].len() < 5) {
+            println!("FEW-KINDS {} {} {:?} {}, {} closed: {:?}", p.id, p.map, p.room, p.kind, closed[p.id.as_str()], f.at[i].iter().map(|k| k.id.as_str()).collect::<Vec<&str>>());
+        }
+        println!("OVER {} SUNK {} LOST {}", over.len(), sunk.len(), lost.len());
+        assert!(over.is_empty(), "{} fliers over the ceiling: {:#?}", over.len(), &over[..over.len().min(30)]);
+        assert!(sunk.is_empty() && lost.is_empty(), "{sunk:#?} {lost:#?}");
+        inside.sort();
+        assert_eq!(inside, INSIDE, "spots whose measure starts inside a pedestal");
+    }
+
+    fn body_of(rf: &mut Rf, seen: &mut Map<String, Option<Vec<String>>>, actor: &str) -> Option<Vec<String>> {
+        if !seen.contains_key(actor) {
+            let path: String = format!("Pack/Actor/{actor}.pack.zs");
+            let b: Option<Vec<String>> = rf.has(&path).unwrap().then(|| {
+                let mut v: Vec<String> = crate::sarc::parse(&rf.read_zs(&path).unwrap()).unwrap().into_iter().map(|e| e.name).filter(|n| n.starts_with("Phive/CharacterControllerParam/") || n.starts_with("Phive/RigidBodyControllerEntityParam/")).collect();
+                v.sort();
+                v
+            });
+            seen.insert(actor.to_string(), b);
+        }
+        seen[actor].clone()
+    }
+
+    #[test]
+    fn bug_a_floating_enemy_written_at_floor_height_sinks_under_the_floor() {
+        let Some(mut g) = Spots::open() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let mut seen: Map<String, Option<Vec<String>>> = Map::new();
+        let mut low: Map<Vec<String>, f64> = Map::new();
+        for p in d.placements.iter().filter(|p| p.source == Src::Vanilla) {
+            let Some(s) = p.spot.as_ref().filter(|s| !ed::wet(s)) else {
+                continue;
+            };
+            if let (Some(f), Some(b)) = (s.floor_drop, body_of(&mut g.rf, &mut seen, &p.kind)) {
+                let m: &mut f64 = low.entry(b).or_insert(f64::INFINITY);
+                *m = m.min(f);
+            }
+        }
+        let mut floats: Vec<(&ed::Kind, f64)> = Vec::new();
+        let mut under: Vec<String> = Vec::new();
+        for k in d.placeable() {
+            let b: Option<Vec<String>> = body_of(&mut g.rf, &mut seen, k.base.as_deref().unwrap_or(&k.id));
+            if let Some(m) = b.and_then(|b| low.get(&b).copied()).filter(|m| *m >= 0.25) {
+                if k.ground_lift.is_some_and(|l| l < m - 0.03) && !["Enemy_Guay", "Enemy_C_GuayFlock", "Enemy_Bari"].contains(&k.id.as_str()) {
+                    under.push(format!("{} ground_lift {:?}, the game's lowest {m:.2}", k.id, k.ground_lift));
+                }
+                floats.push((k, k.ground_lift.unwrap_or(m)));
+            }
+        }
+        let bare: Vec<String> = floats.iter().filter(|(k, _)| k.ground_lift.is_none()).map(|(k, m)| format!("{} {m:.2}", k.id)).collect();
+        let (mut sunk, mut checked): (Vec<String>, usize) = (Vec::new(), 0);
+        let mut named: Vec<String> = Vec::new();
+        for p in d.placements.iter().filter(|p| p.can_be_swapped) {
+            let s: &ed::Spot = p.spot.as_ref().unwrap();
+            let m: &ed::Measured = s.measured.as_ref().unwrap();
+            let a: Option<Nd> = (p.source == Src::Vanilla).then(|| g.actor(p));
+            let Some(drop) = m.row.spot.drop.filter(|_| !m.inside && !ed::wet(s) && !a.as_ref().is_some_and(|a| wall_yaw(d, p, a).is_some())) else {
+                continue;
+            };
+            let floor: f64 = p.pos[1] - drop;
+            for (k, need) in floats.iter().filter(|(k, _)| k.id != p.kind && ed::fit_why(k, Some(s), 1.0).is_ok()) {
+                let y: f64 = match &a {
+                    Some(a) => f64::from(at(&g.written(p, a, k).0)[1]),
+                    None => d.lifted_on(&k.id, p),
+                };
+                checked += 1;
+                if (p.id.as_str(), k.id.as_str()) == ("5c68565daaa00f8f", "Enemy_Shabom") {
+                    println!("REPORTED {} {} {}: written y {y:.3}, floor {floor:.3}, needs {need}", p.id, p.map, k.id);
+                    named.push(format!("{} {}", p.id, k.id));
+                }
+                if y < floor + need - 0.03 {
+                    sunk.push(format!("{} {} {:?} {} -> {}: {:.2} m over the floor, needs {need}", p.id, p.map, p.room, p.kind, k.id, y - floor));
+                }
+            }
+        }
+        println!("FLOATS {:?} CHECKED {checked} SUNK {}", floats.iter().map(|(k, m)| format!("{} {m}", k.id)).collect::<Vec<String>>(), sunk.len());
+        named.sort();
+        assert_eq!(named, ["5c68565daaa00f8f Enemy_Shabom"]);
+        assert!(under.is_empty(), "ground_lift under the game's own lowest height (Guays exempt: 1.57 m seen in the game, the game's own Guays at 5.10 m; Bari exempt: 4.5 m, the game's own at 4.59 m): {under:#?}");
+        assert!(bare.is_empty() && sunk.is_empty(), "kinds the game never puts on its floor, with no ground_lift: {bare:?}\n{} written under their height: {:#?}", sunk.len(), &sunk[..sunk.len().min(30)]);
     }
 
     #[test]
@@ -1899,6 +2237,7 @@ mod tests {
             has_voids: None,
             offers_from: "region".to_string(),
             water_near: None,
+            measured: None,
         };
         let floor: Nd = keese([0.0, 0.5, 0.0]);
         let mut s: Nd = generic(&floor, "Enemy_Skulltula", &[]);

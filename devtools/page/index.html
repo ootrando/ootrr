@@ -92,7 +92,6 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-gates { margin-top: 8px; } #em-gates:empty { display: none; }
 #em-info { margin-top: 10px; min-height: 3em; overflow-wrap: anywhere; }
 #em-place { margin-top: 6px; overflow-wrap: anywhere; }
-#em-export { margin-top: 10px; } #em-export-out { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; margin: 4px 0 0; } #em-export-out:empty { display: none; }
 #em-btn.on { background: var(--hot); color: #06121f; }
 #gs-btn.on { background: #ffd23f; border-color: #ffd23f; color: #1a1400; font-weight: 600; }
 #gs-badge { font-variant-numeric: tabular-nums; }
@@ -283,6 +282,66 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #gl { touch-action: none; outline: none; }
 #labels { pointer-events: none; }
+#minimap { display: none; position: absolute; inset: auto auto 36px 8px; width: 200px; height: 200px; z-index: 4; border: 1px solid var(--line); border-radius: 6px; background: #0e1116e6; box-shadow: 0 6px 20px rgba(0,0,0,.5); cursor: crosshair; touch-action: none; }
+#stack-pop { display: none; position: fixed; z-index: 26; width: 320px; max-width: calc(100vw - 16px); max-height: 290px; overflow-y: auto; background: #1d222bfa; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 10px 28px rgba(0,0,0,.6); padding: 6px; }
+#stack-pop .sp-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px 5px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--hot); font-weight: 600; }
+#stack-pop .sp-item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+#stack-pop .sp-item:hover { background: #262d38; }
+#stack-pop .sp-item.on { background: #1f3550; outline: 1px solid var(--hot); }
+#stack-pop .sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stack-pop .sp-sub { font-size: 10.5px; color: var(--soft); white-space: nowrap; }
+.card-stack { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 4px 6px; margin-bottom: 6px; background: #182030; border: 1px solid var(--hot); border-radius: 5px; font-size: 11.5px; }
+.card-stack button { font-size: 11px; padding: 1px 6px; }
+#q-wrap { position: relative; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+#q-presets { max-width: 170px; font-size: 12px; }
+#q-lbl { display: none; }
+#layer-bar { display: none; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 10px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; font-size: 12px; }
+.ly-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.ly-pill input[type=color] { width: 18px; height: 18px; border: 0; background: transparent; padding: 0; cursor: pointer; }
+.ly-pill button { border: 0; background: transparent; color: var(--soft); padding: 0 3px; font-size: 13px; line-height: 1; }
+.ly-pill button:hover { color: #ff8787; }
+#view-vis { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 5px; }
+#view-vis h4 { margin: 4px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+.vis-sl { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.vis-sl span:first-child { width: 116px; flex: none; }
+.vis-sl input[type=range] { flex: 1; min-width: 70px; }
+.vis-sl .vis-val { width: 38px; text-align: right; color: var(--soft); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.vis-shapes-key { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: 11px; color: var(--soft); padding: 4px 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+#act-btn.on { background: #38bdf8; border-color: #38bdf8; color: #051621; font-weight: 600; }
+#act-panel { display: none; width: 410px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; flex-direction: column; gap: 6px; }
+#act-panel.open { display: flex; }
+.act-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.act-head h3 { margin: 0; }
+#act-panel input[type=search], #act-panel select { width: 100%; }
+#act-panel .act-chips { gap: 4px; }
+.act-list { flex: 1; min-height: 140px; overflow-y: auto; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.act-item { padding: 5px 8px; cursor: pointer; border-bottom: 1px solid #242a34; display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.act-item:last-child { border-bottom: 0; }
+.act-item:hover { background: #262d38; }
+.act-item.on { background: #1c2c42; outline: 1px solid var(--hot); }
+.act-item-head { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.act-meta { font-size: 11px; overflow-wrap: anywhere; }
+#panel-romfs-actors { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#ra-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#ra-q { width: 280px; max-width: 100%; }
+#ra-presets { max-width: 190px; }
+#ra-status { color: var(--soft); font-size: 12px; margin-left: auto; }
+#ra-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
+#ra-table { flex: 1; min-height: 0; overflow: auto; }
+.ra-unread { margin: 8px 12px 4px; padding: 6px 10px; border: 1px solid #d97706; border-radius: 5px; background: #2c2012; color: #fde68a; font-size: 12px; }
+.ra-unread summary { cursor: pointer; font-weight: 600; }
+.ra-unread ul { margin: 6px 0 2px; padding-left: 18px; }
+.ra-variant-note { padding: 4px 12px; font-size: 11.5px; border-bottom: 1px solid var(--line); background: #161a21; }
+.ra-pager { padding: 8px 12px; justify-content: center; }
+.mq-list { display: flex; flex-direction: column; gap: 5px; margin: 6px 0; max-height: 220px; overflow-y: auto; }
+.mq-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.mq-row input[type=text] { flex: 1; min-width: 110px; }
+.mq-row input[type=color] { width: 26px; height: 24px; border: 0; background: transparent; padding: 0; cursor: pointer; flex: none; }
+.mq-io { width: 100%; background: #0f1215; color: var(--text); border: 1px solid var(--line); border-radius: 5px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; padding: 5px 7px; margin-top: 6px; }
+.mq-presets-det { margin-top: 8px; }
+.mq-presets-det summary { cursor: pointer; font-weight: 600; color: var(--soft); }
+.mq-presets-det h4 { margin: 8px 0 3px; font-size: 11.5px; color: var(--hot); }
+.cut-act-lbl { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 8.5px; color: var(--soft); cursor: pointer; }
 #bar { position: absolute; left: 8px; top: 8px; right: 42px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
 #bar > * { pointer-events: auto; }
 #help { display: none; position: absolute; left: 8px; top: 44px; width: 350px; max-width: calc(100% - 16px); z-index: 6; background: #1d222bf5; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); padding: 8px 10px; }
@@ -336,6 +395,68 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sub-tabs { display: flex; gap: 4px; }
 #panel-graph { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 #panel-groups { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#panel-files { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#files-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+#files-q { width: 320px; max-width: 100%; }
+#files-status { color: var(--soft); font-size: 12px; }
+#files-notice { padding: 5px 12px; background: #2a2113; border-bottom: 1px solid var(--warn); font-size: 12px; flex: none; }
+#files-notice[hidden], #files-hits[hidden], #files-mod[hidden], #files-only[hidden], #files-counting[hidden] { display: none; }
+#files-counting { color: var(--soft); font-size: 12px; }
+#files-summary { color: var(--soft); font-size: 12px; margin-left: auto; }
+.fx-chip { display: inline-block; margin-left: 5px; padding: 0 5px; font-size: 10px; line-height: 15px; font-family: sans-serif; color: #9cc4ff; background: #1e293b; border: 1px solid #334155; border-radius: 3px; cursor: pointer; vertical-align: baseline; }
+.fx-chip:hover { background: #263854; color: #fff; border-color: #60a5fa; }
+.fx-mode-bar { display: flex; gap: 6px; align-items: center; margin: 4px 0 6px; }
+.fx-mode-btn.on { background: #263248; color: #fff; border-color: #60a5fa; }
+.fx-actors-wrap { overflow: auto; max-height: 65vh; }
+.fx-crumb { background: none; border: 0; padding: 0; font: inherit; color: #9cc4ff; cursor: pointer; }
+.fx-crumb:hover { text-decoration: underline; }
+.fx-disambig { color: var(--soft); font-size: 11px; font-family: monospace; }
+#files-tree:focus { outline: none; }
+.fx-added > .fx-name, tr.fx-added td, .fx-note.fx-added { color: #4ade80; }
+.fx-changed > .fx-name, tr.fx-changed td, .fx-note.fx-changed { color: #fbbf24; }
+.fx-removed > .fx-name, tr.fx-removed td { color: #9ca3af; text-decoration: line-through; }
+.fx-note.fx-removed { color: #9ca3af; }
+.fx-badge { color: #fbbf24; font-size: 11px; }
+.fx-diff td { font-family: monospace; white-space: pre-wrap; word-break: break-all; }#files-main { display: flex; flex: 1; min-height: 0; }
+#files-left { flex: 1 1 55%; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); font-size: 13px; }
+#files-hits { flex: none; border-bottom: 1px solid var(--line); max-height: 40%; overflow: auto; }
+#files-tree { flex: 1; min-height: 0; overflow: auto; }
+#files-details { flex: 1 1 45%; min-width: 0; overflow: auto; padding: 10px; }
+.fx-row { display: flex; gap: 8px; align-items: baseline; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
+.fx-row:hover { background: #1f2430; }
+.fx-row.on { background: #263248; }
+.fx-arrow { width: 10px; flex: none; color: var(--soft); }
+.fx-count, .fx-hit-path, .fx-hits-head { color: var(--soft); font-size: 11px; }
+.fx-hits-head { padding: 4px 8px; }
+.fx-desc { color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.fx-unchecked .fx-desc { color: #6b7280; font-style: italic; }
+.fx-more { color: var(--hot); }
+.fx-err { color: var(--warn); cursor: default; }
+.fx-wait { color: var(--soft); cursor: default; }
+#files-details .fx-title { margin: 0 0 4px; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.fx-path { font-family: monospace; font-size: 12px; color: var(--soft); user-select: text; word-break: break-all; margin-bottom: 8px; }
+.fx-facts { border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+.fx-facts th { text-align: left; color: var(--soft); font-weight: 400; padding: 1px 12px 1px 0; vertical-align: top; white-space: nowrap; }
+.fx-facts td { user-select: text; }
+.fx-unchecked-text { color: #6b7280; font-style: italic; }
+.fx-viewers { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+#files-details h4 { margin: 10px 0 4px; font-size: 13px; color: var(--soft); }
+.fx-note { color: var(--soft); font-size: 12px; margin-bottom: 4px; }
+.fx-byml { font-family: monospace; font-size: 12px; padding-left: 12px; }
+.fx-byml > summary { cursor: pointer; margin-left: -12px; }
+.fx-byml-leaf { font-family: monospace; font-size: 12px; padding-left: 12px; white-space: pre-wrap; word-break: break-all; }
+.fx-key { color: #9cc4ff; }
+.fx-list { border-collapse: collapse; font-size: 12px; width: 100%; }
+.fx-list th { text-align: left; color: var(--soft); font-weight: 400; border-bottom: 1px solid var(--line); }
+.fx-list td { padding: 1px 8px 1px 0; vertical-align: top; }
+.fx-member { cursor: pointer; }
+.fx-member td:first-child { word-break: break-all; }
+.fx-member:hover { background: #1f2430; }
+.fx-num { text-align: right; white-space: nowrap; }
+.fx-msg { white-space: pre-wrap; }
+.fx-filter { width: 260px; margin-bottom: 4px; }
+.fx-img { max-width: 100%; image-rendering: pixelated; background: #333 repeating-conic-gradient(#555 0 25%, #333 0 50%) 0 0 / 16px 16px; }
+.fx-hex { font-size: 12px; margin: 0; user-select: text; }
 #rg-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 7px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
 #rg-q { width: 260px; max-width: 100%; }
 #rg-src-wrap { margin-left: auto; }
@@ -343,6 +464,82 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #rg-status { color: var(--soft); font-size: 12px; }
 #rg-chips { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 #rg-table { flex: 1; min-height: 0; overflow: auto; }
+#panel-fight { display: none; flex: 1; min-height: 0; flex-direction: column; }
+#ft-root { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.ft-bar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.ft-who { font-size: 14px; margin-right: 6px; }
+.ft-crumb { display: flex; align-items: center; gap: 4px; }
+.ft-sp { flex: 1; }
+.ft-notes { position: absolute; left: 0; right: 330px; top: 0; z-index: 3; pointer-events: none; display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: rgba(24, 28, 36, .93); border-bottom: 1px solid var(--line); }
+.ft-notes:empty { display: none; }
+.ft-notes button { pointer-events: auto; margin-left: 8px; }
+.ft-ok { color: #7ee787; border-left: 3px solid #7ee787; padding-left: 8px; }
+.ft-state { font-size: 12px; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.ft-save:not(:disabled) { background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
+.ft-bad { color: #ff7b72; border-left: 3px solid #ff7b72; padding-left: 8px; }
+.ft-note { color: var(--warn); border-left: 3px solid var(--warn); padding-left: 8px; }
+.ft-mid { flex: 1; min-height: 0; display: flex; position: relative; }
+.ft-stage { flex: 1; min-width: 0; overflow: auto; position: relative; cursor: grab; }
+.ft-sizer { position: relative; }
+.ft-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ft-wires { position: absolute; left: 0; top: 0; overflow: visible; }
+.ft-wire { fill: none; stroke: #cfd6e0; stroke-width: 2.2; }
+.ft-wire.ft-on { stroke: var(--hot); stroke-width: 3; }
+.ft-wire.ft-pull { stroke: var(--hot); stroke-dasharray: 6 4; pointer-events: none; }
+.ft-hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+.ft-hit:hover { stroke: rgba(255, 123, 114, .35); }
+.ft-card { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; user-select: none; }
+.ft-card:focus-visible { outline: 2px solid var(--hot); outline-offset: 1px; }
+.ft-card.ft-on { border-color: var(--hot); box-shadow: 0 0 0 2px var(--hot); }
+.ft-card.ft-loose { border-style: dashed; opacity: .75; }
+.ft-head { position: relative; padding: 4px 10px; border-radius: 7px 7px 0 0; background: #39414d; overflow: hidden; cursor: move; }
+.ft-del { position: absolute; right: 4px; top: 4px; padding: 0 6px; line-height: 18px; font-size: 14px; }
+.ft-title { font-weight: 600; font-size: 13.5px; line-height: 22px; }
+.ft-tags { display: flex; gap: 4px; flex-wrap: wrap; line-height: 20px; }
+.ft-tag { font-size: 11px; font-weight: 600; color: #06121f; background: #e0b060; border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+.ft-tags .ft-tag { margin-left: 0; }
+.ft-k-action .ft-head, .ft-k-act .ft-head { background: #3f7d58; }
+.ft-still .ft-head { cursor: pointer; }
+.ft-again { color: #7ee787; font-size: 12.5px; line-height: 18px; padding: 0 10px 6px; }
+.ft-pill { position: absolute; transform: translate(-50%, -50%); border-radius: 999px; padding: 3px 12px; background: #232a35; white-space: nowrap; }
+.ft-pill.ft-on { border-color: var(--hot); box-shadow: 0 0 0 2px var(--hot); }
+.ft-k-question .ft-head { background: #9a7427; }
+.ft-k-wait .ft-head { background: #55617a; }
+.ft-k-all .ft-head { background: #5d4a8a; }
+.ft-k-modifier .ft-head { background: #2f6f7a; }
+.ft-says { padding: 5px 10px; color: var(--soft); font-size: 12.5px; line-height: 18px; overflow: hidden; }
+.ft-exit { position: relative; text-align: right; padding: 0 16px; font-size: 12.5px; line-height: 24px; color: var(--text); }
+.ft-pin { position: absolute; width: 13px; height: 13px; border-radius: 50%; background: var(--bg); border: 3px solid #cfd6e0; }
+.ft-in { left: -7px; top: 9px; }
+.ft-out { right: -7px; top: 6px; }
+.ft-out.ft-open { border-color: #ff7b72; background: #ff7b72; }
+.ft-out.ft-fixed { border-radius: 2px; }
+.ft-out.ft-more { border-style: dashed; }
+.ft-out:not(.ft-fixed) { cursor: crosshair; }
+.ft-exit.ft-cut, .ft-row.ft-cut .ft-k { color: #ff7b72; }
+.ft-input { max-width: 170px; }
+.ft-addcard { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 6px 8px; }
+.ft-addcard:disabled { opacity: .55; cursor: default; }
+.ft-addname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ft-small { font-size: 11.5px; color: var(--soft); margin-top: 2px; }
+.ft-openbtn { display: block; margin: 3px 10px 0; width: calc(100% - 20px); text-align: left; }
+.ft-openbtn:disabled { opacity: .5; cursor: default; }
+.ft-band { position: absolute; color: var(--soft); font-style: italic; }
+.ft-side { width: 330px; flex: none; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 12px 14px; }
+.ft-side h2 { font-size: 15px; margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.ft-side h4 { margin: 14px 0 4px; font-size: 12.5px; }
+.ft-go { margin-top: 10px; background: #2f6bd0; border-color: #2f6bd0; color: #fff; }
+.ft-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.ft-k { flex: 1; }
+.ft-v { font-variant-numeric: tabular-nums; text-align: right; }
+.ft-untried { color: #e0b060; font-size: 11.5px; }
+.ft-why { color: var(--soft); font-size: 12px; padding: 2px 0 4px; }
+.ft-fold { margin-top: 14px; }
+.ft-fold summary { cursor: pointer; color: var(--soft); }
+.ft-fold .ft-row, .ft-fold .ft-why { font-size: 11.5px; word-break: break-all; }
+.ft-changes { margin: 4px 0; padding-left: 20px; }
+.ft-changes li { margin: 3px 0; }
+@media (max-width: 900px) { .ft-mid { flex-direction: column; } .ft-side { width: auto; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); } }
 #sc-panel { display: none; flex: 1; min-height: 0; overflow: auto; padding: 14px; flex-direction: column; gap: 12px; }
 #actor-mod-live { margin-left: auto; }
 .sz-wrap { width: 100%; max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
@@ -359,8 +556,24 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .sz-item-size { margin-left: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #cfe6ff; white-space: nowrap; }
 .sz-pill { font-size: 10.5px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--ok); color: var(--ok); white-space: nowrap; }
 .sz-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.sz-tier-name { width: 62px; display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 13px; cursor: pointer; }
-.sz-num { width: 84px; }
+.sz-tier-wrap { display: flex; flex-direction: column; gap: 2px; }
+.sz-tier { display: flex; align-items: center; gap: 8px; }
+.sz-tag { width: 36px; flex: none; padding: 2px 0; font-size: 12px; font-weight: 700; text-align: center; border-radius: 4px; }
+.sz-tag.on { border-color: var(--hot); color: var(--text); }
+.sz-tier-wrap.off .sz-tag { color: var(--soft); border-style: dashed; }
+.sz-tier-wrap.off .sz-track, .sz-tier-wrap.off .sz-num, .sz-tier-wrap.off .sz-x { opacity: 0.4; }
+.sz-num { width: 66px; flex: none; padding: 2px 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; text-align: right; }
+.sz-x { font-size: 11px; color: var(--soft); }
+.sz-warn { width: 14px; flex: none; color: var(--warn); font-size: 13px; cursor: help; }
+.sz-warn[hidden] { display: inline-block; visibility: hidden; }
+.sz-track { position: relative; flex: 1; display: flex; align-items: center; min-width: 160px; padding-top: 11px; }
+.sz-track input[type=range] { flex: 1; width: 100%; margin: 0; accent-color: var(--hot); }
+.sz-block { position: absolute; top: calc(50% + 5px); height: 14px; transform: translateY(-50%); pointer-events: none; border-radius: 3px; background: repeating-linear-gradient(135deg, #0b0e1499 0 4px, #5a6272aa 4px 8px); }
+.sz-one { position: absolute; top: 10px; bottom: -1px; width: 2px; margin-left: -1px; pointer-events: none; background: #cfe6ffd9; border-radius: 1px; }
+.sz-one-tag { position: absolute; top: -2px; transform: translateX(-50%); pointer-events: none; font-size: 9.5px; line-height: 1; color: #cfe6ff; font-family: ui-monospace, Consolas, monospace; }
+.sz-tier-note { padding-left: 44px; }
+.sz-stats summary { cursor: pointer; font-size: 12px; color: var(--soft); }
+.sz-stats[open] summary { margin-bottom: 6px; }
 .sz-check { display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sz-table { border-collapse: collapse; font-size: 12px; width: 100%; }
 .sz-table th, .sz-table td { border: 1px solid var(--line); padding: 3px 8px; text-align: right; font-family: ui-monospace, Consolas, monospace; }
@@ -388,6 +601,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-gp-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--soft); }
 .dt-gp-stat { white-space: nowrap; }
 .dt-gp-cli { margin-left: auto; font-size: 11px; color: var(--soft); white-space: nowrap; }
+.dt-gp-src { flex-basis: 100%; font-size: 11px; color: var(--soft); overflow-wrap: anywhere; }
 .dt-gp-cli code { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--text); background: #202531; padding: 1px 5px; border-radius: 4px; }
 #dt-goalbar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
 .dt-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 12px; background: #222834; border: 1px solid var(--line); color: var(--soft); }
@@ -406,6 +620,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-acts { display: flex; gap: 4px; flex-wrap: wrap; }
 .dt-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
 .dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+.dt-btn.danger { background: #4d191d; border-color: #ff5c66; color: #ffd4d8; font-weight: 600; }
+.dt-btn.danger:hover:not(:disabled) { background: #7a2128; border-color: #ff7b82; color: #fff; }
 .dt-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); white-space: nowrap; }
 .dt-pill.ok { border-color: var(--ok); color: var(--ok); }
 .dt-pill.mod { border-color: var(--warn); color: var(--warn); }
@@ -431,7 +647,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .le-dhead button { margin-left: auto; }
 .le-dbody { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
 .le-field { display: flex; flex-direction: column; gap: 3px; }
-.le-field input, .le-field select { width: 100%; }
+.le-field input, .le-field select, .le-field textarea, .cross-assoc textarea { width: 100%; }
+.le-reg-pick { display: flex; flex-direction: column; gap: 4px; }
 .le-chk { padding: 4px 0; font-weight: 600; color: var(--ok); }
 
 #cross-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
@@ -454,6 +671,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .vd-combo-opt { padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #242a34; display: flex; flex-direction: column; gap: 1px; }
 .vd-combo-opt:hover, .vd-combo-opt.sel { background: #1f3550; }
 .vd-combo-opt small { color: var(--soft); font-size: 11px; }
+.le-vd-box { padding: 7px 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; display: flex; flex-direction: column; gap: 5px; }
+.le-vd-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.le-del-confirm { margin-top: 6px; padding: 7px 8px; background: #2d1418; border: 1px solid #ff5c66; border-radius: 5px; display: flex; flex-direction: column; gap: 5px; }
+.le-vd-cell { display: flex; flex-direction: column; gap: 2px; }
 
 #dc-wrap { display: none; flex: 1; min-height: 0; flex-direction: column; }
 #dc-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 12px; background: #181c24; border-bottom: 1px solid var(--line); flex: none; }
@@ -525,6 +746,43 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .rc-ctrl input[type=range] { flex: 1; accent-color: var(--accent); }
 .rc-ctrl input[type=color] { width: 34px; height: 26px; border: 0; background: transparent; padding: 0; cursor: pointer; }
 .rc-pval { font-family: ui-monospace, Consolas, monospace; font-size: 12px; min-width: 50px; text-align: right; color: #cfe6ff; }
+.sk-pics { display: flex; flex-wrap: wrap; gap: 12px; }
+.sk-pic { margin: 0; flex: 1 1 300px; max-width: 480px; display: flex; flex-direction: column; gap: 4px; }
+.sk-pic img { display: block; width: 100%; height: auto; image-rendering: auto; min-height: 80px; }
+.sk-pic img:not([src]) { visibility: hidden; }
+.sk-box { position: relative; overflow: hidden; background: #0f1215; border: 1px solid var(--line); border-radius: 6px; }
+.sk-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 8px; text-align: center; font-size: 12px; color: var(--soft); pointer-events: none; }
+.sk-wait[hidden] { display: none; }
+#sk-before { cursor: crosshair; }
+#sk-before-box { touch-action: none; user-select: none; }
+.sk-area { position: absolute; box-sizing: border-box; border: 2px solid #ffd54a; background: rgba(255, 213, 74, 0.08); cursor: move; }
+.sk-handle { position: absolute; width: 12px; height: 12px; background: #ffd54a; }
+.sk-handle[data-h="nw"] { left: -2px; top: -2px; cursor: nwse-resize; }
+.sk-handle[data-h="ne"] { right: -2px; top: -2px; cursor: nesw-resize; }
+.sk-handle[data-h="sw"] { left: -2px; bottom: -2px; cursor: nesw-resize; }
+.sk-handle[data-h="se"] { right: -2px; bottom: -2px; cursor: nwse-resize; }
+.sk-part button.sk-on { outline: 2px solid #ffd54a; }
+#sk-skin-row[hidden], #sk-ask[hidden], #sk-hint[hidden], #sk-use-list[hidden], .sk-part [hidden] { display: none; }
+.sk-mod-rows { display: flex; flex-direction: column; gap: 4px; }
+.sk-mod-row .rc-msg, .sk-mod-row .sk-lab { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.sk-mod-row button:disabled, #sk-use:disabled { opacity: 0.5; cursor: not-allowed; }
+.sk-parts { display: flex; flex-direction: column; gap: 8px; }
+.sk-part { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.sk-copybox { width: 100%; box-sizing: border-box; background: #0f1215; color: inherit; border: 1px solid var(--line); border-radius: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.sk-copybox[hidden] { display: none; }
+.sk-swatch { display: inline-block; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 4px; }
+.sk-lab { min-width: 150px; font-size: 12px; color: var(--soft); }
+.sk-glow { display: flex; flex-direction: column; gap: 4px; }
+.sk-glow[hidden] { display: none; }
+.sk-glow-rows { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.sk-glow-row { gap: 6px; }
+.sk-glow-row .rc-ctrl { flex: 1 1 240px; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.sk-glow-row .sk-lab { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.sk-glow-row input[type=range] { flex: 1 1 100px; min-width: 0; }
+.sk-glow-row button { padding: 1px 8px; }
+.sk-glow-row.sk-locked { opacity: 0.5; }
+.sk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ffd54a; }
+.sk-dot[hidden] { visibility: hidden; }
 .rc-sub { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--soft); }
 .rc-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .rc-pill { padding: 4px 10px; border-radius: 14px; font-size: 12px; }
@@ -569,19 +827,6 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 #eq-root .eq-controls label { padding: 0; }
 #eq-root .eq-action-bar { display: flex; flex-direction: column; gap: 4px; }
 #eq-root .eq-action-bar:empty { display: none; }
-#eq-root .eq-export-out {
-  margin: 0;
-  padding: 8px 10px;
-  background: #0f1217;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
-  max-height: 220px;
-  overflow: auto;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 #eq-root .eq-card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 #eq-root .eq-card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 700; font-size: 13px; flex-wrap: wrap; }
 #eq-root .eq-card-title small { color: var(--soft); font-weight: 400; font-size: 11px; }
@@ -750,6 +995,48 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .le-ra-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
 #le-dangling-banner { display: none; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #2f2210; border-bottom: 1px solid var(--warn); color: #ffe3b0; flex: none; font-size: 12.5px; }
 #le-dangling-banner .le-dang-list { flex: 1; min-width: 200px; }
+@font-face { font-family: FlairNumber; src: url(/api/ui/asset/number.otf); }
+#panel-ui-editor { display: none; flex: 1; flex-direction: column; overflow: auto; background: #17191c; color: #e6e8ea; }
+#panel-ui-editor [hidden] { display: none !important; }
+#uie-setup { max-width: 640px; margin: 48px auto; padding: 0 16px; }
+#uie-setup code { display: block; margin: 8px 0; padding: 10px; background: #101214; border: 1px solid #363b42; border-radius: 5px; user-select: all; overflow-wrap: anywhere; }
+#uie-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+#uie-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #363b42; }
+#uie-head h1 { font-size: 16px; font-weight: 600; margin: 0 8px 0 0; }
+#uie-status { flex: 1 1 200px; min-width: 0; color: #a2a9b2; overflow-wrap: anywhere; }
+#uie-status.unsaved { color: #e6e8ea; }
+#uie-status.bad { color: #ff7a6b; }
+#uie-save:not(:disabled) { background: #4cc9f0; border-color: #4cc9f0; color: #06222b; font-weight: 600; }
+#uie-thumbs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 12px 16px; }
+.uie-thumb { padding: 3px; text-align: left; border-width: 2px; background: #212429; border: 2px solid #363b42; border-radius: 5px; color: inherit; cursor: pointer; display: flex; flex-direction: column; }
+.uie-thumb[aria-pressed="true"]:not(:disabled) { border-color: #4cc9f0; }
+.uie-thumb span { padding: 3px 3px 0; font-size: 12px; }
+#uie-main { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 16px; padding: 0 16px 16px; align-items: start; }
+#panel-ui-editor svg { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+#uie-big { touch-action: none; user-select: none; }
+#uie-big .hit { fill: transparent; cursor: move; }
+#uie-big .picked { fill: none; stroke: #4cc9f0; stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; }
+#uie-big .room { stroke-dasharray: 5 3; }
+#uie-big .guide { stroke: #ffd166; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+#uie-big .wrong { fill: none; stroke: #ff7a6b; stroke-width: 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+#uie-big .handle { fill: #4cc9f0; stroke: #06222b; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: nwse-resize; }
+#uie-note { margin: 8px 0 0; color: #a2a9b2; min-height: 1.4em; }
+#uie-aside section { padding: 0 0 12px; margin: 0 0 12px; border-bottom: 1px solid #363b42; }
+#uie-aside section:last-child { border: 0; margin: 0; }
+#panel-ui-editor h2 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
+.uie-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 0; }
+.uie-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.uie-quiet { color: #a2a9b2; margin: 6px 0 0; font-size: 12.5px; }
+ul.uie-quiet { padding: 0 0 0 16px; }
+ul.uie-quiet li { margin: 0 0 4px; }
+label.uie-field { color: #a2a9b2; font-size: 12.5px; }
+label.uie-field input { display: block; width: 100%; color: #e6e8ea; background: #101214; border: 1px solid #363b42; border-radius: 5px; padding: 4px 6px; font-variant-numeric: tabular-nums; }
+.uie-gap { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.uie-gap input { width: 68px !important; }
+#uie-aside fieldset { border: 0; margin: 0 0 8px; padding: 0; }
+#uie-aside legend { color: #a2a9b2; padding: 0 0 2px; font-size: 12.5px; }
+#uie-aside fieldset label { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; font-size: 12.5px; }
+@media (max-width: 760px) { #uie-main { grid-template-columns: minmax(0, 1fr); } #uie-thumbs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
 </head>
 <body data-tab="map">
@@ -760,6 +1047,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
     <button id="tab-data">Data</button>
     <button id="tab-logic">Logic</button>
     <button id="tab-actor-mod">Actor Modifier</button>
+    <button id="tab-ui-editor">UI Editor</button>
     <button id="tab-romfs">RomFS</button>
     <button id="tab-settings">Settings</button>
   </div>
@@ -767,11 +1055,19 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
   <div id="panel-map">
     <div id="map-ribbon">
       <button data-pop="pop-maps">Map ▾</button>
-      <input type="text" id="q" placeholder="Search actors: name, kind, check, item or hash" autocomplete="off" title="Filters actors on the map and counts in Show. Try: gohma, Land_, a check's name or part of a hash.">
+      <span id="q-wrap">
+        <input type="text" id="q" placeholder="Search actors: name, =exact, kind:, OR, NOT, *" autocomplete="off" title="Supports =exact / field=val, quoted phrases, OR, NOT / -, * wildcards, hash:, map:, kind:, name:, drop:, tag:">
+        <span class="src-help-wrap"><button id="q-op-btn" class="src-help-btn" type="button" title="Search query operators">?</button><div id="q-op-pop" class="src-help-pop" hidden></div></span>
+        <select id="q-presets" aria-label="Preset and saved queries" title="Apply a preset or saved search query"><option value="">Presets &amp; Saved...</option></select>
+        <button id="q-add-layer" class="dt-linkbtn" title="Add current query as a color-coded Map Layer (force-shows matching actors)">+ Layer</button>
+        <button id="q-save" title="Save current query with a friendly label">Save</button>
+        <span id="q-lbl" class="dt-pill mk"></span>
+      </span>
       <span id="qn" class="soft"></span>
       <button data-pop="pop-checks">Checks ▾</button>
       <button data-pop="pop-show">Show ▾</button>
       <button data-pop="pop-view">View ▾</button>
+      <button id="act-btn" title="Browse, filter, sort, and quick-jump to actors on this map">Actors</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
       <button data-pop="pop-audit">Audit ▾</button>
       <button id="em-btn" style="display:none" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
@@ -788,6 +1084,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <button id="msel-clear">Clear</button>
       </span>
     </div>
+    <div id="layer-bar"></div>
 
     <div id="pop-maps" class="m-pop">
       <h3>Maps</h3>
@@ -810,6 +1107,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="look"></div>
       <div id="collision"></div>
       <div id="legend"></div>
+      <div id="view-vis"></div>
     </div>
     <div id="pop-mods" class="m-pop">
       <h3>Mods</h3>
@@ -831,10 +1129,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
     <div id="map-main">
     <div id="view">
-      <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas>
-      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="top">Top down</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
-      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on.<br>W A S D and Q E move in both, Shift is faster. F changes mode, T is top down, R resets.<br>Click an actor to inspect; <b>Shift+Click</b> multiple actors (e.g. pots) to batch-name them in the Logic tab.</div>
-      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="status">connecting...</div><div id="toast"></div>
+      <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas><canvas id="minimap" width="200" height="200" title="2D Minimap: click or drag to move camera, wheel to zoom"></canvas>
+      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="mode2d" title="True 2D orthographic top-down view (2)">2D</button><button id="top">Top down</button><button id="minimap-btn" title="Toggle 2D corner minimap in 3D view">Minimap</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
+      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on. 2D: drag pans, right/Shift+drag rotates, wheel zooms.<br>W A S D and Q E move, Shift is faster. F toggles Fly, 2 toggles 2D, T is top down, R resets.<br>Click an actor to inspect (Tab or repeated click cycles stacked actors). <b>Shift+Click</b> multiple actors to batch-name them in Logic.</div>
+      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="stack-pop"></div><div id="status">connecting...</div><div id="toast"></div>
       <div id="logic-win"></div>
       <div id="cutbox" title="Height slice: shows only what lies between the top handle (pale) and the floor handle (blue). Drag a handle, or the band between them to move both. Tick the box or drag to switch it on.">
         <span id="cutv">off</span>
@@ -843,10 +1141,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
         <span id="cutlo" class="soft"></span>
         <span id="cutfv">off</span>
         <label title="Toggle height cutoff"><input type="checkbox" id="cuton"></label>
+        <label class="cut-act-lbl" title="Clip actors by elevation (uncheck to slice collision mesh only)"><input type="checkbox" id="cutactors" checked><span>Act</span></label>
       </div>
     </div>
     <div id="em-panel">
-      <div class="em-head"><h3>Enemies on this map</h3><button type="button" id="em-help-btn" class="gs-help-btn" title="Reads from: RomFS, &lt;longshot_mod&gt;/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json, enemy_extras/*.tsv.zs; Writes to: &lt;longshot_mod&gt;/data/{enemy_placements,gates}.json (+ Export to ootrr/data/)">?</button></div>
+      <div class="em-head"><h3>Enemies on this map</h3><button type="button" id="em-help-btn" class="gs-help-btn" title="Reads from: RomFS, &lt;longshot_mod&gt;/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json, enemy_extras/*.tsv.zs; Writes to: &lt;longshot_mod&gt;/data/{enemy_placements,gates}.json">?</button></div>
       <div id="em-help" class="gs-help" hidden></div>
       <div id="em-fill-wrap" class="row" style="margin:0 0 8px"><label for="em-fill" style="padding:0">Preview fill:</label><select id="em-fill" title="Preview one of the 10 pre-baked extra-enemy fills (read-only, not stored in enemy_placements.json)"><option value="">None</option></select><span id="em-fill-note" class="soft"></span></div>
       <div id="em-origins"></div>
@@ -856,11 +1155,11 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="em-info" class="soft"></div>
       <div id="em-place"></div>
       <div id="em-pal"></div>
-      <div id="em-export"><button id="em-export-btn" title="Write the edited enemy data to the randomizer's copy and run its data checker. Nothing is committed.">Export</button> <span id="em-export-state" class="soft"></span><pre id="em-export-out"></pre></div>
     </div>
     <div id="gs-panel"></div>
     <div id="sv-panel"></div>
     <div id="unc-panel"></div>
+    <div id="act-panel"></div>
     </div>
   </div>
 
@@ -906,6 +1205,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <option value="likely">Likely / Guess</option>
           <option value="conf">Item / Forced</option>
           <option value="retired">Retired</option>
+          <option value="drop_mismatch">Drop mismatch</option>
         </select>
         <button id="le-preset-gs" class="dt-linkbtn" title="Quick filter: Gold Skulltulas that are not yet verified">Unverified GSs</button>
         <button id="le-rename-area-btn" class="dt-linkbtn" title="Rename an area string across all five active catalogs">Rename Area Everywhere...</button>
@@ -986,7 +1286,22 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 
   <div id="panel-romfs">
     <div id="romfs-bar" class="sub-bar">
-      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button></div>
+      <div id="romfs-subtabs" class="sub-tabs"><button class="on" data-sub="files">Files</button><button data-sub="graph">Graph</button><button data-sub="groups">AiGroups</button><button data-sub="flags">Flags</button><button data-sub="actors">Actors</button></div>
+    </div>
+    <div id="panel-files">
+      <div id="files-bar">
+        <input id="files-q" type="search" placeholder="Find a file by real or readable name" autocomplete="off">
+        <span id="files-status"></span>
+        <select id="files-mod" title="Show what this mod changed" hidden></select>
+        <label id="files-only" hidden><input id="files-changed" type="checkbox"> Changed only</label>
+        <span id="files-counting" hidden></span>
+        <span id="files-summary"></span>
+      </div>
+      <div id="files-notice" hidden></div>
+      <div id="files-main">
+        <div id="files-left"><div id="files-hits" hidden></div><div id="files-tree" tabindex="0"></div></div>
+        <div id="files-details"></div>
+      </div>
     </div>
     <div id="panel-graph"><iframe id="graph-frame" title="Logic Graphs"></iframe></div>
     <div id="panel-groups">
@@ -1020,11 +1335,25 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       <div id="fl-detail"><div class="soft">Click any flag to see its Murmur3 hash, BoolExp formula, and every writer &amp; reader across Banc, Logic, EventFlows, and Challenges.</div></div>
     </div>
   </div>
+  <div id="panel-romfs-actors">
+    <div id="ra-bar">
+      <input id="ra-q" type="search" placeholder="Search all RomFS actors (OR, NOT, *, hash:, map:, kind:, drop:...)">
+      <span class="src-help-wrap"><button id="ra-op-btn" class="src-help-btn" type="button" title="Search query operators">?</button><div id="ra-op-pop" class="src-help-pop" hidden></div></span>
+      <select id="ra-presets" aria-label="Preset and saved queries"><option value="">Presets &amp; Saved...</option></select>
+      <select id="ra-map" aria-label="Filter by map"><option value="">All maps</option></select>
+      <select id="ra-kind" aria-label="Filter by category"><option value="">All categories</option></select>
+      <button id="ra-clear">Clear</button>
+      <span id="ra-status"></span>
+      <div class="src-help-wrap"><button id="ra-help-btn" class="src-help-btn" type="button" title="Sources">?</button><div id="ra-help" class="src-help-pop" hidden></div></div>
+    </div>
+    <div id="ra-chips"></div>
+    <div id="ra-table"></div>
+  </div>
   </div>
 
   <div id="panel-actor-mod">
     <div id="actor-mod-bar" class="sub-bar">
-      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button></div>
+      <div id="actor-mod-subtabs" class="sub-tabs"><button class="on" data-sub="color">Color</button><button data-sub="scale">Scale</button><button data-sub="fight">Fight</button></div>
       <div id="actor-mod-live" class="rc-row">
         <span id="rc-dot" class="rc-dot"></span>
         <span id="rc-conn" class="rc-msg">checking game...</span>
@@ -1033,6 +1362,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
       </div>
     </div>
     <div id="sc-panel"></div>
+    <div id="panel-fight"><div id="ft-root"></div></div>
   <div id="panel-recolor">
     <div class="rc-wrap">
       <div class="rc-bar">
@@ -1041,6 +1371,73 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <span id="rc-actor-badge" class="rc-msg">no actor selected</span>
         </div>
         <span id="rc-status" class="rc-msg">idle</span>
+      </div>
+      <div class="rc-card" id="sk-card">
+        <div class="rc-row">
+          <strong>Skin</strong>
+          <span class="rc-msg">Colour an enemy's skin part by part and copy the recipe. No game needed.</span>
+        </div>
+        <div class="rc-row">
+          <input id="sk-filter" type="text" placeholder="Filter enemies..." style="width:170px;">
+          <select id="sk-enemy" style="min-width:240px;"></select>
+        </div>
+        <div class="rc-row" id="sk-skin-row" hidden>
+          <label class="rc-kind">Skin <select id="sk-skin" style="min-width:300px;"></select></label>
+          <button id="sk-all">Copy parts to all skins</button>
+        </div>
+        <div class="sk-pics">
+          <figure class="sk-pic"><figcaption class="rc-kind">Before (click a colour to colour that part)</figcaption><div class="sk-box" id="sk-before-box"><img id="sk-before" alt="The skin as the game has it" draggable="false"><div id="sk-area" class="sk-area" data-h="move" hidden><span class="sk-handle" data-h="nw"></span><span class="sk-handle" data-h="ne"></span><span class="sk-handle" data-h="sw"></span><span class="sk-handle" data-h="se"></span></div><span id="sk-before-wait" class="sk-wait" hidden></span></div></figure>
+          <figure class="sk-pic"><figcaption class="rc-kind">After</figcaption><div class="sk-box"><img id="sk-after" alt="The skin with your colours"><span id="sk-after-wait" class="sk-wait" hidden></span></div></figure>
+        </div>
+        <div id="sk-draw" class="rc-msg" hidden>Drag a box on the Before picture.</div>
+        <div id="sk-cap" class="rc-msg"></div>
+        <div id="sk-hint" class="rc-msg" hidden>Click a part of the Before picture to pick its colour, then choose the colour it should become.</div>
+        <div id="sk-parts" class="sk-parts"></div>
+        <div id="sk-glow" class="sk-glow" hidden>
+          <div class="rc-row"><strong>Glow</strong><span class="rc-msg">The colour of a glow comes from its glow picture or the skin.</span></div>
+          <span id="sk-glow-none" class="rc-msg" hidden>This enemy has nothing that glows.</span>
+          <div id="sk-glow-rows" class="sk-glow-rows"></div>
+          <span id="sk-glow-msg" class="rc-msg"></span>
+        </div>
+        <div class="rc-row">
+          <label class="rc-kind"><input id="sk-live" type="checkbox"> Show in game</label>
+          <button id="sk-putback">Put back</button>
+          <span class="rc-msg">Shows on every enemy with this skin, a few seconds after you let go.</span>
+          <span id="sk-live-msg" class="rc-msg"></span>
+        </div>
+        <textarea id="sk-copybox" class="sk-copybox" readonly rows="6" hidden></textarea>
+        <div id="sk-ask" class="rc-row" hidden>
+          <span id="sk-ask-text" class="rc-msg bad"></span>
+          <button id="sk-ask-yes">Yes</button>
+          <button id="sk-ask-no">Cancel</button>
+        </div>
+        <div class="rc-row">
+          <strong>Saved</strong>
+          <select id="sk-saved" style="min-width:260px;"></select>
+          <button id="sk-load">Load</button>
+          <button id="sk-remove">Remove</button>
+          <button id="sk-use" disabled>Use in the mod</button>
+        </div>
+        <div class="rc-row">
+          <input id="sk-name" type="text" maxlength="60" placeholder="Name..." style="width:200px;">
+          <button id="sk-save">Save</button>
+          <button id="sk-save-as">Save as</button>
+          <span id="sk-saved-msg" class="rc-msg"></span>
+        </div>
+        <div id="sk-use-list" class="sk-mod-rows" hidden></div>
+        <span id="sk-mod-dirty" class="rc-msg bad" hidden></span>
+        <div class="rc-row"><strong>In the mod</strong><span id="sk-mod-msg" class="rc-msg"></span></div>
+        <div id="sk-in-mod" class="sk-mod-rows"></div>
+        <div class="rc-row">
+          <button id="sk-undo" disabled>Undo</button>
+          <button id="sk-redo" disabled>Redo</button>
+          <label class="rc-kind"><input id="sk-original" type="checkbox"> Show original</label>
+          <button id="sk-clear">Remove all parts</button>
+          <button id="sk-copy">Copy recipe</button>
+          <button id="sk-copy-rust">Copy Rust</button>
+          <span id="sk-count" class="rc-msg">0 of 8 parts</span>
+          <span id="sk-status" class="rc-msg">idle</span>
+        </div>
       </div>
       <div class="rc-card">
         <div class="rc-row">
@@ -1051,6 +1448,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
           <select id="rc-nearby-sel" style="min-width:200px;"><option value="">Pick nearby actor...</option></select>
           <button id="rc-nearby-btn">Scan Nearby</button>
           <button id="rc-target-btn">Use Z-Target</button>
+          <span id="rc-status-near" class="rc-msg"></span>
         </div>
         <div class="rc-row">
           <button id="rc-freeze-btn">Freeze: —</button>
@@ -1139,17 +1537,70 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
   </div>
   </div>
 
+  <div id="panel-ui-editor">
+    <div id="uie-setup" hidden><h2 id="uie-setup-title"></h2><code id="uie-setup-text"></code></div>
+    <div id="uie-page" hidden>
+      <div id="uie-head">
+        <h1>UI Editor</h1>
+        <div id="uie-status" role="status"></div>
+        <button id="uie-undo" title="Ctrl+Z">Undo</button>
+        <button id="uie-redo" title="Ctrl+Y">Redo</button>
+        <button id="uie-revert">Back to saved</button>
+        <button id="uie-save" title="Ctrl+S">Save</button>
+      </div>
+      <div id="uie-thumbs"></div>
+      <div id="uie-main">
+        <div>
+          <div id="uie-stage"></div>
+          <p id="uie-note"></p>
+          <h2>Limits</h2>
+          <ul id="uie-limits" class="uie-quiet"></ul>
+        </div>
+        <aside id="uie-aside">
+          <section id="uie-follow-box"><label><input type="checkbox" id="uie-follow"> Follow hearts and magic</label></section>
+          <section id="uie-selection">
+            <h2 id="uie-picked-name"></h2>
+            <div class="uie-fields">
+              <label class="uie-field">x<input type="number" id="uie-f-x" step="any"></label>
+              <label class="uie-field">y<input type="number" id="uie-f-y" step="any"></label>
+              <label class="uie-field" title="1.00 is Flair's original size">Size x<input type="number" id="uie-f-size" step="0.01"></label>
+            </div>
+            <label><input type="checkbox" id="uie-together" checked> Icon and number together</label>
+            <div class="uie-row"><button id="uie-group">Group</button><button id="uie-ungroup">Ungroup</button></div>
+            <p class="uie-quiet">Shift+click adds a piece, Ctrl+A picks all, double-click picks one piece of a group.</p>
+            <div class="uie-row"><button id="uie-earlier">Earlier</button><button id="uie-later">Later</button><button id="uie-hide">Hide here</button></div>
+          </section>
+          <section id="uie-arrange">
+            <h2>All pairs</h2>
+            <div class="uie-row"><button id="uie-row">Row</button><button id="uie-column">Column</button>
+              <label class="uie-field uie-gap">Gap<input type="number" id="uie-gap" value="50"></label></div>
+          </section>
+          <section id="uie-hidden-box"><h2>Hidden here</h2><div class="uie-row" id="uie-hidden-list"></div></section>
+          <section><h2>Copy from...</h2><div class="uie-row" id="uie-copy-from" title="Replaces everything on this screen. Undo brings it back."></div></section>
+          <section id="uie-preview">
+            <h2>Preview</h2>
+            <fieldset id="uie-scores"><legend>Scores</legend></fieldset>
+            <fieldset id="uie-heights"><legend>Hearts and magic</legend></fieldset>
+            <fieldset id="uie-times"><legend>Play time</legend></fieldset>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </div>
+
   <div id="panel-settings">
     <div class="set-grid">
       <div class="set-card"><h3>Game</h3><div id="game"></div></div>
       <div class="set-card"><h3>Running game</h3><div id="live"></div></div>
       <div class="set-card"><h3>Settings and seed</h3><div id="seed"></div></div>
+      <div class="set-card"><h3>Map Search Queries</h3><div id="map-queries"></div></div>
       <div class="set-card"><h3>Source</h3><div id="source" class="soft">connecting...</div></div>
     </div>
   </div>
 </div>
 <script src="api.js"></script>
 <script src="kinds.js"></script>
+<script src="query.js"></script>
 <script src="app.js"></script>
 <script src="panel.js"></script>
 <script src="side.js"></script>
@@ -1157,6 +1608,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="deps.js"></script>
 <script src="difficulty.js"></script>
 <script src="data.js"></script>
+<script src="files.js"></script>
 <script src="groups.js"></script>
 <script src="flags.js"></script>
 <script src="editor.js"></script>
@@ -1170,8 +1622,12 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 <script src="logic-win.js"></script>
 <script src="silver.js"></script>
 <script src="recolor.js"></script>
+<script src="skin.js"></script>
 <script src="scale.js"></script>
 <script src="score_frame.js"></script>
+<script src="ui_editor.js"></script>
+<script src="fight.js"></script>
+<script src="actors_view.js"></script>
 <script src="shell.js"></script>
 <script src="start.js"></script>
 </body>

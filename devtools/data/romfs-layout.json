@@ -1,0 +1,2415 @@
+{
+ "format": 1,
+ "game": "The Legend of Zelda: Ocarina of Time remake, RomFS version 1.1.1 (Product.111)",
+ "made_by": "one scan of the RomFS (counts, examples, folders) joined with hand-written descriptions; see docs/knowledge/reference-romfs-layout.md",
+ "name_rules": {
+  "default": "File name without the engine tags (`.zs`, `.Product.<n>`, `.Nin_Ounce_NVN2`, `.<ns>__<ns>__<Type>` before `.bgyml`) and without the extension; CamelCase and `_` split into words.",
+  "param": "Like default; the parameter type (the `<ns>__<ns>__<Type>` tag) is dropped because the folder names it.",
+  "graph": "Like default; `.brain.`, `.action.`, `.module` and `.root` parts are kept as words (`Tektite brain LandBattle`).",
+  "banc_map": "`<Map>` with `_Child`/`_Adult`/`_Alternative` and `_Static`/`_Dynamic` as words in brackets: `Graveyard_Child_Static.bcett.byml.zs` -> `Graveyard (child, static)`.",
+  "actor": "Enemy name from `name` in ootrr data/enemy_kinds.json when the actor is listed; else default (`Obj_Heart_Piece` -> `Obj Heart Piece`).",
+  "logic_prefab": "`<Map>_Level_Room_<nn>_Prefab_<hash>` -> `<Map words>, room <nn> (<hash>)`; other `<Name>_Prefab_<hash>` -> `<Name words> (<hash>)`.",
+  "flow": "Like default (`Animal_Cow_LinkHouse` -> `Animal Cow LinkHouse`).",
+  "language": "Language code -> `Text: <language>` (`USen` -> `Text: US English`, `JPja` -> `Text: Japanese`).",
+  "rstbl": "Table name without `.Product.<n>.rstbl.byml.zs` (`ActorInfo`)."
+ },
+ "viewer_keys": {
+  "{path}": "the file's full path",
+  "{stem}": "the file name up to its first `.`",
+  "{map}": "for map files: the file name without `_Static`/`_Dynamic` and the extension"
+ },
+ "rows": [
+  {
+   "path": "",
+   "description": "The game's read-only file system (RomFS), version 1.1.1 of the remake (`Product.111` in file names). Every path in this file is relative to it.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "AI",
+   "description": "A few game-wide AI graphs not stored in any actor pack. Most AI graphs live inside `Pack/Actor/<Actor>.pack.zs` under the same `AI/` path.",
+   "format": "AINB v0x408 node graph, uncompressed",
+   "source": ".claude/skills/ai-graph-editing/SKILL.md",
+   "name": "graph",
+   "viewers": [
+    "#tab=romfs&sub=graph&g=seq:{path}"
+   ],
+   "count": 12,
+   "examples": [
+    "AIScheduleFlyMoveToDefault.actionseq.root.ainb",
+    "DeadHand_Hand.brain.landbattle.module.ainb",
+    "DungeonBossVolvagia.action.flymove.module.ainb"
+   ]
+  },
+  {
+   "path": "AI/FileEntry",
+   "description": "Index of the AI graph files the engine can load.",
+   "format": "BYML v7, zstd",
+   "source": "Not checked: named like Logic/FileEntry and Sequence/FileEntry.",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "FileEntry.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "AI/NodeDefinition",
+   "description": "Definitions of every AI node class (5,531): inputs, outputs, types, defaults. Read it before adding a node to any `.ainb`.",
+   "format": "BYML v7, zstd",
+   "source": "docs/knowledge/reference-ai-graph-data-edits.md",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Node.Product.111.aidefn.byml.zs"
+   ]
+  },
+  {
+   "path": "AISchedule",
+   "description": "AI schedule settings: when an actor's AI runs (every frame, near the player, on talk...).",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "AISchedule/*",
+   "description": "One folder per schedule trigger; each holds the base setting for that trigger.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "source": "Not checked: from the folder and file names.",
+   "name": "default",
+   "count": 5,
+   "folders": [
+    "EachFrame",
+    "OnActorGathering",
+    "OnNearPlayer",
+    "OnPlayerTalk",
+    "OnStepStart"
+   ],
+   "examples": [
+    "EachFrameBase.game__aischedule__EachFrame.bgyml"
+   ]
+  },
+  {
+   "path": "AS",
+   "description": "Animation state graphs (ASB): which animation an actor plays in which state, and the blends between them. One per actor or actor family.",
+   "format": "ASB animation state graph, zstd",
+   "source": "docs/knowledge/reference-nintendo-file-formats.md (ASB link); randomizer/core/src/pickup_pack/kit.rs",
+   "name": "graph",
+   "count": 919,
+   "examples": [
+    "Animal_Butterfly.root.asb.zs",
+    "Animal_Butterfly_Minigame.root.asb.zs",
+    "Animal_Cat.root.asb.zs"
+   ]
+  },
+  {
+   "path": "ActorSystem",
+   "description": "Engine settings for actor update order.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "ActorSystem/ActorSystemSetting",
+   "description": "Not checked: actor update phases (`GameActorAfter`, `PushFront`...), from the file names.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 5,
+   "examples": [
+    "GameActorAfter.engine__actor__ActorSystemSetting.bgyml",
+    "GameActorAfter_PushFront.engine__actor__ActorSystemSetting.bgyml",
+    "GameActorBefore.engine__actor__ActorSystemSetting.bgyml"
+   ]
+  },
+  {
+   "path": "AnimationEvent",
+   "description": "Animation events (BAEV): frame windows inside animations where hits, sounds and effects fire.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "AnimationEvent/Animation",
+   "description": "Events keyed to animation clips (`<Model>.anim.baev`).",
+   "format": "BAEV (BFFH container), zstd",
+   "source": "docs/features/52-enemy-feints.md",
+   "name": "default",
+   "count": 459,
+   "examples": [
+    "Animal_Cucco_Animation.anim.baev.zs",
+    "Animal_Dog_Animation.anim.baev.zs",
+    "Animal_Dog_Wild_Animation.anim.baev.zs"
+   ]
+  },
+  {
+   "path": "AnimationEvent/AsNode",
+   "description": "Events keyed to animation-state-graph nodes (`<Actor>.root.baev`), e.g. an enemy's `AtCollision` attack window.",
+   "format": "BAEV (BFFH container), zstd",
+   "source": "docs/features/52-enemy-feints.md",
+   "name": "default",
+   "count": 457,
+   "examples": [
+    "Animal_Cow.root.baev.zs",
+    "Animal_Cucco.root.baev.zs",
+    "Animal_Dog.root.baev.zs"
+   ]
+  },
+  {
+   "path": "AoC1",
+   "description": "Not checked: a second root for added content (AoC = add-on content); holds only a `Banc/BancBasedResource` copy.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "AoC1/Banc",
+   "description": "Not checked: add-on copy of `Banc/`.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "AoC1/Banc/BancBasedResource",
+   "description": "Not checked: add-on copy of `Banc/BancBasedResource` (same 7 file names).",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 7,
+   "examples": [
+    "AlternativeAnchor.byml.zs",
+    "GmdReset.byml.zs",
+    "LocationArea.byml.zs"
+   ]
+  },
+  {
+   "path": "BSA",
+   "description": "Game-wide BSA (brain, sequence, action) parameters shared by several actor families. Per-actor BSA files are inside actor packs.",
+   "source": "docs/knowledge/reference-ai-graph-data-edits.md",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "BSA/BrainVerbAttributesSetting",
+   "description": "Not checked: brain verb attributes for four-legged and ridden animals.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 2,
+   "examples": [
+    "Quadruped.game__bsa__BrainVerbAttributesSetting.bgyml",
+    "RiddenQuadruped.game__bsa__BrainVerbAttributesSetting.bgyml"
+   ]
+  },
+  {
+   "path": "BSA/InterruptSeqParam",
+   "description": "Not checked: which events interrupt an AI sequence, for the enemy base and fireflies.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 2,
+   "examples": [
+    "EnemyBase.game__bsa__InterruptSeqParam.bgyml",
+    "InsectFireFly.game__bsa__InterruptSeqParam.bgyml"
+   ]
+  },
+  {
+   "path": "BSA/MovementControlSequnceParameters",
+   "description": "Not checked: movement control for path-finding users (the typo `Sequnce` is the game's).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "PathFindingUser.game__bsa__MovementControlSequnceParameters.bgyml"
+   ]
+  },
+  {
+   "path": "BSA/SchedulerParam",
+   "description": "Not checked: AI scheduler settings for the enemy base classes.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 5,
+   "examples": [
+    "EnemyBase.game__bsa__SchedulerParam.bgyml",
+    "Enemy_BubbleBase.game__bsa__SchedulerParam.bgyml",
+    "InsectFairy.game__bsa__SchedulerParam.bgyml"
+   ]
+  },
+  {
+   "path": "Bake",
+   "description": "Baked lighting: light maps, light probes and scene light data, one set per stage. Not edited by OOTRR.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Bake/Light",
+   "description": "Not checked: baked light settings per stage (`<Stage>.bklight`).",
+   "format": "bake light, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 80,
+   "examples": [
+    "BarinadeStage.bklight.zs",
+    "BigOctoStage.bklight.zs",
+    "BongoBongoStage.bklight.zs"
+   ]
+  },
+  {
+   "path": "Bake/Probe",
+   "description": "Baked light probes.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Bake/Probe/Scene",
+   "description": "One folder per scene.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Bake/Probe/Scene/*",
+   "description": "Not checked: light-probe grid cells of one scene (`X<x>_Y<y>_Z<z>_<n>.bkprb`).",
+   "format": "bake probe, zstd (no OOTRR codec); .bkprmb.zs (no OOTRR codec); .bkprcb.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 9832,
+   "folders": [
+    "BarinadeStage",
+    "BigOctoStage",
+    "BongoBongoStage",
+    "BossRushIntervalRoom",
+    "BottomOfTheWell",
+    "CrumblingGanonCastle",
+    "DarkLinkStage",
+    "DeadHandStage",
+    "DeathMountainCrater_Adult",
+    "DeathMountainCrater_Child",
+    "DeathMountainTrail_Adult",
+    "DeathMountainTrail_Child",
+    "DesertColossus_Adult",
+    "DesertColossus_Child",
+    "DinolfosStage",
+    "DodongoCavern",
+    "DodongoStage",
+    "EnemyMuseum",
+    "FinalBattleField",
+    "FireTemple",
+    "FlareDancerStage",
+    "ForestTemple",
+    "GanonCastle",
+    "GanonStage",
+    "GanondorfStage",
+    "GerudoFortress_Adult",
+    "GerudoThiefStage",
+    "GerudoTrainingGround",
+    "GerudoValley_Adult",
+    "GerudoValley_Child",
+    "GohmaStage",
+    "GoronCity_Adult",
+    "GoronCity_Child",
+    "Graveyard_Adult",
+    "Graveyard_Child",
+    "HountedWasteland_Adult",
+    "HountedWasteland_Child",
+    "HyruleCastle",
+    "HyruleField_Adult",
+    "HyruleField_Child",
+    "IceCavern",
+    "InsideGanonCastle",
+    "InsideJabuJabuBelly",
+    "InsideTheDekuTree",
+    "IronKnuckleBlackStage",
+    "IronKnuckleWhiteStage",
+    "KakarikoVillage_Adult",
+    "KakarikoVillage_Adult_Alternative",
+    "KakarikoVillage_Child",
+    "KokiriForest_Adult",
+    "KokiriForest_Child",
+    "LizalfosStage",
+    "LostWood_Adult",
+    "LostWood_Child",
+    "Market_Adult",
+    "Market_Child",
+    "MegStage",
+    "MorphaStage",
+    "NaboruStage",
+    "PhantomGanonStage",
+    "SacredForestMeadow_Adult",
+    "SacredForestMeadow_Child",
+    "SageRoom",
+    "ShadowTemple",
+    "SpiritTemple",
+    "StalfosStage",
+    "StalfosWeakStage",
+    "TwinrovaStage",
+    "VolvagiaStage",
+    "WaterTemple",
+    "WolfosStage",
+    "WolfosWhiteStage",
+    "ZoraDomain_Adult",
+    "ZoraDomain_Adult_Alternative",
+    "ZoraDomain_Child",
+    "ZoraFountain_Adult",
+    "ZoraFountain_Child",
+    "ZoraRiver_Adult",
+    "ZoraRiver_Child"
+   ],
+   "examples": [
+    "X0_Y0_Z0_0.bkprb.zs",
+    "X0_Y0_Z0_1.bkprb.zs",
+    "X0_Y0_Z0_2.bkprb.zs"
+   ]
+  },
+  {
+   "path": "Bake/Probe/Scene/Demo_ShootingLocation_Tapestry_ED",
+   "description": "Not checked: probe data of one ending cutscene location, stored as meta and resident files instead of grid cells.",
+   "format": ".bkprmb.zs (no OOTRR codec); .bkprcb.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 2,
+   "examples": [
+    "meta.bkprmb.zs",
+    "resident.bkprcb.zs"
+   ]
+  },
+  {
+   "path": "Bake/Scene",
+   "description": "Not checked: baked scene light results per stage and grid cell (`<Stage>_G_<x>_<y>.bkres`).",
+   "format": "bake result, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 2037,
+   "examples": [
+    "BarinadeStage_G_1_0.bkres.zs",
+    "BarinadeStage_G_1_1.bkres.zs",
+    "BarinadeStage_G_1_2.bkres.zs"
+   ]
+  },
+  {
+   "path": "Banc",
+   "description": "Maps (\"Banc\" scenes). Each area folder holds the area's map files: every placed actor (enemy, pot, chest, door, NPC, logic marker) and the logic groups bound to them.",
+   "source": "randomizer/core/src/enemy_rando/write.rs:24; randomizer/core/src/difficulty/extras.rs:11-18",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Banc/*",
+   "description": "One area. `<Map>[_Child|_Adult][_Alternative]_Static.bcett.byml.zs` and `_Dynamic.bcett.byml.zs`. Root keys: `Actors[]` (each: `Gyaml` actor name, `Hash` u64 id, `Translate`, `Rotate`, `Scale`, `Dynamic` per-placement params incl. `DefaultDungeonRoomIndex`, `Links`, `Phive`, `Presence`) and `AiGroups[]` (logic modules from `Logic/` bound to actors). Static and Dynamic are two halves of one map; which actor goes in which: Not checked.",
+   "format": "BYML v7, zstd with the Banc dictionary (id 3)",
+   "source": "randomizer/core/src/difficulty/extras.rs:14-18; randomizer/core/src/staging.rs:14; randomizer/core/src/enemy_rando/write.rs:203-216",
+   "edited_by": "94 files of randomizer/ (grep `\"Banc/`); enemy swaps randomizer/core/src/enemy_rando/write.rs, gates randomizer/core/src/difficulty/gates.rs:187",
+   "name": "banc_map",
+   "viewers": [
+    "#map={map}",
+    "#tab=romfs&sub=groups&map={map}"
+   ],
+   "count": 106,
+   "folders": [
+    "BottomOfTheWell",
+    "DeathMountainCrater",
+    "DeathMountainTrail",
+    "DesertColossus",
+    "DodongoCavern",
+    "FireTemple",
+    "ForestTemple",
+    "GanonCastle",
+    "GerudoFortress",
+    "GerudoTrainingGround",
+    "GerudoValley",
+    "GoronCity",
+    "Graveyard",
+    "HountedWasteland",
+    "HyruleCastle",
+    "HyruleField",
+    "IceCavern",
+    "InsideGanonCastle",
+    "InsideJabuJabuBelly",
+    "InsideTheDekuTree",
+    "KakarikoVillage",
+    "KokiriForest",
+    "LostWood",
+    "Market",
+    "SacredForestMeadow",
+    "SageRoom",
+    "ShadowTemple",
+    "SpiritTemple",
+    "WaterTemple",
+    "ZoraDomain",
+    "ZoraFountain",
+    "ZoraRiver"
+   ],
+   "examples": [
+    "BottomOfTheWell_Dynamic.bcett.byml.zs",
+    "BottomOfTheWell_Static.bcett.byml.zs"
+   ]
+  },
+  {
+   "path": "Banc/BancBasedResource",
+   "description": "Not checked: game-wide map data that is not one area: start positions (`StartPos`), named location areas (`LocationArea`), map parameters (`MapParam`), areas that set flags (`StaticGameDataArea`), no-escape areas, alternative anchors, reset rules (`GmdReset`).",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 7,
+   "examples": [
+    "AlternativeAnchor.byml.zs",
+    "GmdReset.byml.zs",
+    "LocationArea.byml.zs"
+   ]
+  },
+  {
+   "path": "Banc/DreamWorld",
+   "description": "Boss arenas, boss rush rooms and other single-room stages (`BarinadeStage`, `BossRushIntervalRoom`...), same map format as the areas. Skipped as enemy donors.",
+   "format": "BYML v7, zstd with the Banc dictionary (id 3)",
+   "source": "randomizer/core/src/difficulty/extras.rs:15",
+   "name": "banc_map",
+   "viewers": [
+    "#map={map}",
+    "#tab=romfs&sub=groups&map={map}"
+   ],
+   "count": 54,
+   "examples": [
+    "BarinadeStage_Dynamic.bcett.byml.zs",
+    "BarinadeStage_Static.bcett.byml.zs",
+    "BigOctoStage_Dynamic.bcett.byml.zs"
+   ]
+  },
+  {
+   "path": "Banc/GameBancParam",
+   "description": "Not checked: one parameter file per map (`<Map>.game__banc__GameBancParam.bgyml`): map-wide settings.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 80,
+   "examples": [
+    "BarinadeStage.game__banc__GameBancParam.bgyml",
+    "BigOctoStage.game__banc__GameBancParam.bgyml",
+    "BongoBongoStage.game__banc__GameBancParam.bgyml"
+   ]
+  },
+  {
+   "path": "CameraAnimation",
+   "description": "Cutscene and scripted camera paths (`Camera_<Scene>_<n>.camera.bfres`). No OOTRR reader.",
+   "format": "BFRES (Switch), zstd",
+   "source": "docs/knowledge/reference-nintendo-file-formats.md item 2",
+   "name": "default",
+   "count": 236,
+   "examples": [
+    "Camera_Dream_0000.camera.bfres.zs",
+    "Camera_Dream_0001.camera.bfres.zs",
+    "Camera_Dream_0002.camera.bfres.zs"
+   ]
+  },
+  {
+   "path": "Chemical",
+   "description": "The element system (fire, ice, electricity, explosions).",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Chemical/ElementParam",
+   "description": "Not checked: one file per element or blast (`FireLv3`, `BarrelBomb_ExplodeBlast`).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 8,
+   "examples": [
+    "BarrelBomb_ExplodeBlast.game__chm__ElementParam.bgyml",
+    "FireLv3.game__chm__ElementParam.bgyml",
+    "bomb_exp.game__chm__ElementParam.bgyml"
+   ]
+  },
+  {
+   "path": "Component",
+   "description": "Game-wide component parameters. Most component files live inside actor packs under the same `Component/` path; these are the shared ones.",
+   "source": "DevTools /api/graph/pack member lists",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Component/*",
+   "description": "One folder per component type (`AIScheduleParam`, `BSAParam`, `FoliageParam`, `LODParam`...); each file is one parameter set of that type.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 484,
+   "folders": [
+    "AIScheduleParam",
+    "BSAParam",
+    "FoliageInteractParam",
+    "FoliageParam",
+    "LODParam",
+    "PerceptionEmitterParam",
+    "PerceptionReceiverParam",
+    "SensorHitParam",
+    "XLink"
+   ],
+   "examples": [
+    "Animal_Cow.game__component__AIScheduleParam.bgyml",
+    "Animal_Cow_GerudoValley.game__component__AIScheduleParam.bgyml",
+    "Animal_Cow_LinkHouse.game__component__AIScheduleParam.bgyml"
+   ]
+  },
+  {
+   "path": "Component/Blackboard",
+   "description": "AI blackboard layouts (the named values an AI graph reads and writes).",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Component/Blackboard/BlackboardInfo",
+   "description": "Not checked: blackboard sets for map-wide AI (`DungeonRoom`, `MetaAIBase`).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 6,
+   "examples": [
+    "DungeonRoom.engine__component__BlackboardInfo.bgyml",
+    "MetaAIBase.engine__component__BlackboardInfo.bgyml",
+    "MetaAIEnemyCampNormal.engine__component__BlackboardInfo.bgyml"
+   ]
+  },
+  {
+   "path": "Component/Blackboard/BlackboardParamTable",
+   "description": "Blackboard key tables shared across actors (`Connectable`, `ConnectablePoint`...).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "source": "docs/knowledge/reference-ai-graph-data-edits.md",
+   "name": "default",
+   "count": 21,
+   "examples": [
+    "Connectable.engine__component__BlackboardParamTable.bgyml",
+    "ConnectablePoint.engine__component__BlackboardParamTable.bgyml",
+    "DungeonRoom.engine__component__BlackboardParamTable.bgyml"
+   ]
+  },
+  {
+   "path": "ELink2",
+   "description": "The effect link table: which effects each actor can emit, per event. An actor emits only effects listed under its own name.",
+   "format": "XLINK v0x22 (64-bit), zstd",
+   "source": "randomizer/game/src/elink.rs; .claude/skills/ai-graph-editing/SKILL.md",
+   "edited_by": "randomizer/core/src/difficulty/fx.rs",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "elink2.Product.110.belnk.zs"
+   ]
+  },
+  {
+   "path": "Effect",
+   "description": "Not checked: compiled effect setting files, named by hash (`<n>_<n>_<n>_<tag>.Nin_Ounce_NVN2.vsetb`).",
+   "format": "BYML v7, zstd",
+   "source": "randomizer/core/src/difficulty/fx.rs",
+   "name": "default",
+   "count": 1433,
+   "examples": [
+    "1668363661_3949112793_1261539663_C3C4_TT.Nin_Ounce_NVN2.vsetb.byml.zs",
+    "1668363661_3949112793_240882169_DC2_TT.Nin_Ounce_NVN2.vsetb.byml.zs",
+    "1668363661_3949112793_2901793494_DC1_TT.Nin_Ounce_NVN2.vsetb.byml.zs"
+   ]
+  },
+  {
+   "path": "Effect/Blur",
+   "description": "Not checked: blur settings for the player.",
+   "format": ".wbr.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Player.wbr.zs"
+   ]
+  },
+  {
+   "path": "Effect/Setting",
+   "description": "Effect settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Effect/Setting/EffectLimiterGroupList",
+   "description": "Not checked: caps on how many effects of a group play at once.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Default.engine__effect__EffectLimiterGroupList.bgyml"
+   ]
+  },
+  {
+   "path": "Env",
+   "description": "Not checked: the game scene environment (`GameScene.genvb`).",
+   "format": ".genvb.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "GameScene.Nin_Ounce_NVN2.genvb.zs"
+   ]
+  },
+  {
+   "path": "Env/StarData",
+   "description": "Not checked: night sky star positions.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "StarData.byml.zs"
+   ]
+  },
+  {
+   "path": "Event",
+   "description": "Events: dialogue, cutscenes, item scenes and their settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Event/EventFlow",
+   "description": "Event flows: branching scripts of actions and queries for dialogue, cutscenes, item gets and shops (`<Flow>.bfevfl`). A few `.byml.zs` timeline files sit beside them.",
+   "format": "BFEVFL, zstd",
+   "source": "randomizer/game/src/bfevfl.rs; CONTRIBUTING.md:133",
+   "edited_by": "110 files of randomizer/ (grep `\"Event/EventFlow`)",
+   "name": "flow",
+   "viewers": [
+    "#tab=romfs&sub=graph&g=evflow:{stem}"
+   ],
+   "count": 915,
+   "examples": [
+    "ActionGuide.bfevfl.zs",
+    "AllSage.bfevfl.zs",
+    "Animal_Cow.bfevfl.zs"
+   ]
+  },
+  {
+   "path": "Event/EventSetting",
+   "description": "Event settings: which flows each event loads and how it plays. The table of events itself is `RSDB/EventSetting`.",
+   "source": "randomizer/core/src/intro_skip.rs; CONTRIBUTING.md:133",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Event/EventSetting/EventSettingComponent",
+   "description": "Event setting parts, one folder per part type.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Event/EventSetting/EventSettingComponent/*",
+   "description": "Not checked: one folder per event setting part type (actor position, fade, camera...).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 266,
+   "folders": [
+    "ActorPosSetting",
+    "ActorStateSetting",
+    "EventPlayEnvSetting",
+    "ExceptionalActorSetting",
+    "GameEventBaseSetting",
+    "GameFunctionSetting",
+    "NonEventMemberSetting",
+    "PrioritySetting",
+    "SkipSetting",
+    "TraverseSetting"
+   ],
+   "examples": [
+    "ReturnFirstPosWhenEndFade.engine__event__ActorPosSetting.bgyml"
+   ]
+  },
+  {
+   "path": "Event/EventSetting/EventSettingComponentList",
+   "description": "Not checked: named lists of event setting parts that events reuse.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 109,
+   "examples": [
+    "AdditionalTraverseTimeline.engine__event__EventSettingComponentList.bgyml",
+    "AllHideEvent.engine__event__EventSettingComponentList.bgyml",
+    "AllHideEventForKaepora.engine__event__EventSettingComponentList.bgyml"
+   ]
+  },
+  {
+   "path": "Event/GameEventEffectSetting",
+   "description": "Not checked: effect rules during events.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 8,
+   "examples": [
+    "Default.game__event__GameEventEffectSetting.bgyml",
+    "DestructionInvisible.game__event__GameEventEffectSetting.bgyml",
+    "EnableLockOn.game__event__GameEventEffectSetting.bgyml"
+   ]
+  },
+  {
+   "path": "Event/GameEventSoundSetting",
+   "description": "Not checked: sound rules during events (which BGM and sounds keep playing).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 11,
+   "examples": [
+    "Default.game__event__GameEventSoundSetting.bgyml",
+    "ExceptSuspendInGameBgmAndUseEnviromentSEOnTimeline.game__event__GameEventSoundSetting.bgyml",
+    "ExceptSuspendInGameBgmOnTimeline.game__event__GameEventSoundSetting.bgyml"
+   ]
+  },
+  {
+   "path": "Event/Movie",
+   "description": "Pre-rendered cutscene videos (`Dm_<Scene>_<n>.webm`).",
+   "format": "WebM video",
+   "name": "default",
+   "count": 26,
+   "examples": [
+    "Dm_FinalBattle_0002.webm",
+    "Dm_HrlCastle_0045.webm",
+    "Dm_Kakariko_0025.webm"
+   ]
+  },
+  {
+   "path": "Event/ResidentEventList",
+   "description": "Not checked: events loaded at all times.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Default.engine__event__ResidentEventList.bgyml"
+   ]
+  },
+  {
+   "path": "Foliage",
+   "description": "Grass, plants, moss, stones and trees placed procedurally on terrain.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Foliage/*",
+   "description": "One folder per foliage resource type (`ResFlower`, `ResShootLeaf`, `ResTurf`...); one parameter file per plant.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "source": "Not checked: from the folder names.",
+   "name": "param",
+   "count": 1040,
+   "folders": [
+    "ResFlower",
+    "ResFoliageScene",
+    "ResForest",
+    "ResForestList",
+    "ResMoss",
+    "ResMossList",
+    "ResNodeTreeShootBranch",
+    "ResNodeTreeShootLeaf",
+    "ResShapeParamExtra_ShootBranch",
+    "ResShapeParamExtra_ShootLeaf",
+    "ResShootBranch",
+    "ResShootLeaf",
+    "ResShootLeafUndergrowth",
+    "ResShootLeafUndergrowthList",
+    "ResStone",
+    "ResStoneList",
+    "ResTexArray",
+    "ResTexName",
+    "ResTurf",
+    "ResTurfList"
+   ],
+   "examples": [
+    "Land_Gerudo_Plant_C_01.game__foliage__ResFlower.bgyml",
+    "Land_Graveyard_Plants_A_07.game__foliage__ResFlower.bgyml",
+    "Land_HrlCastle_Plant_A_01.game__foliage__ResFlower.bgyml"
+   ]
+  },
+  {
+   "path": "Foliage/ImpostorInfo",
+   "description": "Not checked: far-distance stand-ins for trees.",
+   "format": "foliage node tree, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 3,
+   "examples": [
+    "LowTreeShootBranch.flnt.zs",
+    "LowTreeShootLeaf.flnt.zs",
+    "OrnamentShootLeaf.flnt.zs"
+   ]
+  },
+  {
+   "path": "Foliage/NodeTreeShootBranch",
+   "description": "Not checked: branch node trees per plant model.",
+   "format": "foliage node tree, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 45,
+   "examples": [
+    "Land_Gerudo_Plant_A_01.foliage.flnt.zs",
+    "Land_Gerudo_Plant_C_01.foliage.flnt.zs",
+    "Land_HrlCastle_Plant_A_01.foliage.flnt.zs"
+   ]
+  },
+  {
+   "path": "Foliage/NodeTreeShootLeaf",
+   "description": "Not checked: leaf node trees per plant model.",
+   "format": "foliage node tree, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 101,
+   "examples": [
+    "Land_Gerudo_Plant_A_01.foliage.flnt.zs",
+    "Land_GreatFairyFountain_Plant_A_01.foliage.flnt.zs",
+    "Land_HrlCastle_Plant_A_01.foliage.flnt.zs"
+   ]
+  },
+  {
+   "path": "Foliage/Placement",
+   "description": "Foliage placement.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Foliage/Placement/Scene",
+   "description": "One folder per scene.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Foliage/Placement/Scene/*",
+   "description": "Not checked: where moss, stones and plants are scattered in one scene (`<Area>.<Map>.<Kind>.flnt`).",
+   "format": "foliage node tree, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 304,
+   "folders": [
+    "BottomOfTheWell",
+    "DeathMountainCrater",
+    "DeathMountainTrail",
+    "DesertColossus",
+    "DodongoCavern",
+    "DreamWorld",
+    "FireTemple",
+    "ForestTemple",
+    "GanonCastle",
+    "GerudoFortress",
+    "GerudoTrainingGround",
+    "GerudoValley",
+    "GoronCity",
+    "Graveyard",
+    "HountedWasteland",
+    "HyruleCastle",
+    "HyruleField",
+    "IceCavern",
+    "InsideGanonCastle",
+    "InsideJabuJabuBelly",
+    "InsideTheDekuTree",
+    "KakarikoVillage",
+    "KokiriForest",
+    "LostWood",
+    "Market",
+    "SacredForestMeadow",
+    "ShadowTemple",
+    "SpiritTemple",
+    "WaterTemple",
+    "ZoraDomain",
+    "ZoraFountain",
+    "ZoraRiver"
+   ],
+   "examples": [
+    "BottomOfTheWell.BottomOfTheWell.Moss.flnt.zs",
+    "BottomOfTheWell.BottomOfTheWell.Stone.flnt.zs",
+    "BottomOfTheWell.BottomOfTheWell.Undergrowth4.flnt.zs"
+   ]
+  },
+  {
+   "path": "Font2",
+   "description": "Fonts per language (`Font_<Lang>.bfarc`).",
+   "format": "font archive, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 5,
+   "examples": [
+    "Font.Product.100.Nin_Ounce_NVN2.bfarc.zs",
+    "Font_CNzh.Product.100.Nin_Ounce_NVN2.bfarc.zs",
+    "Font_EUru.Product.100.Nin_Ounce_NVN2.bfarc.zs"
+   ]
+  },
+  {
+   "path": "Font2/Scalable",
+   "description": "Not checked: scalable font sources (OpenType and TrueType subsets).",
+   "format": ".bfotf.zs (no OOTRR codec); .bfttf.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 29,
+   "examples": [
+    "A-OTF-UDShinGoPr6N-Light_subset.Nin_Ounce_NVN2.bfotf.zs",
+    "A-OTF-UDShinGoPr6N-Regular_subset.Nin_Ounce_NVN2.bfotf.zs",
+    "AsiaKATST-M.Nin_Ounce_NVN2.bfttf.zs"
+   ]
+  },
+  {
+   "path": "Game",
+   "description": "Game-wide game-logic settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Game/*",
+   "description": "One folder per setting type (`AdjacentRoomsInfo`, `EnemyMuseumTable`, `MapIconInfo`, `VolumeStatsAABB`...); some have one file, some one file per map.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "source": "Not checked: from the folder names.",
+   "name": "param",
+   "count": 207,
+   "folders": [
+    "AdjacentRoomsInfo",
+    "AmiiboSetting",
+    "BakeSceneLayerConfig",
+    "CompleteGameDataParam",
+    "EnemyMuseumTable",
+    "GameDataGlobalParam",
+    "GameSpStepRateMgrParam",
+    "LocationalLightAmplifierSetting",
+    "MapCaptureInfo",
+    "MapIconInfo",
+    "MapMenuInfo",
+    "VolumeStatsAABB"
+   ],
+   "examples": [
+    "BottomOfTheWell.game__AdjacentRoomsInfo.bgyml",
+    "CrumblingGanonCastle.game__AdjacentRoomsInfo.bgyml",
+    "DodongoCavern.game__AdjacentRoomsInfo.bgyml"
+   ]
+  },
+  {
+   "path": "Game/BSA",
+   "description": "Game-wide BSA containers.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Game/BSA/ActionSeqContainer",
+   "description": "Not checked: shared enemy action sequences (`EnemyBase_LandBattle`, `EnemyBase_Wander`).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 4,
+   "examples": [
+    "EnemyBase_LandBattle.game__bsa__ActionSeqContainer.bgyml",
+    "EnemyBase_Wander.game__bsa__ActionSeqContainer.bgyml",
+    "NpcAviator_MoveTo.game__bsa__ActionSeqContainer.bgyml"
+   ]
+  },
+  {
+   "path": "Game/UI",
+   "description": "UI game settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Game/UI/StaffRoll",
+   "description": "Staff roll.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Game/UI/StaffRoll/StaffRollSetTable",
+   "description": "Not checked: the credits roll layout.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "StaffRoll.game__ui__StaffRollSetTable.bgyml"
+   ]
+  },
+  {
+   "path": "GameBalance",
+   "description": "Balance parameters.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "GameBalance/AttackParam",
+   "description": "Not checked: the base explosion attack.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "ExplosionBase.game__gamebalance__AttackParam.bgyml"
+   ]
+  },
+  {
+   "path": "GameData",
+   "description": "`GameDataList`: every save flag and value the game keeps (Bool, Int, String, ...), with reset rules and save slots. The `.revision.txt` beside it is its version.",
+   "format": "BYML v7, zstd",
+   "source": "randomizer/game/src/flags_build.rs:13",
+   "edited_by": "randomizer/game/src/flags_build.rs",
+   "name": "default",
+   "viewers": [
+    "#tab=romfs&sub=flags"
+   ],
+   "count": 2,
+   "examples": [
+    "GameDataList.Product.110.byml.zs",
+    "GameDataList.Product.110.revision.txt"
+   ]
+  },
+  {
+   "path": "GameParameter",
+   "description": "Game-wide parameter tables. Per-actor `GameParameter/` files live inside actor packs.",
+   "source": "DevTools /api/graph/pack member lists",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "GameParameter/*",
+   "description": "One folder per parameter type (`DropGlobalParam`, `EnemyGlobalParam`, `ConditionMasterParam`...), usually one global file each.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 30,
+   "folders": [
+    "ConditionMasterParam",
+    "DropGlobalParam",
+    "ElasticBodyParam",
+    "EnemyGlobalParam",
+    "EventGlobalParam",
+    "FoliageLikeBoneModifierParam",
+    "GameOverEventList",
+    "GameParameterTable",
+    "GamePhysicsGlobalParam",
+    "GetDemoParam",
+    "HorseGlobalParam",
+    "ImpulseGlobalSetting",
+    "KnockBackParam",
+    "MelodyScoreBook",
+    "NaviMgrGlobalParam",
+    "OrderedBranchList",
+    "ScarecrowSongForEndingInfoSet",
+    "WmGlobalParam"
+   ],
+   "examples": [
+    "GlobalGameParameterTable.game__condition__ConditionMasterParam.bgyml"
+   ]
+  },
+  {
+   "path": "Layout2Shader",
+   "description": "Not checked: the shader used by UI layouts.",
+   "format": "shader archive, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "MergeShader.Product.100.Nin_Ounce_NVN2.bfsha.zs"
+   ]
+  },
+  {
+   "path": "Lib",
+   "description": "Engine library resources.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Lib/Terrain",
+   "description": "Not checked: terrain engine resources.",
+   "format": "SARC, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "tera_resource.Nin_Ounce_NVN2.release.sarc.zs"
+   ]
+  },
+  {
+   "path": "Lib/agl",
+   "description": "Not checked: AGL graphics library resources.",
+   "format": "SARC, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "agl_resource.Nin_Ounce_NVN2.release.sarc.zs"
+   ]
+  },
+  {
+   "path": "Lib/gsys",
+   "description": "Not checked: gsys renderer resources.",
+   "format": "SARC, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "gsys_resource.Nin_Ounce_NVN2.release.sarc.zs"
+   ]
+  },
+  {
+   "path": "Life",
+   "description": "Damage and health rules.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Life/DamageGlobalParam",
+   "description": "Not checked: global damage settings.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Default.game__life__DamageGlobalParam.bgyml"
+   ]
+  },
+  {
+   "path": "Life/DamageParameters",
+   "description": "Not checked: default damage tables for animals and enemies.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 2,
+   "examples": [
+    "AnimalDefault.game__life__DamageParameters.bgyml",
+    "Enemy_Default.game__life__DamageParameters.bgyml"
+   ]
+  },
+  {
+   "path": "Life/EntityMaterialDamageSettings",
+   "description": "Not checked: damage by material.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Default.game__life__EntityMaterialDamageSettings.bgyml"
+   ]
+  },
+  {
+   "path": "Logic",
+   "description": "Map logic graphs: one `.logic.module.ainb` per logic module that a map's `AiGroups` binds to actors (switches, doors, counters, kill rooms, chests). Name: `<Map>_Level_Room_<nn>_Prefab_<hash>` or `<Gimmick>_Prefab_<hash>`.",
+   "format": "AINB v0x408 node graph, uncompressed",
+   "source": "randomizer/core/src/difficulty/gates.rs:22; randomizer/core/src/enemy_rando/swap_miniboss.rs:28",
+   "edited_by": "45 files of randomizer/ (grep `\"Logic/`)",
+   "name": "logic_prefab",
+   "viewers": [
+    "#tab=romfs&sub=graph&g=seq:{path}"
+   ],
+   "count": 1822,
+   "examples": [
+    "AFKProtectionArea_Prefab_9e14.logic.module.ainb",
+    "AFKProtectionArea_SpawnOnly_Prefab_4040.logic.module.ainb",
+    "AppearPierre_GerudoTrainingGround_Prefab_d0bb.logic.module.ainb"
+   ]
+  },
+  {
+   "path": "Logic/FileEntry",
+   "description": "Not checked: index of logic graph files.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "FileEntry.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "Logic/NodeDefinition",
+   "description": "Node class definitions for logic graphs.",
+   "format": "BYML v7, zstd",
+   "source": ".claude/skills/ai-graph-editing/SKILL.md",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Node.Product.111.aidefn.byml.zs"
+   ]
+  },
+  {
+   "path": "Mals",
+   "description": "All game text: one archive per language (`<Lang>.Product.110.sarc.zs`, e.g. `USen` = US English), each holding MSBT files (540 for `USen`).",
+   "format": "SARC of MSBT, zstd",
+   "source": "docs/knowledge/reference-nintendo-file-formats.md item 3; randomizer/game/src/msbt.rs",
+   "edited_by": "10 files of randomizer/ (grep `\"Mals/`), e.g. randomizer/core/src/hints.rs",
+   "name": "language",
+   "count": 16,
+   "examples": [
+    "CNzh.Product.110.sarc.zs",
+    "EUde.Product.110.sarc.zs",
+    "EUen.Product.110.sarc.zs"
+   ]
+  },
+  {
+   "path": "Model",
+   "description": "Models and skeletal animations (`<Model>.<Model>.bfres`, `<Model>_Animation.anim.bfres`). The `.mc` files: Not checked.",
+   "format": "BFRES (Switch), zstd",
+   "source": "randomizer/game/src/bfres.rs (materials only)",
+   "edited_by": "16 files of randomizer/ (grep `\"Model/`)",
+   "name": "default",
+   "count": 7896,
+   "examples": [
+    "Animal_Butterfly.Animal_Butterfly.bfres.zs",
+    "Animal_Butterfly_Animation.anim.bfres.zs",
+    "Animal_Cat.Animal_Cat.bfres.zs"
+   ]
+  },
+  {
+   "path": "Movie",
+   "description": "Video player data.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Movie/Ndve",
+   "description": "Not checked: video decoder sequence data.",
+   "format": ".dat.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Ndve-Nvn2-vid_seq5.dat.zs"
+   ]
+  },
+  {
+   "path": "Pack",
+   "description": "Packs: SARC archives that load as one. `Actor/` holds one per actor type; the 12 loose packs are game-wide (`ResidentCommon`, `Bootup`, `AI.Global`...). `ZsDic.pack.zs` holds the zstd dictionaries every other `.zs` file needs.",
+   "format": "SARC, zstd",
+   "source": "ootrr-devtools devtools/src/files.rs:67-77 (dictionaries)",
+   "name": "default",
+   "count": 12,
+   "examples": [
+    "AI.Global.Product.111.pack.zs",
+    "AIScheduleParam.pack.zs",
+    "Bootup.Nin_Ounce_NVN2.pack.zs"
+   ]
+  },
+  {
+   "path": "Pack/Actor",
+   "description": "One pack per actor type (8,373), named by the actor (`Gyaml`) that map files place. A pack holds the actor's `Actor/<name>.engine__actor__ActorParam.bgyml` (the root, which can inherit through `$parent`), `Component/`, `AI/` graphs, `BSA/`, `Phive/`, `Drop/`, `GameParameter/` and more (171 files for `Enemy_Tektite_Red`). Prefixes: `Land_` 5,329, `Obj_` 997, `Npc_` 379, `EftLoc_` 362, `Enemy_` 341, `Item_` 139.",
+   "format": "SARC, zstd with the Pack dictionary (id 4)",
+   "source": "randomizer/core/src/custom_enemies/pack.rs:31-53; randomizer/core/src/pickup_pack.rs:22",
+   "edited_by": "62 files of randomizer/ (grep `\"Pack/Actor/`); custom enemies randomizer/core/src/custom_enemies/",
+   "name": "actor",
+   "viewers": [
+    "#tab=romfs&sub=graph&g=kind:{stem}",
+    "#tab=data&sub=kinds&q={stem}"
+   ],
+   "count": 8373,
+   "examples": [
+    "3DUICamera.pack.zs",
+    "AbilityChangeAreaForSceneChange.pack.zs",
+    "AgonyStoneReactArea.pack.zs"
+   ]
+  },
+  {
+   "path": "Perception",
+   "description": "Perception (sight, hearing) settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Perception/GlobalSetting",
+   "description": "Not checked: global perception defaults.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Default.game__perception__GlobalSetting.bgyml"
+   ]
+  },
+  {
+   "path": "Phive",
+   "description": "Phive physics: collision shapes, navigation meshes, cloth, ragdolls. OOTRR reads collision for ground heights; it has no Phive writer.",
+   "source": "randomizer/core/src/difficulty/ground.rs",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Phive/*",
+   "description": "One folder per physics parameter type (`ControllerSetParam`, `ShapeParam`, `RigidBodyEntityParam`...).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 111,
+   "folders": [
+    "ControllerSetParam",
+    "RigidBodyControllerEntityParam",
+    "RigidBodyControllerSensorParam",
+    "RigidBodyEntityParam",
+    "RigidBodySensorParam",
+    "ShapeParam",
+    "VolumeStatsPresenceSettingParam"
+   ],
+   "examples": [
+    "DgnObj_Hrl_Box2x2x4Top_01.phive__ControllerSetParam.bgyml",
+    "Land_HrlField_GerudoEntrance_A_01.phive__ControllerSetParam.bgyml",
+    "Land_HrlField_GerudoMatsuCliff_A_01.phive__ControllerSetParam.bgyml"
+   ]
+  },
+  {
+   "path": "Phive/Cloth",
+   "description": "Not checked: cloth simulation per model.",
+   "format": "Phive cloth (no OOTRR codec)",
+   "name": "default",
+   "count": 171,
+   "examples": [
+    "Animal_Cow.Nin_Ounce_NVN2.bphcl",
+    "Animal_Horse_Epona_Adult.Nin_Ounce_NVN2.bphcl",
+    "Animal_Horse_Epona_Child.Nin_Ounce_NVN2.bphcl"
+   ]
+  },
+  {
+   "path": "Phive/NavMesh",
+   "description": "Navigation meshes per stage (where AI can walk).",
+   "format": "Phive navmesh, zstd (no OOTRR codec)",
+   "source": "Not checked: from the extension `.bphnm`.",
+   "name": "default",
+   "count": 78,
+   "examples": [
+    "BarinadeStage.Nin_Ounce_NVN2.bphnm.zs",
+    "BigOctoStage.Nin_Ounce_NVN2.bphnm.zs",
+    "BongoBongoStage.Nin_Ounce_NVN2.bphnm.zs"
+   ]
+  },
+  {
+   "path": "Phive/Ragdoll",
+   "description": "Ragdolls.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Phive/Ragdoll/Reaction",
+   "description": "Not checked: ragdoll reactions for enemies.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 3,
+   "examples": [
+    "EnemyBase_FullDynamic_List.phive__RagdollReactionParam.bgyml",
+    "EnemyBase_SmallDamage_List.phive__RagdollReactionParam.bgyml",
+    "Enemy_Common_FullDynamic.phive__RagdollReactionParam.bgyml"
+   ]
+  },
+  {
+   "path": "Phive/Ragdoll/Structure",
+   "description": "Not checked: ragdoll skeletons for enemies.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 2,
+   "examples": [
+    "EnemyBase.phive__RagdollStructureParam.bgyml",
+    "Enemy_Common.phive__RagdollStructureParam.bgyml"
+   ]
+  },
+  {
+   "path": "Phive/Shape",
+   "description": "Collision shapes.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Phive/Shape/Dcc",
+   "description": "Collision shape per model part (`<Model>__Physical.bphsh`).",
+   "format": "Phive shape, zstd (no OOTRR codec)",
+   "source": "Not checked: from the names.",
+   "name": "default",
+   "count": 5877,
+   "examples": [
+    "CmnTex_Map_CityPropsA_Candelabra_A_01__Physical.Nin_Ounce_NVN2.bphsh.zs",
+    "CmnTex_Map_CityPropsSet_Candle_Candelabra_B_01__Physical.Nin_Ounce_NVN2.bphsh.zs",
+    "CmnTex_Map_CityPropsSet_Candle_Candelabra_C_01__Physical.Nin_Ounce_NVN2.bphsh.zs"
+   ]
+  },
+  {
+   "path": "Phive/StaticCompoundBody",
+   "description": "Static map collision, one folder per area.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Phive/StaticCompoundBody/*",
+   "description": "Static collision of one area, in tiles for large areas (`<Area>[_X_Z].bphsc`).",
+   "format": "Phive static compound, zstd (read by randomizer/core/src/difficulty/ground.rs)",
+   "source": "randomizer/core/src/difficulty/ground.rs",
+   "name": "default",
+   "count": 1772,
+   "folders": [
+    "BottomOfTheWell",
+    "DeathMountainCrater",
+    "DeathMountainTrail",
+    "DesertColossus",
+    "DodongoCavern",
+    "DreamWorld",
+    "FireTemple",
+    "ForestTemple",
+    "GanonCastle",
+    "GerudoFortress",
+    "GerudoTrainingGround",
+    "GerudoValley",
+    "GoronCity",
+    "Graveyard",
+    "HountedWasteland",
+    "HyruleCastle",
+    "HyruleField",
+    "IceCavern",
+    "InsideGanonCastle",
+    "InsideJabuJabuBelly",
+    "InsideTheDekuTree",
+    "KakarikoVillage",
+    "KokiriForest",
+    "LostWood",
+    "Market",
+    "SacredForestMeadow",
+    "SageRoom",
+    "ShadowTemple",
+    "SpiritTemple",
+    "WaterTemple",
+    "ZoraDomain",
+    "ZoraFountain",
+    "ZoraRiver"
+   ],
+   "examples": [
+    "BottomOfTheWell.Nin_Ounce_NVN2.bphsc.zs"
+   ]
+  },
+  {
+   "path": "Phive/StitchedNavMesh",
+   "description": "Hyrule Field's navigation mesh in 256 tiles per variant.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Phive/StitchedNavMesh/HyruleField_Adult",
+   "description": "Hyrule Field, adult, navmesh tiles (`X<x>_Z<z>.bphnm`).",
+   "format": "Phive navmesh, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 256,
+   "examples": [
+    "X0_Z0.Nin_Ounce_NVN2.bphnm.zs",
+    "X0_Z1.Nin_Ounce_NVN2.bphnm.zs",
+    "X0_Z10.Nin_Ounce_NVN2.bphnm.zs"
+   ]
+  },
+  {
+   "path": "Phive/StitchedNavMesh/HyruleField_Adult_WithLakeHyliaDrained",
+   "description": "Hyrule Field, adult with Lake Hylia drained, navmesh tiles.",
+   "format": "Phive navmesh, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 256,
+   "examples": [
+    "X0_Z0.Nin_Ounce_NVN2.bphnm.zs",
+    "X0_Z1.Nin_Ounce_NVN2.bphnm.zs",
+    "X0_Z10.Nin_Ounce_NVN2.bphnm.zs"
+   ]
+  },
+  {
+   "path": "Phive/StitchedNavMesh/HyruleField_Child",
+   "description": "Hyrule Field, child, navmesh tiles.",
+   "format": "Phive navmesh, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 256,
+   "examples": [
+    "X0_Z0.Nin_Ounce_NVN2.bphnm.zs",
+    "X0_Z1.Nin_Ounce_NVN2.bphnm.zs",
+    "X0_Z10.Nin_Ounce_NVN2.bphnm.zs"
+   ]
+  },
+  {
+   "path": "Phive/VolumeStats",
+   "description": "Volume statistics per area.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Phive/VolumeStats/*",
+   "description": "Not checked: volume statistics of one area's physics, with a source parameter file.",
+   "format": "Phive volume stats, zstd (no OOTRR codec); BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 2064,
+   "folders": [
+    "BottomOfTheWell",
+    "DeathMountainCrater",
+    "DeathMountainTrail",
+    "DesertColossus",
+    "DodongoCavern",
+    "DreamWorld",
+    "FireTemple",
+    "ForestTemple",
+    "GanonCastle",
+    "GerudoFortress",
+    "GerudoTrainingGround",
+    "GerudoValley",
+    "GoronCity",
+    "Graveyard",
+    "HountedWasteland",
+    "HyruleCastle",
+    "HyruleField",
+    "IceCavern",
+    "InsideGanonCastle",
+    "InsideJabuJabuBelly",
+    "InsideTheDekuTree",
+    "KakarikoVillage",
+    "KokiriForest",
+    "LostWood",
+    "Market",
+    "SacredForestMeadow",
+    "ShadowTemple",
+    "SpiritTemple",
+    "WaterTemple",
+    "ZoraDomain",
+    "ZoraFountain",
+    "ZoraRiver"
+   ],
+   "examples": [
+    "BottomOfTheWell.bpvsts.zs",
+    "BottomOfTheWell.phive__VolumeStatsSourceParam.bgyml",
+    "BottomOfTheWell_presence_Blow_Ocarina_False.bpvsts.zs"
+   ]
+  },
+  {
+   "path": "PreComputedCulling",
+   "description": "Pre-computed visibility (what can be seen from where), per map.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "PreComputedCulling/*",
+   "description": "Not checked: culling boxes of one map (`Boxes.bbox`).",
+   "format": "culling boxes, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 51,
+   "folders": [
+    "BottomOfTheWell",
+    "CrumblingGanonCastle",
+    "DeathMountainCrater_Adult",
+    "DeathMountainCrater_Child",
+    "DeathMountainTrail_Adult",
+    "DeathMountainTrail_Child",
+    "DesertColossus_Adult",
+    "DesertColossus_Child",
+    "DodongoCavern",
+    "FireTemple",
+    "ForestTemple",
+    "GanonCastle",
+    "GerudoFortress_Adult",
+    "GerudoTrainingGround",
+    "GerudoValley_Adult",
+    "GerudoValley_Child",
+    "GoronCity_Adult",
+    "GoronCity_Child",
+    "Graveyard_Adult",
+    "Graveyard_Child",
+    "HountedWasteland_Adult",
+    "HountedWasteland_Child",
+    "HyruleCastle",
+    "HyruleField_Adult",
+    "HyruleField_Child",
+    "IceCavern",
+    "InsideGanonCastle",
+    "InsideJabuJabuBelly",
+    "InsideTheDekuTree",
+    "KakarikoVillage_Adult",
+    "KakarikoVillage_Adult_Alternative",
+    "KakarikoVillage_Child",
+    "KokiriForest_Adult",
+    "KokiriForest_Child",
+    "LostWood_Adult",
+    "LostWood_Child",
+    "Market_Adult",
+    "Market_Child",
+    "SacredForestMeadow_Adult",
+    "SacredForestMeadow_Child",
+    "ShadowTemple",
+    "SpiritTemple",
+    "SpiritTemple_Adult",
+    "WaterTemple",
+    "ZoraDomain_Adult",
+    "ZoraDomain_Adult_Alternative",
+    "ZoraDomain_Child",
+    "ZoraFountain_Adult",
+    "ZoraFountain_Child",
+    "ZoraRiver_Adult",
+    "ZoraRiver_Child"
+   ],
+   "examples": [
+    "Boxes.bbox.zs"
+   ]
+  },
+  {
+   "path": "PreComputedCulling/RuntimeId",
+   "description": "Not checked: culling data per runtime id (35,313 files named by a 64-bit hex id).",
+   "format": "culling, zstd (no OOTRR codec)",
+   "name": "default",
+   "count": 35313,
+   "examples": [
+    "00022e31a5cb1cfe.bcul.zs",
+    "0005ded54b021dea.bcul.zs",
+    "00065554c14f1e02.bcul.zs"
+   ]
+  },
+  {
+   "path": "RSDB",
+   "description": "Resource databases: game-wide tables, one row per actor, event, location... (`ActorInfo`, `GameActorInfo`, `PouchActorInfo`, `EventSetting`, `Location`, `Tag`...). `ActorInfo` holds per-actor engine values such as `InstanceHeapSize`.",
+   "format": "BYML v7, zstd (`.rstbl.byml.zs`)",
+   "source": "randomizer/core/src/pickup_pack/rows.rs:6-20",
+   "edited_by": "16 files of randomizer/ (grep `\"RSDB/`), e.g. randomizer/core/src/pickup_pack/rows.rs",
+   "name": "rstbl",
+   "count": 20,
+   "examples": [
+    "ActorInfo.Product.111.rstbl.byml.zs",
+    "Challenge.Product.111.rstbl.byml.zs",
+    "DungeonParam.Product.111.rstbl.byml.zs"
+   ]
+  },
+  {
+   "path": "Reaction",
+   "description": "Reaction tables.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Reaction/TableParam",
+   "description": "Not checked: effects on landing, floating in water and similar reactions.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 7,
+   "examples": [
+    "RagdollLandEffect.engine__reaction__TableParam.bgyml",
+    "WaterFloatDownEffect.engine__reaction__TableParam.bgyml",
+    "WaterFloatDownSound.engine__reaction__TableParam.bgyml"
+   ]
+  },
+  {
+   "path": "Rumble",
+   "description": "Not checked: controller rumble patterns.",
+   "format": "SARC, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Common.bnvib.sarc.zs"
+   ]
+  },
+  {
+   "path": "SLink2",
+   "description": "The sound link table: which sounds each actor plays, per event.",
+   "format": "XLINK v0x22 (64-bit), zstd",
+   "source": "randomizer/cosmetics/src/slink.rs:44",
+   "edited_by": "randomizer/cosmetics/src/slink.rs",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "slink2.Product.111.bslnk.zs"
+   ]
+  },
+  {
+   "path": "Scene",
+   "description": "Scene settings (`FormalScene` is the main game scene).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "FormalScene.engine__scene__SceneParam.bgyml"
+   ]
+  },
+  {
+   "path": "Scene/Component",
+   "description": "Scene components.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Scene/Component/*",
+   "description": "Not checked: one folder per scene component type (e.g. `AutoPlacementMgrParam`: automatic spawns such as Guay flocks per area).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 39,
+   "folders": [
+    "AutoPlacementMgrParam",
+    "DungeonParam",
+    "EnvAnimalMgrParam",
+    "GlobalGameParameterTableParam",
+    "ResidentActorMgrParam"
+   ],
+   "examples": [
+    "Enemy_Guay_DesertColossus_Adult.game__scene__AutoPlacementMgrParam.bgyml",
+    "Enemy_Guay_DesertColossus_Child.game__scene__AutoPlacementMgrParam.bgyml",
+    "Enemy_Guey_HyruleField_Adult.game__scene__AutoPlacementMgrParam.bgyml"
+   ]
+  },
+  {
+   "path": "Sequence",
+   "description": "Game-wide sequence graphs: the top-level state machines of the game (`Retry`, `AfterChangeBanc`, `ActionGuide`...).",
+   "format": "AINB v0x408 node graph, uncompressed",
+   "source": ".claude/skills/ai-graph-editing/SKILL.md; randomizer/core/src/ainb/start.rs",
+   "edited_by": "9 files of randomizer/ (grep `\"Sequence/`)",
+   "name": "graph",
+   "viewers": [
+    "#tab=romfs&sub=graph&g=seq:{path}"
+   ],
+   "count": 108,
+   "examples": [
+    "ActionGuide.module.ainb",
+    "AfterChangeBanc.module.ainb",
+    "AfterEvent.module.ainb"
+   ]
+  },
+  {
+   "path": "Sequence/FileEntry",
+   "description": "Not checked: index of sequence graph files.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "FileEntry.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "Sequence/NodeDefinition",
+   "description": "Node class definitions for sequence graphs.",
+   "format": "BYML v7, zstd",
+   "source": ".claude/skills/ai-graph-editing/SKILL.md",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Node.Product.111.aidefn.byml.zs"
+   ]
+  },
+  {
+   "path": "Sequence/SequenceParam",
+   "description": "Not checked: which sequence graph the main scene starts.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "FormalScene.engine__component__SequenceRef.bgyml"
+   ]
+  },
+  {
+   "path": "Shader",
+   "description": "Not checked: compiled shaders and shader archives.",
+   "format": "shader archive, zstd (no OOTRR codec); SARC, zstd; BFRES (Switch), zstd",
+   "name": "default",
+   "count": 6,
+   "examples": [
+    "ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs",
+    "ExternalBinaryString.bfres.zs",
+    "Foliage.Product.110.product.Nin_Ounce_NVN2.bfsha.zs"
+   ]
+  },
+  {
+   "path": "Sound",
+   "description": "Sound: banks, streams, sound links, settings. `Product.111.alto__AltoConfig.bgyml` is the audio engine config.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Product.111.alto__AltoConfig.bgyml"
+   ]
+  },
+  {
+   "path": "Sound/Attenuation",
+   "description": "Not checked: distance fall-off curves.",
+   "format": ".baatarc.zs (no OOTRR codec)",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "SPLAttenuation.Product.111.baatarc.zs"
+   ]
+  },
+  {
+   "path": "Sound/Bgm",
+   "description": "Not checked: the background music table.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "bgm.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "Sound/ChoiceAsset",
+   "description": "Not checked: sound choices by surface or condition (`SE_<Thing>_<Surface>.casset`).",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 169,
+   "examples": [
+    "SE_ArrowBundle_Large_Land.casset.byml.zs",
+    "SE_ArrowBundle_Mid_Land.casset.byml.zs",
+    "SE_ArrowBundle_Small_Land.casset.byml.zs"
+   ]
+  },
+  {
+   "path": "Sound/Effect",
+   "description": "Sound effect settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Sound/Effect/GroundMissingValueCheckerSetting",
+   "description": "Not checked: fallback for missing ground sound values.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "GroundMissingValueCheckerSetting.game__sound__GroundMissingValueCheckerSetting.bgyml"
+   ]
+  },
+  {
+   "path": "Sound/Effect/ReverbParamSnapshot",
+   "description": "Not checked: reverb snapshot (Temple of Time).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "TempleOfTime.game__sound__ReverbParamSnapshot.bgyml"
+   ]
+  },
+  {
+   "path": "Sound/Env",
+   "description": "Environment sound settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "Sound/Env/*",
+   "description": "Not checked: one folder per environment sound setting (bushes, water...).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 7,
+   "folders": [
+    "EnvSoundBushSetting",
+    "EnvSoundFoliageContactSetting",
+    "EnvSoundForestInsectSetting",
+    "EnvSoundGrassSetting",
+    "EnvSoundRainSetting",
+    "EnvSoundShadeInsectSetting",
+    "EnvWaterObjSetting"
+   ],
+   "examples": [
+    "EnvSoundBushSetting.game__sound__EnvSoundBushSetting.bgyml"
+   ]
+  },
+  {
+   "path": "Sound/GroundControlActorSoundPlaySetting",
+   "description": "Not checked: per-actor ground sound settings, named by a 64-bit hash.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 35,
+   "examples": [
+    "10075864240706441486.game__component__GroundControlActorSoundPlaySetting.bgyml",
+    "10537572499324553631.game__component__GroundControlActorSoundPlaySetting.bgyml",
+    "11552486837627878651.game__component__GroundControlActorSoundPlaySetting.bgyml"
+   ]
+  },
+  {
+   "path": "Sound/Group",
+   "description": "Not checked: sound group settings.",
+   "format": ".bagst.zs (no OOTRR codec); BYML v7, zstd",
+   "name": "default",
+   "count": 2,
+   "examples": [
+    "GroupSetting.Product.100.bagst.zs",
+    "GroupSetting.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "Sound/Resource",
+   "description": "Sound banks (BARS), one per actor or scene, holding sound metadata and short sounds.",
+   "format": "BARS, zstd",
+   "source": "randomizer/cosmetics/src/music_pack/bank.rs",
+   "edited_by": "randomizer/cosmetics/src/music_pack/, randomizer/cosmetics/src/sfx.rs",
+   "name": "default",
+   "count": 1152,
+   "examples": [
+    "Animal_ButterflyToFairy.bars.zs",
+    "Animal_Butterfly_Minigame.bars.zs",
+    "Animal_Cow.bars.zs"
+   ]
+  },
+  {
+   "path": "Sound/Resource/Stream",
+   "description": "Streamed audio: music and long sounds (`BGM_<Name>.bwav`).",
+   "format": "BWAV",
+   "source": "randomizer/cosmetics/src/music_pack/bwav.rs",
+   "edited_by": "randomizer/cosmetics/src/music_pack/",
+   "name": "default",
+   "count": 18652,
+   "examples": [
+    "BGM_Appear.bwav",
+    "BGM_BottomOfTheWell.bwav",
+    "BGM_Dm_DeathMtTrail_0025.bwav"
+   ]
+  },
+  {
+   "path": "Sound/ResourceListPack",
+   "description": "Not checked: list of sound banks.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "BarslistPack.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "Sound/Shape",
+   "description": "Not checked: sound emitter shapes per actor.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 124,
+   "examples": [
+    "Animal_Fish_Bass.alto__ShapeParamList.bgyml",
+    "BeamosBeam.alto__ShapeParamList.bgyml",
+    "DungeonBossVolvagia_FireBreath.alto__ShapeParamList.bgyml"
+   ]
+  },
+  {
+   "path": "System",
+   "description": "System files: the resource size table, heap sizes, address table, graphics settings. `RegionLangMask.txt` lists languages per region.",
+   "format": "text",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "RegionLangMask.txt"
+   ]
+  },
+  {
+   "path": "System/AddressTable",
+   "description": "Not checked: address table of resources.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Product.111.Nin_Ounce_NVN2.atbl.byml.zs"
+   ]
+  },
+  {
+   "path": "System/CombinationDataTableData",
+   "description": "Not checked: per-actor combined data tables, e.g. death-reason procedures (`<Actor>_game__death__DeathReasonProcedures...`).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 203,
+   "examples": [
+    "Amos_AlwaysRespawn_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml",
+    "Amos_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml",
+    "AnimalCommon_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml"
+   ]
+  },
+  {
+   "path": "System/GameGraphics",
+   "description": "Graphics settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "System/GameGraphics/*",
+   "description": "Not checked: one folder per graphics setting type.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 491,
+   "folders": [
+    "BakeLightResourceRendererParam",
+    "GlassTruthControllerParam",
+    "LightTimeTableList",
+    "LocalDepthShadowParam",
+    "LocationalLightMgrInitializeParam",
+    "LocationalLightPointSetting",
+    "LocationalLightRigAmplifierSetting",
+    "LocationalLightRigGroupSetting",
+    "LocationalLightRigPointSetting",
+    "LocationalLightRigSettingList",
+    "LocationalLightRigSpotSetting",
+    "LocationalLightScenePlacement",
+    "LocationalLightSpotSetting",
+    "SceneShadingAnalyzerParam",
+    "VolumeFogAreaParam",
+    "WaterSurfaceSimulationParam"
+   ],
+   "examples": [
+    "Default.game__gfx__BakeLightResourceRendererParam.bgyml"
+   ]
+  },
+  {
+   "path": "System/GameRomConfig",
+   "description": "Not checked: product configuration of the game build.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "NormalProduct.game__RomConfig.bgyml"
+   ]
+  },
+  {
+   "path": "System/Gfx",
+   "description": "Not checked: texture unification table.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "UnifyTex.Product.100.byml.zs"
+   ]
+  },
+  {
+   "path": "System/HeapSize",
+   "description": "Not checked: memory heap sizes.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "Product.Nin_Ounce_NVN2.HeapDef.byml.zs"
+   ]
+  },
+  {
+   "path": "System/Resource",
+   "description": "The resource size table: the memory size the game sets aside for each file. A file that grows needs its row raised, inner pack members included, or the game crashes while loading.",
+   "format": "RESTBL, zstd",
+   "source": "randomizer/game/src/rsizetable.rs; CONTRIBUTING.md:131",
+   "edited_by": "randomizer/game/src/rsizetable.rs (every build)",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "ResourceSizeTable.Product.111.Nin_Ounce_NVN2.rsizetable.zs"
+   ]
+  },
+  {
+   "path": "TerrainArc",
+   "description": "Terrain: one `.tscb` scene file and one folder per terrain area.",
+   "format": "terrain scene (no OOTRR codec)",
+   "name": "default",
+   "count": 25,
+   "examples": [
+    "DeathMountainCrater_01.tscb",
+    "DeathMountainTrail_01.tscb",
+    "DesertColossus.tscb"
+   ]
+  },
+  {
+   "path": "TerrainArc/*",
+   "description": "Not checked: terrain tiles of one area: heights (`.hght`), materials (`.mate`) and baked lighting (`.extm`), per age.",
+   "format": "terrain bake tile (no OOTRR codec); .hght (no OOTRR codec); .mate (no OOTRR codec)",
+   "source": "randomizer/core/src/winter.rs",
+   "name": "default",
+   "count": 50980,
+   "folders": [
+    "DeathMountainCrater_01",
+    "DeathMountainTrail_01",
+    "DeathMountainTrail_02",
+    "DesertColossus",
+    "DodongoCavern_01",
+    "DodongoCavern_02",
+    "DodongoCavern_03",
+    "FireTemple_00",
+    "FireTemple_1st",
+    "FireTemple_2nd",
+    "GerudoFortress",
+    "GerudoTrainingGround",
+    "GerudoValley",
+    "GerudoValley_2nd",
+    "GoronCity_01",
+    "GoronCity_02",
+    "Graveyard_01",
+    "Graveyard_02",
+    "Graveyard_03",
+    "HountedWasteland",
+    "HrlCastle_01",
+    "HyruleField_02",
+    "IceCavern_01",
+    "InsideTheDekuTree_01",
+    "InsideTheDekuTree_02",
+    "InsideTheDekuTree_03",
+    "InsideTheDekuTree_04",
+    "InsideTheDekuTree_05",
+    "KakarikoVillage_01",
+    "KakarikoVillage_02",
+    "KokiriForest_01",
+    "LostWood_01",
+    "SacredForest_01",
+    "SpiritTemple",
+    "SpiritTemple_2nd",
+    "ZoraDomain_Child_01",
+    "ZoraDomain_Child_02",
+    "ZoraFountain",
+    "ZoraFountain_Adult",
+    "ZoraRiver"
+   ],
+   "examples": [
+    "0100000000.adult.bake_ao.extm",
+    "0100000000.adult.bake_gi.extm",
+    "0100000000.child.bake_ao.extm"
+   ]
+  },
+  {
+   "path": "TerrainArc/InsideTheDekuTree_B01",
+   "description": "Not checked: terrain tiles of the Deku Tree basement (heights and materials only).",
+   "format": ".hght (no OOTRR codec); .mate (no OOTRR codec)",
+   "name": "default",
+   "count": 10,
+   "examples": [
+    "1000000000.hght",
+    "1000000000.mate",
+    "1100000000.hght"
+   ]
+  },
+  {
+   "path": "TerrainArc/KokiriForest_01_sub",
+   "description": "Not checked: extra terrain tiles of Kokiri Forest.",
+   "format": ".hght (no OOTRR codec); .mate (no OOTRR codec); terrain bake tile (no OOTRR codec)",
+   "name": "default",
+   "count": 246,
+   "examples": [
+    "1000000000.child.bake_ao.extm",
+    "1000000000.child.bake_gi.extm",
+    "1000000000.hght"
+   ]
+  },
+  {
+   "path": "Tex",
+   "description": "Textures (20,667), referenced by models and UI.",
+   "format": "BNTX (Switch 2 tiling), zstd",
+   "source": "randomizer/game/src/tex/bntx.rs",
+   "edited_by": "9 files of randomizer/ (grep `\"Tex/`)",
+   "name": "default",
+   "count": 20667,
+   "examples": [
+    "2dVolume_Texture_00_Density_Fi.bntx.zs",
+    "2dVolume_Texture_00_Dst.bntx.zs",
+    "2dVolume_Texture_00_Height_Fi.bntx.zs"
+   ]
+  },
+  {
+   "path": "UI",
+   "description": "Menus and HUD: layouts, UI textures, pouch tables. `LayoutArchiveCategory` lists layout archives.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "LayoutArchiveCategory.Product.100.byml.zs"
+   ]
+  },
+  {
+   "path": "UI/CtrlGuideSetTable",
+   "description": "Not checked: on-screen button guides.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "CtrlGuideSetTable.game__ui__CtrlGuideSetTable.bgyml"
+   ]
+  },
+  {
+   "path": "UI/CustomTex",
+   "description": "UI textures by use.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "UI/CustomTex/BossName",
+   "description": "Boss title cards per language (`<Boss>_<Lang>.bntx`).",
+   "format": "BNTX texture, zstd",
+   "name": "default",
+   "count": 450,
+   "examples": [
+    "Enemy_DungeonBoss_Barinade_CNzh.bntx.zs",
+    "Enemy_DungeonBoss_Barinade_EUde.bntx.zs",
+    "Enemy_DungeonBoss_Barinade_EUes.bntx.zs"
+   ]
+  },
+  {
+   "path": "UI/CustomTex/Map",
+   "description": "Pause-menu maps.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "UI/CustomTex/Map/Dungeon",
+   "description": "Dungeon map pages per floor.",
+   "format": "BNTX texture, zstd",
+   "name": "default",
+   "count": 179,
+   "examples": [
+    "BottomOfTheWell_All.bntx.zs",
+    "BottomOfTheWell_B1_Alpha.bntx.zs",
+    "BottomOfTheWell_B1_Back.bntx.zs"
+   ]
+  },
+  {
+   "path": "UI/CustomTex/Map/Field",
+   "description": "Field map pages per area and age.",
+   "format": "BNTX texture, zstd",
+   "name": "default",
+   "count": 102,
+   "examples": [
+    "DeathMountainCrater_Adult_00.bntx.zs",
+    "DeathMountainCrater_Child_00.bntx.zs",
+    "DeathMountainTrail_Adult_00.bntx.zs"
+   ]
+  },
+  {
+   "path": "UI/Layout2Archive",
+   "description": "UI layout archives (`.blarc`) holding `.buil` layouts: HUD, pause menu, title, ending.",
+   "format": "BLARC, zstd",
+   "source": ".claude/skills/ui-layout-editing/SKILL.md; docs/knowledge/reference-buil-layout.md",
+   "edited_by": "randomizer/core/src/qol/low_health.rs",
+   "name": "default",
+   "count": 7,
+   "examples": [
+    "Boot.Product.100.Nin_Ounce_NVN2.blarc.zs",
+    "Common.Product.100.Nin_Ounce_NVN2.blarc.zs",
+    "Common.Product.100.Nin_Ounce_NVN2.bntx.zs"
+   ]
+  },
+  {
+   "path": "UI/Pouch",
+   "description": "Inventory tables.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "UI/Pouch/BottleTable",
+   "description": "Not checked: bottle contents table.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "BottleTable.game__ui__BottleTable.bgyml"
+   ]
+  },
+  {
+   "path": "UI/Pouch/PouchTable",
+   "description": "Not checked: inventory pouch layout.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "PouchTable.game__ui__PouchTable.bgyml"
+   ]
+  },
+  {
+   "path": "UI/Tex",
+   "description": "Item icons.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "UI/Tex/Icon",
+   "description": "Item icons (`<Item>.bntx`).",
+   "format": "BNTX texture, zstd",
+   "source": "randomizer/cosmetics/src/hash_art.rs",
+   "name": "default",
+   "count": 129,
+   "examples": [
+    "Animal_Fish_Bass.bntx.zs",
+    "Armor_Adult_Gauntlet_Gold.bntx.zs",
+    "Armor_Adult_Gauntlet_Silver.bntx.zs"
+   ]
+  },
+  {
+   "path": "UI/Tex/IconSh",
+   "description": "Item icon shadows (`<Item>_Sh.bntx`).",
+   "format": "BNTX texture, zstd",
+   "name": "default",
+   "count": 128,
+   "examples": [
+    "Animal_Fish_Bass_Sh.bntx.zs",
+    "Armor_Adult_Gauntlet_Gold_Sh.bntx.zs",
+    "Armor_Adult_Gauntlet_Silver_Sh.bntx.zs"
+   ]
+  },
+  {
+   "path": "Voice",
+   "description": "Voice clips. `VoiceSettingInfo` holds voice settings.",
+   "format": "BYML v7, zstd",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "VoiceSettingInfo.Product.111.byml.zs"
+   ]
+  },
+  {
+   "path": "Voice/Resource",
+   "description": "Voice banks per language and event (`<Lang>_EventFlowMsg-_<Event>.bars`).",
+   "format": "BARS sound bank, zstd",
+   "name": "default",
+   "count": 900,
+   "examples": [
+    "EUde_EventFlowMsg-_Dm_Awake_Fire.bars.zs",
+    "EUde_EventFlowMsg-_Dm_Awake_Fire_Get.bars.zs",
+    "EUde_EventFlowMsg-_Dm_Awake_Forest.bars.zs"
+   ]
+  },
+  {
+   "path": "Voice/Resource/Stream",
+   "description": "Voice clips per language and message line (`.bwav`).",
+   "format": "BWAV audio stream",
+   "name": "default",
+   "count": 7726,
+   "examples": [
+    "EUde_EventFlowMsg-_Dm_Awake_Fire--Dm_Awake_Fire_Text_000_b.bwav",
+    "EUde_EventFlowMsg-_Dm_Awake_Fire--Dm_Awake_Fire_Text_000_c.bwav",
+    "EUde_EventFlowMsg-_Dm_Awake_Fire--Dm_Awake_Fire_Text_001_b.bwav"
+   ]
+  },
+  {
+   "path": "Voice/VoiceTypeInfo",
+   "description": "Not checked: voice type per character.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 98,
+   "examples": [
+    "Biggoron.game__sound__VoiceTypeInfo.bgyml",
+    "Bonooru.game__sound__VoiceTypeInfo.bgyml",
+    "Cow.game__sound__VoiceTypeInfo.bgyml"
+   ]
+  },
+  {
+   "path": "VolumeStats",
+   "description": "Volume statistics.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "VolumeStats/WorldParam",
+   "description": "Not checked: world volume statistics.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 1,
+   "examples": [
+    "None.game__vstats__WorldParam.bgyml"
+   ]
+  },
+  {
+   "path": "WorldMgr",
+   "description": "World manager: per-stage world settings.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "WorldMgr/PrequelDofMgrParam",
+   "description": "Not checked: depth-of-field settings per stage.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 3,
+   "examples": [
+    "000.game__wm__PrequelDofMgrParam.bgyml",
+    "DeathMountainTrail.game__wm__PrequelDofMgrParam.bgyml",
+    "MainField.game__wm__PrequelDofMgrParam.bgyml"
+   ]
+  },
+  {
+   "path": "WorldMgr/WorldParam",
+   "description": "Not checked: world settings per stage (`<Stage>.game__wm__WorldParam`).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "default",
+   "count": 52,
+   "examples": [
+    "BossRush.game__wm__WorldParam.bgyml",
+    "BottomOfTheWell.game__wm__WorldParam.bgyml",
+    "DeathMountainCrater_Child.game__wm__WorldParam.bgyml"
+   ]
+  },
+  {
+   "path": "agl",
+   "description": "AGL renderer settings (bloom, colour, depth of field, lights) per scene type.",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "agl/*",
+   "description": "Not checked: one folder per renderer setting type (`BloomParam`, `ColorCorrectionParam`...).",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 89,
+   "folders": [
+    "BloomParam",
+    "ColorCorrectionParam",
+    "CubeMapMgrParam",
+    "DepthOfFieldParam",
+    "DirectionalLightParam",
+    "EnvObjMgrParam",
+    "FilterAAParam",
+    "HemisphereLightParam",
+    "LocalExposureParam",
+    "OccludedEffectMgrParam",
+    "OfxLensFlarePresetParam",
+    "ProjectorParam",
+    "ShadowPrePassParam",
+    "SkyParam",
+    "StarParam"
+   ],
+   "examples": [
+    "Artwork.agl__BloomParam.bgyml",
+    "IconCapture.agl__BloomParam.bgyml",
+    "MainField.agl__BloomParam.bgyml"
+   ]
+  },
+  {
+   "path": "gsys",
+   "description": "gsys renderer settings (environment objects, model scene).",
+   "name": "default",
+   "count": 0
+  },
+  {
+   "path": "gsys/*",
+   "description": "Not checked: one folder per renderer setting type.",
+   "format": "BYML v7 parameter object, uncompressed",
+   "name": "param",
+   "count": 37,
+   "folders": [
+    "EnvObjSetMgrParam",
+    "EnvObjSetTemplateParam",
+    "EnvSetParam",
+    "ModelSceneConfigParam",
+    "ModelSceneEnvParam",
+    "ModelSceneGIParam",
+    "ModelSceneShadowParam"
+   ],
+   "examples": [
+    "Artwork.gsys__EnvObjSetMgrParam.bgyml",
+    "Main.gsys__EnvObjSetMgrParam.bgyml",
+    "Pouch.gsys__EnvObjSetMgrParam.bgyml"
+   ]
+  }
+ ]
+}

@@ -572,7 +572,7 @@ test("enemy grid dynamically displays kinds.length, filters by search, and sorts
   assert.equal(sortedNames[0], "Custom Dark Link");
 });
 
-test("Save posts { weights, ranks } and Export posts {} with clear feedback", async () => {
+test("Save posts { weights, ranks } with clear feedback", async () => {
   const payload = sampleDifficultyPayload();
   const calls = [];
   const { win, dom, dataDom } = loadScripts({
@@ -592,17 +592,6 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
             weights_path: "data/enemy_mode_weights.json",
             weights: body.weights,
             updated_ranks: body.ranks
-          })
-        };
-      }
-      if (url === "/api/enemies/export" && method === "POST") {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            target: "wt/ootrr/er-v2",
-            export: { code: 0, lines: ["exported 5 files"] },
-            check: { code: 0, lines: ["0 errors"] }
           })
         };
       }
@@ -628,14 +617,6 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
   assert.match(dom.byId("eq-action-msg").textContent, /Saved weights \+ 1 kind rank/);
   assert.match(dom.byId("eq-subtitle").textContent, /0 changes/);
 
-  await dom.byId("eq-export-btn").click();
-  const postExp = calls.find(c => c.url === "/api/enemies/export" && c.method === "POST");
-  assert.ok(postExp);
-  assert.deepEqual(JSON.parse(JSON.stringify(postExp.body)), {});
-  assert.match(dom.byId("eq-action-msg").textContent, /Exported & checked cleanly/);
-  assert.match(dom.byId("eq-export-out").textContent, /Export \(exit 0\)/);
-  assert.match(dom.byId("eq-export-out").textContent, /Checker \(exit 0\)/);
-
   const zeroEdit = JSON.parse(dom.byId("eq-json-box").value);
   for (let i = 1; i <= 10; i++) zeroEdit.enemy_mode_weights.easy[String(i)] = 0;
   dom.byId("eq-json-box").value = JSON.stringify(zeroEdit);
@@ -647,7 +628,7 @@ test("Save posts { weights, ranks } and Export posts {} with clear feedback", as
   assert.match(dom.byId("eq-action-msg").textContent, /Easy weights must sum to more than 0/);
 });
 
-test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_export is false, hands groups to RomFS, opens score_manager (and legacy ui_manager), and toggles Sources popover", async () => {
+test("data.js keeps enemy_rando_difficulty un-gated, hands groups to RomFS, opens score_manager (and legacy ui_manager), and toggles Sources popover", async () => {
   const textOf = node => {
     if (typeof node === "string") return node;
     if (!node || typeof node !== "object") return "";
@@ -675,7 +656,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
     windowExtra: { LONGSHOT_MOD: false },
     fetchMock: async url => {
       if (url === "/api/enemies/difficulty") {
-        return { ok: true, status: 200, json: async () => ({ ...JSON.parse(JSON.stringify(payload)), can_export: false }) };
+        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
       }
       if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => tablesPayload };
       throw new Error("unexpected " + url);
@@ -691,7 +672,6 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   assert.equal(offCtx.dataDom.clr.hidden, true);
   assert.equal(offCtx.dataDom.goalbar.style.display, "none");
   assert.ok(offCtx.dom.byId("eq-root"));
-  assert.equal(offCtx.dom.byId("eq-export-btn").hidden, true);
 
   let diffLoads = 0;
   let scoreOpens = 0;
@@ -716,7 +696,7 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
     fetchMock: async url => {
       if (url === "/api/enemies/difficulty") {
         diffLoads++;
-        return { ok: true, status: 200, json: async () => ({ ...JSON.parse(JSON.stringify(payload)), can_export: true }) };
+        return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(payload)) };
       }
       if (url === "/api/tables/summary") return { ok: true, status: 200, json: async () => tablesPayload };
       throw new Error("unexpected " + url);
@@ -732,7 +712,6 @@ test("data.js keeps enemy_rando_difficulty un-gated, hides export when can_expor
   assert.equal(onCtx.dataDom.clr.hidden, true);
   assert.equal(onCtx.dataDom.goalbar.style.display, "none");
   assert.ok(onCtx.dom.byId("eq-root"));
-  assert.equal(onCtx.dom.byId("eq-export-btn").hidden, false);
   assert.equal(diffLoads, 1);
 
   await onCtx.win.DataStudio.reload();
@@ -862,7 +841,6 @@ test("saveChanges preserves in-flight weight and rank edits and surfaces weights
 test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
   const payload = sampleDifficultyPayload();
   payload.data_source = "data_dir";
-  payload.can_export = false;
   const { dom, win, dataDom } = loadScripts({
     files: ["difficulty.js"],
     fetchMock: async url => {
@@ -872,14 +850,17 @@ test("saveBtn title adapts to data_source (data_dir vs modkit)", async () => {
   });
   await win.DifficultyTab.render(dataDom.table);
   assert.match(dom.byId("eq-save-btn").title, /--data/);
-  assert.equal(dom.byId("eq-export-btn").hidden, true);
 });
 
 test("Placements sub-tab renders canonical Swappable Placements Goal progress bar, defaults to In Goal, and filters all chips", async () => {
   const summary = {
-    sources: { romfs: true, mod: null, modkit: true },
+    sources: { romfs: true, mod: null, modkit: true, tables: "origin/nightly 361d4126, 2026-12-15" },
+    editors: "C:/x/repos/ootrr/data",
+    kinds_goal: { goal_total: 4, done: 3, remaining: 1, pct: 75.0, needs_fixing: 1, untested: 0, out_of_goal: 1, can_be_randomly_placed: 2, can_be_hand_placed: 2 },
+    gates_goal: { no_data: "no goal data in origin/nightly 361d4126, 2026-12-15" },
     placements_goal: {
       goal_total: 4,
+      done: 2,
       can_be_swapped: 2,
       remaining: 2,
       pct: 50.0,
@@ -888,12 +869,18 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
       both_ok_and_verified: 1,
       out_of_goal: { total: 1, vanilla_enemy_exceptions: 1, extra: 0, non_enemy_scope: 0 }
     },
-    kinds: [],
+    kinds: [
+      { kind: "Enemy_Keese", name: "Keese", can_be_randomly_placed: true, can_be_hand_placed: true, in_goal: true, status: "ready", reason: "" },
+      { kind: "Enemy_Wolfos", name: "Wolfos", can_be_randomly_placed: true, can_be_hand_placed: false, in_goal: true, status: "ready", reason: "" },
+      { kind: "Enemy_FlyingPot", name: "Flying Pot", can_be_randomly_placed: false, can_be_hand_placed: true, in_goal: true, status: "ready", reason: "a mimic" },
+      { kind: "Enemy_Guay_Flock", name: "Flock", can_be_randomly_placed: false, can_be_hand_placed: false, in_goal: true, status: "needs_work", reason: "needs fixing: flies off" },
+      { kind: "Enemy_DungeonBoss_Gohma", name: "Gohma", can_be_randomly_placed: false, can_be_hand_placed: false, in_goal: false, status: "out_of_scope", reason: "a boss" }
+    ],
     gates: [],
     groups: [],
     placements: [
       { kind: "Enemy_Keese", map: "DekuTree", hash: "1", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "verified", status: "swapped", reason: "", pos: [0, 0, 0], groups: [] },
-      { kind: "Enemy_Stalfos", map: "ForestTemple", hash: "2", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "auto_captured", status: "swapped", reason: "", pos: [1, 0, 0], groups: [] },
+      { kind: "Enemy_Stalfos", map: "ForestTemple", hash: "", id: "extra/hf/1", source: "extra", scope: "enemy", in_goal: true, can_be_swapped: true, room_logic_status: "ok", spot_geometry_status: "auto_captured", status: "swapped", reason: "", pos: [1, 0, 0], groups: [] },
       { kind: "Enemy_Anubis", map: "SpiritTemple", hash: "3", scope: "enemy", in_goal: true, can_be_swapped: false, room_logic_status: "untested", spot_geometry_status: "needs_fix", status: "in scope, not yet", reason: "untested", pos: [2, 0, 0], groups: [] },
       { kind: "Enemy_Moblin", map: "SacredForestMeadow", hash: "4", scope: "enemy", in_goal: true, can_be_swapped: false, room_logic_status: "blocked", spot_geometry_status: "auto_captured", status: "needs fixing", reason: "crash", pos: [3, 0, 0], groups: [] },
       { kind: "Enemy_Skulltula_Gold", map: "KokiriForest", hash: "5", scope: "gold_skulltula", in_goal: false, can_be_swapped: false, room_logic_status: "out_of_scope", spot_geometry_status: "auto_captured", status: "out of scope", reason: "", pos: [4, 0, 0], groups: [] }
@@ -916,10 +903,13 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   assert.match(gpText, /Spot Geometry: 1\/4 \(auto 2, needs_fix 1\)/);
   assert.match(gpText, /Both: 1\/4/);
   assert.match(gpText, /check_enemy_data\.py --goals/);
+  assert.match(gpText, /From origin\/nightly 361d4126, 2026-12-15 · Map editors read and save C:\/x\/repos\/ootrr\/data/);
 
   const rowCount = () => dataDom.table.querySelectorAll("tbody tr").length;
   assert.equal(rowCount(), 4);
   assert.equal(win.DataStudio.getHashParams(), "sub=placements");
+
+  assert.equal((textOf(dataDom.table).match(/added/g) || []).length, 1);
 
   const clickChip = prefix => {
     const btn = dataDom.goalbar.querySelectorAll("button").find(b => b.textContent.startsWith(prefix));
@@ -962,4 +952,23 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   dataDom.helpBtn.click();
   assert.match(textOf(dataDom.helpPop), /placements_goal/);
   assert.match(textOf(dataDom.helpPop), /check_enemy_data\.py --goals/);
+
+  await win.DataStudio.open("kinds");
+  assert.equal(dataDom.goalProgress.hidden, false);
+  assert.match(textOf(dataDom.goalProgress), /Placeable Kinds Goal: 3 \/ 4 \(75\.0%\)/);
+  assert.match(textOf(dataDom.goalProgress), /To do: 1 \(needs fixing 1, untested 0\)Randomly: 2By hand: 2/);
+  assert.match(textOf(dataDom.goalProgress), /From origin\/nightly 361d4126/);
+  for (const [chip, rows, pool] of [["In Goal (4)", 4, "goal"], ["Remaining (1)", 1, "remaining"], ["Randomly Placed (2)", 2, "random"], ["Hand Placed (2)", 2, "hand"]]) {
+    clickChip(chip);
+    assert.equal(rowCount(), rows, chip);
+    assert.equal(win.DataStudio.getHashParams(), "pool=" + pool);
+  }
+  assert.match(textOf(dataDom.table), /random \+ hand/);
+  await win.DataStudio.applyHash(new URLSearchParams("pool=rando"));
+  assert.equal(rowCount(), 4);
+  assert.equal(win.DataStudio.getHashParams(), "pool=goal");
+
+  await win.DataStudio.open("gates");
+  assert.match(textOf(dataDom.goalProgress), /Swappable Gates Goal: no goal data in origin\/nightly 361d4126, 2026-12-15/);
+  assert.doesNotMatch(textOf(dataDom.goalProgress), /\d+ \/ \d+|%/);
 });

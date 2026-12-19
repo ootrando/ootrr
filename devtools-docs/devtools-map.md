@@ -7,26 +7,32 @@ Interactive 3D WebGL viewer for every map's collision mesh, placed actors, OOTRR
 Map controls live in a single top ribbon directly under the main tabs so switching tabs never shifts the layout:
 
 - **Map ▾:** Searchable map selector (`_Child`, `_Adult`, dungeons, interiors).
-- **Search input (`#q`):** Live filter matching actor name, game `Gyaml`, OOTRR check name, placed seed item, or hash (updates both pins and filter counts).
+- **Search input (`#q`), Presets, Layers, and Saved Queries:** Live query bar supporting exact matches (`=term`, `field=val`), quoted phrases, `OR` / `NOT` / `-`, parentheses, wildcards (`*`, `?`), and field prefixes (`hash:`, `map:`, `kind:`, `name:`, `drop:`, `tag:`, `file:`) across Gyaml, localized RomFS names, Banc/Instance names, OOTRR check names, drops, and decimal or hex hashes (with or without leading zeros). Click `?` for operator syntax, pick a built-in preset or saved query from the dropdown, click **+ Layer** to pin color-coded overlays in the layer bar (with per-layer toggles, colors, and Isolate mode), or click **Save** to store a query (managed under **Settings -> Map Search Queries**, with Owl `objmap_save.json` import/export).
+- **Actors:** Opens the searchable in-map Actors drawer (`#act-panel`) with scope chips (All, Shown, Checks, Enemies, Layers, Modded), sorting, quick-jump, and `+ Layer` creation.
 - **Checks ▾:** Global check finder across all maps (jumps straight to the right map and age).
 - **Show ▾:** Toggle actor categories (17 sub-types grouped under Interesting, Land, Markers/Triggers, Effects/Walls, Props, with Interesting on by default) plus OOTRR data overlays (checks, reachable, collected, catalog filters).
-- **Display ▾:** Toggle collision mesh, enemy bounding boxes (`/api/boxes` from `RSDB/ActorInfo`), `*Area` trigger boxes, and X-ray pins.
-- **Collision ▾:** Filter collision surface types (walkable, steep, water, void, climbable, invisible/air walls, moving).
+- **View ▾:** Toggle enemy bounding boxes (`/api/boxes` from `RSDB/ActorInfo`), `*Area` trigger boxes, names and X-ray pins, collision mesh and surface classes, plus visual sliders for pin size, actor shapes, and per-element opacity (collision mesh, water, actors, X-ray pins, enemy boxes, actor links) with Reset Defaults.
 - **Mods ▾:** Appears when one or more `--mod` folders are loaded, letting you toggle each mod diff (`+added`, `moved`, `renamed`, `edited`, `-removed`).
 - **Audit ▾:** Runs cross-map checks: *What doesn't match up* (data vs placement mismatches) and *Checks in one version of a map* (`/api/versions`).
 - **Notes:** Appears only when warnings or diagnostics exist for the loaded map.
 
 ## Viewport, Navigation & Multi-Select
 
-- **Camera:** Orbit (left-drag rotate, right-drag / Shift-drag pan, wheel zoom) or Fly (`F` to toggle, `WASD`/`QE` move, `Shift` boost, `T` top-down, `R` reset).
-- **Height Cutoff:** Ultra-thin `30px` vertical slider tucked into the right margin (`off` / numeric Y cutoff) to slice roofs and upper floors out of view.
-- **Inspecting an Actor:** Click any pin to open its detail card, which shows transform, hash, OOTRR check/logic tree, **Linked actors** (dotted lines drawn in 3D for `Links`, `AiGroups`, `SimultaneousGroups`, and `FarDeleteGroups`), and direct jump buttons to **`Graph`** and **`Data`**.
+- **Camera:** Orbit (left-drag rotate, right-drag / Shift-drag pan, wheel zoom), Fly (`F` to toggle, `WASD`/`QE` move, `Shift` boost), or **2D** orthographic top-down (`2` to toggle, left-drag pans, right/Shift-drag rotates, wheel zooms). Press `T` for top-down and `R` to reset.
+- **Minimap:** Toggle the corner 2D minimap from the viewport bar (`Minimap`). Drag on the minimap to pan the camera and scroll to zoom.
+- **Labels:** Choose OOTRR name, RomFS localized (loaded asynchronously from `/api/romfs/loc`), Game's name, Vanilla item, Placed item, Hash, or None.
+- **Height Cutoff:** Ultra-thin `30px` vertical slider tucked into the right margin (`off` / numeric Y cutoff) to slice roofs and upper floors out of view. Uncheck `Act` at the bottom of the slider to slice the collision mesh while keeping all actors visible.
+- **Inspecting an Actor & Stacked Picker:** Click any pin to open its detail card, which shows transform, hash, RomFS localized name, Banc `Name` and `InstanceName`, OOTRR check/logic tree, **Linked actors** (dotted lines drawn in 3D for `Links`, `AiGroups`, `SimultaneousGroups`, and `FarDeleteGroups`), and direct jump buttons to **`Graph`** and **`Data`**. Clicking overlapping pins opens a stack picker popover where `Tab`, `Shift+Tab`, or repeated clicks cycle through every actor at that spot.
 - **Batch Multi-Select (`Shift+Click`):** `Shift+Click` multiple actors (e.g. a cluster of pots) to highlight them with gold rings. The ribbon reveals **`N selected` → `Batch Name in Logic →`**, which opens the **Logic** tab with those exact actors pre-selected for batch enumeration.
 - **Deep Links:** `http://127.0.0.1:47840/#map=<Map>&cam=orbit,<x>,<y>,<z>,<d>,<yaw>,<pitch>`.
 
 ## Live Game Tracking, Warp & Teleport
 
-When a game is running (and `--no-live` is not set), `/api/live` polls once per second via `randomizer/mem` to show Link's live position, heading arrow, and collected checks (and auto-cuts height at Link's floor when *Follow Link* is enabled).
+When a game is running (and `--no-live` is not set), `/api/live` polls once per second via `randomizer/mem` to show Link's live position, heading arrow, and collected checks. When *Follow Link* is enabled, *Auto-cut elevation to Link* can be toggled independently so Link tracking can run with or without automatic floor slicing.
+
+## RomFS Actors Subtab
+
+Under **RomFS -> Actors**, `/api/romfs/actors` indexes every placed Static and Dynamic actor across all base maps (flag-switched variant maps share their base map's Banc files and are omitted with a note to avoid duplicates). The table shows display/check names, RomFS localized names, Gyaml, Banc/Instance names, drops, coordinates, and hashes, supports the same query language and presets as the Map tab, includes a **Unique Gyaml Summary** scope, surfaces any unreadable-file warnings above the table, and jumps straight to **Map** or **Graph**.
 
 With `--playtest <dir>` (or `OOTRR_PLAYTEST_DIR`) pointing to playtest bridge scripts:
 - **Warp here** (on a clicked Ground card): validates walkable ground via `spot` rules and sends `POST /api/warp` (origin-checked, user-owned game only).

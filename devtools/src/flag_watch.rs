@@ -34,7 +34,7 @@ exe = sitecfg.v4_mcp_builder()
 if not os.path.isfile(exe):
     print("no Longshot builder with the HTTP server was found", flush=True)
     sys.exit(1)
-p = subprocess.Popen([exe, "mod", "mcp", "--http", "127.0.0.1:0", "--read-only", "--socket", sys.argv[2]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+p = subprocess.Popen([exe, "mod", "mcp", "--http", "127.0.0.1:0", "--socket", sys.argv[2]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 up = threading.Event()
 def late():
     if not up.wait(30):
@@ -116,7 +116,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_millis()).ok()).unwrap_or(0)
 }
 
@@ -1157,5 +1157,11 @@ mod tests {
         let (status, sid, body): (u16, String, &str) = split("HTTP/1.1 200 OK\r\nMCP-Session-Id: ab12\r\n\r\n{}").unwrap();
         assert_eq!((status, sid.as_str(), body), (200, "ab12", "{}"));
         assert!(split("HTTP/1.1 200 OK").is_err());
+    }
+
+    #[test]
+    fn bug_host_py_omits_unsupported_read_only_flag() {
+        assert!(!HOST_PY.contains("--read-only"));
+        assert!(HOST_PY.contains("\"--http\"") && HOST_PY.contains("\"--socket\""));
     }
 }

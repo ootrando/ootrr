@@ -45,6 +45,7 @@
   "harder_talon_cuccos": {"true": {"difficulty": 1}},
   "heart_pool": {"pieces": {"randomness": -2, "difficulty": -3}, "containers": {"randomness": -2, "difficulty": -3}},
   "ice_trap_count": [{"at": 1, "randomness": -1, "difficulty": 1}, {"at": 2, "randomness": -1, "difficulty": 1}, {"at": 3, "randomness": -1, "difficulty": 1}, {"at": 4, "randomness": -1, "difficulty": 1}, {"at": 5, "randomness": 1, "difficulty": 1}, {"at": 6}, {"at": 7, "randomness": 1, "difficulty": 1}, {"at": 8, "randomness": 1, "difficulty": 1}, {"at": 9, "randomness": 1, "difficulty": 2}, {"at": 10, "randomness": 1, "difficulty": 2}],
+  "invisible_enemies": {"none": {"randomness": -2, "difficulty": -5}},
   "jabu_open": {"true": {"randomness": 1}},
   "key_rings": {"random": {"randomness": -1}, "count": {"randomness": -1}, "selection": {"randomness": -1}},
   "key_rings_count": [{"at": 1}, {"at": 2, "randomness": -1}, {"at": 3, "randomness": -1}, {"at": 4, "randomness": -2}, {"at": 5, "randomness": -2}, {"at": 6, "randomness": -3}, {"at": 7}, {"at": 8, "randomness": -3}],

@@ -172,7 +172,7 @@ mod tests {
         ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "has_soul(Poe) and (Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot)))"),
         ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_soul(Gerudo) and (has_sword or can_use(Megaton_Hammer))"),
         ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
-        ("can_kill_bubble_red", "no upstream helper: the red Bubble is placed only by the enemy randomizer", "has_soul(Bubble) and (has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer))"),
+        ("can_kill_bubble_red", "no upstream helper: the red Bubble is met only where the game has it or where the player puts it by hand", "has_soul(Bubble) and (has_sword or Bombs or can_use(Slingshot) or can_use(Megaton_Hammer))"),
         ("can_kill_leever_gate", "no upstream helper: the gate Leever is placed only by the enemy randomizer", "has_soul(Leever) and (Bombs or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
         ("can_kill_moblin", "no upstream helper: the Moblin and the club Moblin are placed only by the enemy randomizer", "has_soul(Moblin) and (has_sword or Bombs or can_use(Boomerang) or can_use(Slingshot) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
         ("can_kill_poe", "no upstream helper: the Poe is placed only by the enemy randomizer", "has_soul(Poe) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer))"),

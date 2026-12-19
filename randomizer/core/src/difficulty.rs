@@ -3,6 +3,7 @@ pub mod fireballs;
 pub mod gates;
 pub mod hook;
 pub mod hurt;
+pub mod invisible;
 pub mod backup;
 pub mod battle_bgm;
 pub mod bottle_notice;
@@ -95,6 +96,7 @@ pub const SIZES_HEALTH: &str = "enemy_sizes_health";
 pub const RANDOM_SIZES: &str = "random_enemy_sizes";
 pub const SIZES_NOTE: &str = "Enemies come in five sizes from tiny to giant: smaller ones are faster and weaker, bigger ones slower and tougher, and each size only appears where it has room.";
 pub const ONE_HIT: &str = "one_hit_bosses";
+pub const INVISIBLE: &str = "invisible_enemies";
 
 pub const HEALTH_NUM: u16 = 110;
 pub const DAMAGE_NUM: u16 = 111;
@@ -133,6 +135,7 @@ pub const SIZES_NUM: u16 = 145;
 pub const SIZES_HEALTH_NUM: u16 = 146;
 pub const RANDOM_SIZES_NUM: u16 = 621;
 pub const ONE_HIT_NUM: u16 = 214;
+pub const INVISIBLE_NUM: u16 = 603;
 
 pub const NORMAL: i64 = 100;
 pub const STAT_RANGE: (i64, i64) = (50, 500);
@@ -179,6 +182,7 @@ pub struct Opts {
     pub minibosses_anywhere: bool,
     pub random_sizes: bool,
     pub one_hit: bool,
+    pub visible: bool,
     pub forest_open: bool,
     pub shops: bool,
     pub mido_gone: bool,
@@ -189,7 +193,7 @@ pub struct Opts {
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, visible: false, fuses: false, mega_like: false, volvagia: false, forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
     }
 }
 
@@ -342,6 +346,9 @@ impl Opts {
         if self.fairy_helps {
             out.push("When you use a bottled fairy, or one revives you, every enemy and boss that is awake heals to full health too.".to_string());
         }
+        if self.visible {
+            out.push(invisible::NOTE.to_string());
+        }
         if self.random_sizes {
             out.push(SIZES_NOTE.to_string());
         }
@@ -398,7 +405,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), visible: false, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
     let shops: bool = chosen(s.text(crate::shops::plan::SETTING), bad).map(|t| t != "off").unwrap_or(false);
@@ -415,7 +422,8 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, ..o }
+    let visible: bool = chosen(s.text(INVISIBLE), bad).is_some_and(|t| t == invisible::NONE);
+    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, mido_gone, entrances, shops, insanity, visible, ..o }
 
 }
 
@@ -700,8 +708,14 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     }
     let mut adds: Vec<enemy_plan::Add> = Vec::new();
     let mut puts: Vec<enemy_write::Put> = Vec::new();
+    if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
+        let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
+        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base)?;
+        notes.extend(ex.note());
+        notes.extend(ex.warn);
+        adds = ex.adds;
+    }
     if o.extra > 0 {
-        adds = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref())?;
         let (xs, placed): (Vec<Out>, usize) = {
             let seen = |p: &str| -> Option<Vec<u8>> { outs.iter().find(|x| x.path == p).map(|x| x.z.clone()).or_else(|| have(p)) };
             let (xs, ps, placed): (Vec<Out>, Vec<enemy_write::Put>, usize) = enemy_write::write_extras_put_with_notes(rf, &seen, &adds, notes)?;
@@ -751,7 +765,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if let Some(st) = o.sizes()? {
         let ed: &enemy_data::Data = enemy_data::data()?;
         let wrote: Vec<enemy_plan::Pick> = gate.iter().filter(|p| size_puts.iter().any(|x| x.id == p.id)).cloned().collect();
-        let rs: Vec<size_place::Resize> = size_place::roll(seed, ed, st, &size_place::kinds_placed(ed, &picked, &wrote, &adds));
+        let rs: Vec<size_place::Resize> = size_place::roll(seed, ed, st, &size_place::kinds_placed(ed, &picked, &wrote, &adds), plando);
         let mut tl: size_place::Tally = size_place::Tally::default();
         step(rf, &mut outs, have, |rf, have| {
             let (x, n): (Vec<Out>, size_place::Tally) = size_place::stage(rf, have, ed, &rs, &size_puts)?;
@@ -1079,6 +1093,19 @@ mod tests {
         assert_eq!(o.notes(), vec![SIZES_NOTE.to_string()]);
         assert!(o.sizes().unwrap().is_some() && Opts::default().sizes().unwrap().is_none());
         assert!(Opts { health: stats::INSTA_KILL, ..o.clone() }.pin_life());
+    }
+
+    #[test]
+    fn feat_invisible_enemies_none_reads_as_visible_and_notes_it_and_default_does_not() {
+        let mut bad: Vec<String> = Vec::new();
+        let mut s: Settings = Settings::default();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && !o.visible);
+        assert!(!o.notes().iter().any(|n| n == invisible::NOTE));
+        s.set(INVISIBLE, Value::s(invisible::NONE)).unwrap();
+        let o: Opts = read(&s, &mut bad);
+        assert!(bad.is_empty() && o.visible);
+        assert_eq!(o.notes(), vec![invisible::NOTE.to_string()]);
     }
 
     #[test]

@@ -702,7 +702,7 @@ mod tests {
             assert!(actors(&y).iter().all(|a| a.get(KEY).and_then(|p| p.get(KEYS[0])).and_then(Nd::as_str).is_none_or(|f| !f.starts_with(FP))), "{}: a soul with the setting off", x.path);
         }
         let picks: Vec<Pick> = if mix.on() { dm::picks(&o, seed, &[]).unwrap() } else { Vec::new() };
-        let adds: Vec<Add> = if extra > 0 { plan::extras(seed, mix, extra, d).unwrap() } else { Vec::new() };
+        let adds: Vec<Add> = plan::extras_with(seed, mix, extra, d, None, &picks).unwrap().adds;
         let rows: Vec<Row> = bound(d, true, &picks, &adds);
         let c: Ct = counts(&rows);
         let mut souls: Map<String, Map<u64, String>> = vanilla_souls(&rf, d, &rows);

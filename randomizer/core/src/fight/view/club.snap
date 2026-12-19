@@ -1,0 +1,45 @@
+fight "Fight" start Start->n5
+  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields:
+  n6 [action] "Stand still" (ExecuteBSASetActionVerb) rm exits: done->end fields:
+  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields:
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n0, no->n8 fields: angle=57238.4837°
+  folded "ExecuteBlackboardSetF32" x1 NO NAME
+  folded "QueryCalcTargetAngleSubs" x1 NO NAME
+  folded "One after another" x1
+  folded "At the same time" x1
+swing "Swing the club" start The swing begins->pickL
+  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields:
+  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, c->turn, d->follow, done->afterL fields:
+  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT
+  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields:
+  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields:
+  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
+  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT
+  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
+  follow [modifier] "Shockwave follows his facing" (ExecuteBlackboardSetVec3fToBlackBoard) rm exits:  fields:
+  turn [modifier] "Turn while doing this" (BoolSelector) rm exits:  fields: from=21frames NT, to=48frames NT, speed=114.5916°/s NT, lerp=0.15 NT
+  folded "Guard: Link is down" x4
+  folded "Guard: the game forbids attacking" x2
+  folded "Hit box of the club" x5
+  folded "Swing again and again" x3
+  folded "Set-up of the swing" x7
+  folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
+  folded "QueryBSAGetActionVerbArgs" x1 NO NAME
+  folded "QueryIsTargetHaveActionVerbAttribute" x1 NO NAME
+  folded "QueryLogicalConjunction" x1 NO NAME
+  folded "QueryMathCalcDirAndDistToTarget" x1 NO NAME
+  folded "QueryMathLessOrEqualF32" x1 NO NAME
+  folded "Until the shockwave ends" x1
+  folded "QueryShooterHasAnySleepShootable" x1 NO NAME
+  folded "QueryTargetGetTargetInfoActor" x1 NO NAME
+In the fight: “Is Link in front?”, angle set to any direction.
+In the fight: “Is Link in front?”, count his weapon's reach set to off.
+In the swing: added the card “Shockwave follows his facing”.
+In the swing: the shockwave's direction now comes from the new card “Shockwave follows his facing”.
+In the swing: the shockwave's direction, only once set to off.
+In the swing: the repeat of the swing set to off.
+In the swing: “Pick the swing” is now always the middle swing.
+In the swing: added the card “Turn while doing this”.
+In the swing: “At the same time” gets one more exit, to the new card “Turn while doing this”.
+In the swing: “At the same time” gets one more exit, to the new card “Shockwave follows his facing”.
+Notices Link: sees to each side set to 360° (was 90°).

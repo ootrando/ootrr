@@ -67,6 +67,14 @@ impl Mod {
         Ok(if p.is_file() { Some(fs::read(&p)?) } else { None })
     }
 
+    pub(crate) fn is_file(&self, rel: &str) -> bool {
+        join(&self.root, rel).is_file()
+    }
+
+    pub(crate) fn is_dir(&self, rel: &str) -> bool {
+        join(&self.root, rel).is_dir()
+    }
+
     pub fn docs(&self, d: &Def, game: &mut Files) -> Res<Docs> {
         let mut out: Docs = [None, None];
         for (o, k) in out.iter_mut().zip(KINDS) {

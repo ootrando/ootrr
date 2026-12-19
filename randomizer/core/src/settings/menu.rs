@@ -948,7 +948,7 @@ pub const MENU: &[Page] = &[
         heading: GAMEPLAY,
         sections: &[
             sec("Enemy strength", &["enemy_health", "enemy_damage", "enemy_speed", "enemy_regen", "enemies_respawn_sooner"]),
-            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", "volvagia_roams"]),
+            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", "volvagia_roams", crate::difficulty::INVISIBLE]),
             sec("Allowed Enemies", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
             sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),

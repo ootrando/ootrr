@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fight recipe",
+  "description": "One custom enemy's changes to its AI graphs and data files, read by fight::recipe. Names, GUIDs and the user's own values only; nothing of the game's own data. A build refuses a format or a change it does not know and never skips one. This schema holds the shape; the order of changes, the ids and the graphs format 1 accepts are checked by fight::recipe::check.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "enemy", "base", "changes"],
+  "properties": {
+    "format": { "const": 1 },
+    "enemy": { "type": "string", "pattern": "^Enemy_C_[A-Za-z0-9_]+$" },
+    "base": { "type": "string", "pattern": "^Enemy_[A-Za-z0-9_]+$" },
+    "changes": { "type": "array", "items": { "$ref": "#/$defs/change" } },
+    "layout": { "type": "object" }
+  },
+  "$defs": {
+    "word": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+    "graph": { "type": "string", "pattern": "^(fight:|action:|reaction:)[A-Za-z0-9_]+$|^(brain|idle)$" },
+    "classname": { "type": "string", "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)*$" },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class", "guid"],
+      "properties": {
+        "class": { "$ref": "#/$defs/classname" },
+        "guid": { "type": "string", "pattern": "^[0-9a-f]{32}$" }
+      }
+    },
+    "card": {
+      "type": ["string", "object"],
+      "allOf": [
+        { "if": { "type": "string" }, "then": { "$ref": "#/$defs/word" } },
+        { "if": { "type": "object" }, "then": { "$ref": "#/$defs/node" } }
+      ]
+    },
+    "scalar": { "type": ["string", "number", "boolean"] },
+    "values": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_]+$" },
+      "additionalProperties": { "$ref": "#/$defs/scalar" }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op"],
+      "properties": {
+        "op": { "enum": ["link", "add", "remove", "set", "feed", "data", "code"] },
+        "in": { "$ref": "#/$defs/graph" },
+        "from": { "$ref": "#/$defs/card" },
+        "exit": { "type": "string", "pattern": "^(\\+|#[0-9]+|[A-Za-z0-9_]+)$", "description": "Which exit of the card: its own name (for example InsideRange), + for a new exit on a card that takes any number (Sequential, Simultaneous), or #n for the n-th exit that has no name, counting from #0 in the order the graph lists them. A real exit name has only letters, digits and _, so #n cannot clash with one." },
+        "to": {},
+        "id": { "$ref": "#/$defs/word" },
+        "card": { "$ref": "#/$defs/word" },
+        "values": { "$ref": "#/$defs/values" },
+        "node": { "$ref": "#/$defs/card" },
+        "value": { "$ref": "#/$defs/word" },
+        "source": { "$ref": "#/$defs/card" },
+        "source_value": { "$ref": "#/$defs/word" },
+        "file": { "$ref": "#/$defs/word" },
+        "path": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$" },
+        "mode": { "enum": ["set", "add", "remove"] },
+        "routine": { "$ref": "#/$defs/word" }
+      },
+      "allOf": [
+        { "if": { "properties": { "op": { "const": "link" } }, "required": ["op"] }, "then": { "required": ["in", "from", "to"] } },
+        { "if": { "properties": { "op": { "const": "add" } }, "required": ["op"] }, "then": { "required": ["in", "id", "card"] } },
+        { "if": { "properties": { "op": { "const": "remove" } }, "required": ["op"] }, "then": { "required": ["in", "node"] } },
+        { "if": { "properties": { "op": { "const": "set" } }, "required": ["op"] }, "then": { "required": ["in", "node", "value", "to"], "properties": { "to": { "$ref": "#/$defs/scalar" } } } },
+        { "if": { "properties": { "op": { "const": "feed" } }, "required": ["op"] }, "then": { "required": ["in", "node", "value", "source", "source_value"] } },
+        { "if": { "properties": { "op": { "const": "data" } }, "required": ["op"] }, "then": { "required": ["file", "path"] } },
+        { "if": { "properties": { "op": { "const": "code" } }, "required": ["op"] }, "then": { "required": ["routine"] } }
+      ]
+    }
+  }
+}

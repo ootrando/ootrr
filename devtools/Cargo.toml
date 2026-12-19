@@ -15,5 +15,8 @@ ootrr-core = { path = "../randomizer/core" }
 ootrr-mem = { path = "../randomizer/mem" }
 ootrr-web = { path = "../web" }
 
+[dev-dependencies]
+ootrr-game = { path = "../randomizer/game", features = ["fixtures"] }
+
 [lints]
 workspace = true

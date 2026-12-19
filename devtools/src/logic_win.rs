@@ -9,6 +9,7 @@ use ootrr_core::logic_json;
 use ootrr_core::rule_ast::parse_rule;
 use ootrr_web::error::{Fail, Hr};
 
+use crate::data_lock;
 use crate::editor;
 use crate::gs;
 
@@ -39,6 +40,7 @@ pub struct Node {
 pub struct Field {
     pub key: String,
     pub at: usize,
+    pub key_end: usize,
     pub val: Node,
     pub comma: Option<usize>,
 }
@@ -131,6 +133,7 @@ impl Sc<'_> {
                         Some(b'"') => {
                             let at: usize = self.i;
                             let key: String = self.text()?;
+                            let key_end: usize = self.i;
                             self.gap();
                             if self.peek() != Some(b':') {
                                 return self.fail("a key has no :");
@@ -144,7 +147,7 @@ impl Sc<'_> {
                             } else if self.peek() != Some(b'}') {
                                 return self.fail("a field is not followed by , or }");
                             }
-                            fields.push(Field { key, at, val, comma });
+                            fields.push(Field { key, at, key_end, val, comma });
                         }
                         _ => return self.fail("an object holds something other than a key"),
                     }
@@ -233,8 +236,71 @@ pub fn one_line(s: &str) -> String {
     s.split_whitespace().collect::<Vec<&str>>().join(" ")
 }
 
+pub fn dedent_rule(raw: &str) -> String {
+    let normalized: String = raw.replace("\r\n", "\n").replace('\r', "\n");
+    if !normalized.contains('\n') {
+        return normalized.trim().to_string();
+    }
+    let mut lines: Vec<&str> = normalized.split('\n').collect();
+    while lines.first().is_some_and(|l| l.trim().is_empty()) {
+        lines.remove(0);
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    if lines.len() == 1 {
+        return lines[0].trim().to_string();
+    }
+    let min_indent: usize = lines
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start_matches([' ', '\t']).len())
+        .min()
+        .unwrap_or(0);
+    let out: Vec<&str> = lines
+        .into_iter()
+        .map(|l| {
+            let trimmed_end: &str = l.trim_end();
+            if trimmed_end.is_empty() {
+                ""
+            } else if trimmed_end.len() >= min_indent {
+                &trimmed_end[min_indent..]
+            } else {
+                trimmed_end.trim_start()
+            }
+        })
+        .collect();
+    out.join("\n")
+}
+
 fn quoted(s: &str) -> String {
     Json::Str(s.to_string()).to_string()
+}
+
+fn escape_json_line(s: &str) -> String {
+    let q: String = quoted(s);
+    q[1..q.len() - 1].to_string()
+}
+
+fn format_rule_literal(rule: &str, entry_indent: &str, nl: &str) -> String {
+    let dedented: String = dedent_rule(rule);
+    if !dedented.contains('\n') {
+        return quoted(&one_line(&dedented));
+    }
+    let cont: String = format!("{entry_indent}{STEP}");
+    let mut out: String = String::from("\"");
+    for line in dedented.split('\n') {
+        out.push_str(nl);
+        if !line.trim().is_empty() {
+            out.push_str(&cont);
+            out.push_str(&escape_json_line(line));
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn eol(text: &str) -> &'static str {
@@ -312,18 +378,34 @@ fn add_field(text: &str, obj: &Node, make: impl Fn(&str, &str) -> String) -> Str
 pub fn put(text: &str, region: &str, section: &str, id: &str, rule: &str) -> Res<String> {
     let root: Node = scan(text)?;
     let r: &Node = region_node(&root, region).ok_or_else(|| Error::Msg(format!("region {region} is not in this file")))?;
-    let entry: String = format!("{}: {}", quoted(id), quoted(rule));
     match field(r, section) {
         Some(sec) => {
             if !matches!(sec.val.kind, Kind::Obj(_)) {
                 return Err(Error::Msg(format!("{section} of region {region} is not an object")));
             }
             match field(&sec.val, id) {
-                Some(f) => Ok(splice(text, f.val.start, f.val.end, &quoted(rule))),
-                None => Ok(add_field(text, &sec.val, |_, _| entry.clone())),
+                Some(f) => {
+                    if let Some(old_raw) = str_of(&f.val)
+                        && one_line(old_raw) == one_line(rule)
+                        && (!rule.contains('\n') || dedent_rule(old_raw) == dedent_rule(rule))
+                    {
+                        return Ok(text.to_string());
+                    }
+                    let ind: String = indent_of(text, f.at);
+                    let nl: &str = eol(text);
+                    let lit: String = format_rule_literal(rule, &ind, nl);
+                    Ok(splice(text, f.val.start, f.val.end, &lit))
+                }
+                None => Ok(add_field(text, &sec.val, |ind, nl| {
+                    format!("{}: {}", quoted(id), format_rule_literal(rule, ind, nl))
+                })),
             }
         }
-        None => Ok(add_field(text, r, |ind, nl| format!("{}: {{{nl}{ind}{STEP}{entry}{nl}{ind}}}", quoted(section)))),
+        None => Ok(add_field(text, r, |ind, nl| {
+            let inner: String = format!("{ind}{STEP}");
+            let lit: String = format_rule_literal(rule, &inner, nl);
+            format!("{}: {{{nl}{inner}{}: {lit}{nl}{ind}}}", quoted(section), quoted(id))
+        })),
     }
 }
 
@@ -362,6 +444,51 @@ pub struct Hit {
     pub file: String,
     pub region: String,
     pub rule: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RegionMeta {
+    pub name: String,
+    pub file: String,
+    pub scene: String,
+    pub dungeon: String,
+}
+
+#[derive(Clone, Debug)]
+pub enum WorldOp {
+    Upsert { name: String, region: String, rule: String },
+    Rename { old_name: String, new_name: String },
+    Remove { name: String },
+}
+
+fn norm_key(s: &str) -> String {
+    let mut out: String = String::with_capacity(s.len());
+    for c in s.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        }
+    }
+    out
+}
+
+fn file_stem(rel: &str) -> &str {
+    let base: &str = rel.rsplit('/').next().unwrap_or(rel);
+    base.strip_suffix(".json").unwrap_or(base)
+}
+
+fn rename_key(text: &str, region: &str, section: &str, old_id: &str, new_id: &str) -> Res<Option<String>> {
+    let root: Node = scan(text)?;
+    let Some(sec) = region_node(&root, region).and_then(|r| field(r, section)) else {
+        return Ok(None);
+    };
+    let list: &[Field] = fields(&sec.val);
+    let Some(f) = list.iter().find(|f| f.key == old_id) else {
+        return Ok(None);
+    };
+    if list.iter().any(|x| x.key == new_id) {
+        return Err(Error::Msg(format!("cannot rename '{old_id}' to '{new_id}' in region '{region}': '{new_id}' already exists")));
+    }
+    Ok(Some(splice(text, f.at, f.key_end, &quoted(new_id))))
 }
 
 pub struct Page {
@@ -458,6 +585,51 @@ impl World {
             }
         }
         out
+    }
+
+    pub fn region_metas(&self) -> Vec<RegionMeta> {
+        let mut out: Vec<RegionMeta> = Vec::new();
+        for pg in &self.pages {
+            let rel: String = format!("logic/World/{}", pg.rel);
+            for r in items(&pg.root) {
+                let Some(name) = name_of(r) else {
+                    continue;
+                };
+                let scene: String = field(r, "scene").and_then(|f| str_of(&f.val)).unwrap_or("").to_string();
+                let dungeon: String = field(r, "dungeon").and_then(|f| str_of(&f.val)).unwrap_or("").to_string();
+                out.push(RegionMeta { name: name.to_string(), file: rel.clone(), scene, dungeon });
+            }
+        }
+        out
+    }
+
+    pub fn default_region_for_area(&self, area: &str, folder: &str) -> Option<String> {
+        let metas: Vec<RegionMeta> = self.region_metas();
+        let a_norm: String = norm_key(area);
+        let f_norm: String = norm_key(folder);
+        if !a_norm.is_empty() {
+            if let Some(r) = metas.iter().find(|r| norm_key(&r.name) == a_norm) {
+                return Some(r.name.clone());
+            }
+            if let Some(r) = metas.iter().find(|r| norm_key(file_stem(&r.file)) == a_norm) {
+                return Some(r.name.clone());
+            }
+            if let Some(r) = metas.iter().find(|r| norm_key(&r.scene) == a_norm || norm_key(&r.dungeon) == a_norm) {
+                return Some(r.name.clone());
+            }
+        }
+        if !f_norm.is_empty() {
+            if let Some(r) = metas.iter().find(|r| norm_key(file_stem(&r.file)) == f_norm) {
+                return Some(r.name.clone());
+            }
+            if let Some(r) = metas.iter().find(|r| norm_key(&r.name) == f_norm) {
+                return Some(r.name.clone());
+            }
+            if let Some(r) = metas.iter().find(|r| norm_key(&r.scene) == f_norm || norm_key(&r.dungeon) == f_norm) {
+                return Some(r.name.clone());
+            }
+        }
+        None
     }
 }
 
@@ -570,7 +742,7 @@ pub fn pool_rule(world: Option<&P>, id: &str) -> Option<String> {
     w.find(POOL, id).into_iter().next().map(|h| h.rule)
 }
 
-fn write_atomic(p: &P, text: &str) -> Res<()> {
+pub(crate) fn write_atomic(p: &P, text: &str) -> Res<()> {
     let name: String = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let tmp: PB = p.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
     fs::write(&tmp, text.as_bytes())?;
@@ -622,7 +794,7 @@ fn save_world(dir: &P, kind: &str, id: &str, region: &str, rule: &str, old: Opti
     for (rel, t) in &texts {
         logic_json::parse(t).map_err(|e| Fail::new(500, &format!("World/{rel} would not read back after the edit, so nothing was saved: {e}")))?;
         let back: Node = scan(t)?;
-        if rel == &to.rel && region_node(&back, region).and_then(|r| field(r, section)).and_then(|s| field(&s.val, id)).and_then(|f| str_of(&f.val)) != Some(rule) {
+        if rel == &to.rel && region_node(&back, region).and_then(|r| field(r, section)).and_then(|s| field(&s.val, id)).and_then(|f| str_of(&f.val)).map(one_line).as_deref() != Some(one_line(rule).as_str()) {
             return Err(Fail::new(500, &format!("World/{rel} did not take the new rule, so nothing was saved")));
         }
     }
@@ -672,6 +844,285 @@ pub fn save(world: Option<&P>, remake: Option<&P>, j: &Json) -> Hr<Json> {
             save_world(dir, kind, id, region, &rule, old)
         }
     }
+}
+
+pub fn all_locations_map(world_dir: &P) -> BM<String, Hit> {
+    let mut out: BM<String, Hit> = BM::new();
+    let Ok(w) = load(world_dir) else {
+        return out;
+    };
+    for pg in &w.pages {
+        for r in items(&pg.root) {
+            let Some(n) = name_of(r) else {
+                continue;
+            };
+            for e in field(r, LOCATIONS).map(|s| fields(&s.val)).unwrap_or(&[]) {
+                if let Some(rule) = str_of(&e.val) {
+                    out.entry(e.key.clone()).or_insert_with(|| Hit {
+                        file: format!("logic/World/{}", pg.rel),
+                        region: n.to_string(),
+                        rule: dedent_rule(rule),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn regions_list(override_dir: Option<&P>) -> Hr<Json> {
+    let dir: PB = editor::data_dir(override_dir).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
+    let world_dir: PB = dir.join("logic").join("World");
+    if !world_dir.is_dir() {
+        return Ok(Json::obj().with("regions", Json::Arr(Vec::new())));
+    }
+    let w: World = load(&world_dir)?;
+    let list: Vec<Json> = w
+        .region_metas()
+        .into_iter()
+        .map(|r| {
+            Json::obj()
+                .with("file", r.file.as_str().into())
+                .with("region", r.name.as_str().into())
+                .with("scene", r.scene.as_str().into())
+                .with("dungeon", r.dungeon.as_str().into())
+        })
+        .collect();
+    Ok(Json::obj().with("regions", Json::Arr(list)))
+}
+
+pub fn find_location(override_dir: Option<&P>, name: &str) -> Hr<Json> {
+    let dir: PB = editor::data_dir(override_dir).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
+    let trimmed: &str = name.trim();
+    if trimmed.is_empty() {
+        return Ok(Json::obj().with("found", false.into()));
+    }
+    let world_dir: PB = dir.join("logic").join("World");
+    if !world_dir.is_dir() {
+        return Ok(Json::obj().with("found", false.into()));
+    }
+    let w: World = load(&world_dir)?;
+    let hits: Vec<Hit> = w.find(LOCATIONS, trimmed);
+    let Some(first) = hits.first() else {
+        return Ok(Json::obj().with("found", false.into()));
+    };
+    let also: Vec<&str> = hits.iter().skip(1).map(|h| h.region.as_str()).collect();
+    Ok(Json::obj()
+        .with("found", true.into())
+        .with("name", trimmed.into())
+        .with("file", format!("logic/World/{}", first.file).as_str().into())
+        .with("region", first.region.as_str().into())
+        .with("rule", first.rule.as_str().into())
+        .with("also_in", Json::strs(also)))
+}
+
+fn scan_hits(pages: &[Page], texts: &BM<String, String>, id: &str) -> Res<Vec<Hit>> {
+    let mut out: Vec<Hit> = Vec::new();
+    for pg in pages {
+        let t: &str = texts.get(&pg.rel).map(String::as_str).unwrap_or(&pg.text);
+        let root: Node = scan(t)?;
+        for r in items(&root) {
+            let Some(n) = name_of(r) else {
+                continue;
+            };
+            if let Some(e) = field(r, LOCATIONS).and_then(|s| field(&s.val, id))
+                && let Some(rule) = str_of(&e.val)
+            {
+                out.push(Hit { file: pg.rel.clone(), region: n.to_string(), rule: dedent_rule(rule) });
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn prepare_world_writes(
+    world_dir: &P,
+    ops: &[WorldOp],
+    preloaded: Option<&BM<PB, String>>,
+) -> Hr<Vec<(PB, String, String)>> {
+    if ops.is_empty() {
+        return Ok(Vec::new());
+    }
+    let w: World = load(world_dir)?;
+    let mut initial: BM<String, String> = BM::new();
+    let mut texts: BM<String, String> = BM::new();
+    for pg in &w.pages {
+        let start: String = preloaded.and_then(|m| m.get(&pg.path)).cloned().unwrap_or_else(|| pg.text.clone());
+        initial.insert(pg.rel.clone(), start.clone());
+        texts.insert(pg.rel.clone(), start);
+    }
+
+    let mut verify_targets: Vec<(String, String, String, String)> = Vec::new();
+    for op in ops {
+        match op {
+            WorldOp::Rename { old_name, new_name } => {
+                if old_name == new_name {
+                    continue;
+                }
+                let old_hits: Vec<Hit> = scan_hits(&w.pages, &texts, old_name)?;
+                if old_hits.is_empty() {
+                    continue;
+                }
+                let new_hits: Vec<Hit> = scan_hits(&w.pages, &texts, new_name)?;
+                if !new_hits.is_empty() {
+                    let regs: Vec<&str> = new_hits.iter().map(|h| h.region.as_str()).collect();
+                    return Err(Fail::new(
+                        409,
+                        &format!(
+                            "cannot rename '{old_name}' to '{new_name}' in World logic: '{new_name}' already exists in {}",
+                            regs.join(", ")
+                        ),
+                    ));
+                }
+                for pg in &w.pages {
+                    let cur: String = texts.get(&pg.rel).cloned().unwrap_or_default();
+                    let root: Node = scan(&cur)?;
+                    let mut reg_names: Vec<String> = Vec::new();
+                    for r in items(&root) {
+                        if let Some(rn) = name_of(r) {
+                            reg_names.push(rn.to_string());
+                        }
+                    }
+                    let mut next: String = cur;
+                    let mut changed: bool = false;
+                    for rn in reg_names {
+                        if let Some(updated) = rename_key(&next, &rn, LOCATIONS, old_name, new_name).map_err(|e| Fail::new(409, &e.to_string()))? {
+                            next = updated;
+                            changed = true;
+                        }
+                    }
+                    if changed {
+                        texts.insert(pg.rel.clone(), next);
+                    }
+                }
+            }
+            WorldOp::Remove { name } => {
+                for pg in &w.pages {
+                    let mut cur: String = texts.get(&pg.rel).cloned().unwrap_or_default();
+                    let mut changed: bool = false;
+                    loop {
+                        let root: Node = scan(&cur)?;
+                        let hit_reg: Option<String> = items(&root).iter().find_map(|r| {
+                            let rn: &str = name_of(r)?;
+                            field(r, LOCATIONS).and_then(|s| field(&s.val, name)).map(|_| rn.to_string())
+                        });
+                        let Some(rn) = hit_reg else {
+                            break;
+                        };
+                        if let Some(updated) = take(&cur, &rn, LOCATIONS, name)? {
+                            cur = updated;
+                            changed = true;
+                        } else {
+                            break;
+                        }
+                    }
+                    if changed {
+                        texts.insert(pg.rel.clone(), cur);
+                    }
+                }
+            }
+            WorldOp::Upsert { name, region, rule } => {
+                let checked: String = check_rule(rule)?;
+                let to: &Page = w.page_of(region).ok_or_else(|| Fail::new(422, &format!("logic region '{region}' not found in data/logic/World")))?;
+                let now: Vec<Hit> = scan_hits(&w.pages, &texts, name)?;
+                let many: bool = now.len() > 1;
+                if many && !now.iter().any(|h| h.region == *region) {
+                    let list: Vec<&str> = now.iter().map(|h| h.region.as_str()).collect();
+                    return Err(Fail::new(422, &format!("{name} is listed in {} regions ({}), so it can't be moved: pick one of them", now.len(), list.join(", "))));
+                }
+                let mut write_rule: String = rule.clone();
+                if !many {
+                    for h in &now {
+                        if h.region != *region
+                            && let Some(cur) = texts.get(&h.file).cloned()
+                        {
+                            if !write_rule.contains('\n') && one_line(&h.rule) == checked && h.rule.contains('\n') {
+                                write_rule = h.rule.clone();
+                            }
+                            if let Some(updated) = take(&cur, &h.region, LOCATIONS, name)? {
+                                texts.insert(h.file.clone(), updated);
+                            }
+                        }
+                    }
+                }
+                let cur_to: String = texts.get(&to.rel).cloned().unwrap_or_default();
+                let next_to: String = put(&cur_to, region, LOCATIONS, name, &write_rule)?;
+                texts.insert(to.rel.clone(), next_to);
+                verify_targets.push((to.rel.clone(), region.clone(), name.clone(), checked));
+            }
+        }
+    }
+
+    let mut out: Vec<(PB, String, String)> = Vec::new();
+    for pg in &w.pages {
+        let Some(after) = texts.get(&pg.rel) else {
+            continue;
+        };
+        if initial.get(&pg.rel).is_some_and(|b| b == after) {
+            continue;
+        }
+        logic_json::parse(after).map_err(|e| Fail::new(500, &format!("World/{} would not read back after the edit, so nothing was saved: {e}", pg.rel)))?;
+        let back: Node = scan(after)?;
+        for (rel, region, name, rule) in verify_targets.iter().filter(|(r, _, _, _)| r == &pg.rel) {
+            if region_node(&back, region).and_then(|r| field(r, LOCATIONS)).and_then(|s| field(&s.val, name)).and_then(|f| str_of(&f.val)).map(one_line).as_deref() != Some(rule.as_str()) {
+                return Err(Fail::new(500, &format!("World/{rel} did not take the new rule for {name}, so nothing was saved")));
+            }
+        }
+        out.push((pg.path.clone(), format!("logic/World/{}", pg.rel), after.clone()));
+    }
+    Ok(out)
+}
+
+fn set_location_with<F>(override_dir: Option<&P>, body: &Json, rename_fn: F) -> Hr<Json>
+where
+    F: FnMut(&P, &P) -> std::io::Result<()>,
+{
+    let _held: MG<'static, ()> = data_lock::hold();
+    let dir: PB = editor::data_dir(override_dir).ok_or_else(|| Fail::new(404, "ootrr data/ folder not found"))?;
+    let world_dir: PB = dir.join("logic").join("World");
+    if !world_dir.is_dir() {
+        return Err(Fail::new(409, "no data/logic/World folder was found, so logic can't be saved"));
+    }
+    let name: &str = word(body, "name")?;
+    let remove: bool = body.get("remove").and_then(Json::as_bool).unwrap_or(false);
+    if remove {
+        let staged: Vec<(PB, String, String)> = prepare_world_writes(&world_dir, &[WorldOp::Remove { name: name.to_string() }], None)?;
+        let writes: Vec<(PB, String)> = staged.iter().map(|(p, _, t)| (p.clone(), t.clone())).collect();
+        editor::commit_files_with(&writes, rename_fn)?;
+        let files: Vec<String> = staged.into_iter().map(|(_, rel, _)| rel).collect();
+        return Ok(Json::obj()
+            .with("removed", (!files.is_empty()).into())
+            .with("name", name.into())
+            .with("files", Json::strs(files.iter().map(String::as_str))));
+    }
+    let region: &str = word(body, "region")?;
+    let rule_raw: &str = body.get("rule").and_then(Json::as_str).unwrap_or("");
+    let rule: String = check_rule(rule_raw)?;
+    let target_file: &str = body.get("file").and_then(Json::as_str).map(str::trim).unwrap_or("");
+    let w: World = load(&world_dir)?;
+    let to: &Page = w.page_of(region).ok_or_else(|| Fail::new(422, &format!("logic region '{region}' not found in data/logic/World")))?;
+    let shown_rel: String = format!("logic/World/{}", to.rel);
+    if !target_file.is_empty() && target_file != shown_rel && target_file != to.rel {
+        return Err(Fail::new(422, &format!("region '{region}' belongs to '{shown_rel}', not '{target_file}'")));
+    }
+    let staged: Vec<(PB, String, String)> = prepare_world_writes(
+        &world_dir,
+        &[WorldOp::Upsert { name: name.to_string(), region: region.to_string(), rule: dedent_rule(rule_raw) }],
+        None,
+    )?;
+    let writes: Vec<(PB, String)> = staged.iter().map(|(p, _, t)| (p.clone(), t.clone())).collect();
+    editor::commit_files_with(&writes, rename_fn)?;
+    let files: Vec<String> = staged.into_iter().map(|(_, rel, _)| rel).collect();
+    Ok(Json::obj()
+        .with("file", shown_rel.as_str().into())
+        .with("region", region.into())
+        .with("name", name.into())
+        .with("rule", rule.as_str().into())
+        .with("files", Json::strs(files.iter().map(String::as_str))))
+}
+
+pub fn set_location(override_dir: Option<&P>, body: &Json) -> Hr<Json> {
+    set_location_with(override_dir, body, |src, dst| fs::rename(src, dst))
 }
 
 #[cfg(test)]
@@ -936,5 +1387,175 @@ mod tests {
         assert_eq!(pool_rule(Some(&w), "kf-2").as_deref(), Some("is_child"));
         assert!(fs::read_to_string(d.join("pots_remake.json")).unwrap().contains("\"region\":\"KF Outside Deku Tree\",\"rule\":\"is_child\""));
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn set_location_creates_moves_renames_and_removes_preserving_comments() {
+        let d: PB = tmp("setloc");
+        let w: PB = wd(&d);
+        let list: Json = regions_list(Some(&d)).unwrap();
+        assert_eq!(list.get("regions").and_then(Json::as_arr).map(<[Json]>::len), Some(4));
+
+        let created: Json = set_location(
+            Some(&d),
+            &js::parse(r#"{"name":"KF New Check","region":"KF Outside Deku Tree","rule":"is_child and can_use(Slingshot)"}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(created.get("file").and_then(Json::as_str), Some("logic/World/Overworld/Kokiri Forest.json"));
+        assert_eq!(rule_at(&fs::read_to_string(w.join("Overworld/Kokiri Forest.json")).unwrap(), "KF Outside Deku Tree", LOCATIONS, "KF New Check").as_deref(), Some("is_child and can_use(Slingshot)"));
+
+        let moved: Json = set_location(
+            Some(&d),
+            &js::parse(r#"{"name":"KF New Check","region":"Lost Woods","rule":"can_use(Hookshot)"}"#).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(moved.get("file").and_then(Json::as_str), Some("logic/World/Overworld/Lost Woods.json"));
+        let kf_text: String = fs::read_to_string(w.join("Overworld/Kokiri Forest.json")).unwrap();
+        assert!(kf_text.contains("# Kokiri Forest, a test file."));
+        assert!(kf_text.contains("# the sword"));
+        assert!(rule_at(&kf_text, "KF Outside Deku Tree", LOCATIONS, "KF New Check").is_none());
+        assert_eq!(rule_at(&fs::read_to_string(w.join("Overworld/Lost Woods.json")).unwrap(), "Lost Woods", LOCATIONS, "KF New Check").as_deref(), Some("can_use(Hookshot)"));
+
+        let staged: Vec<(PB, String, String)> = prepare_world_writes(
+            &w,
+            &[
+                WorldOp::Rename { old_name: "KF New Check".into(), new_name: "LW Renamed Check".into() },
+                WorldOp::Upsert { name: "LW Renamed Check".into(), region: "Kokiri Forest".into(), rule: "is_adult".into() },
+            ],
+            None,
+        )
+        .unwrap();
+        assert_eq!(staged.len(), 2);
+        for (p, _, txt) in staged {
+            fs::write(p, txt).unwrap();
+        }
+        let found: Json = find_location(Some(&d), "LW Renamed Check").unwrap();
+        assert_eq!(found.get("found").and_then(Json::as_bool), Some(true));
+        assert_eq!(found.get("region").and_then(Json::as_str), Some("Kokiri Forest"));
+        assert_eq!(found.get("rule").and_then(Json::as_str), Some("is_adult"));
+
+        let rm: Json = set_location(Some(&d), &js::parse(r#"{"name":"LW Renamed Check","remove":true}"#).unwrap()).unwrap();
+        assert_eq!(rm.get("removed").and_then(Json::as_bool), Some(true));
+        assert_eq!(find_location(Some(&d), "LW Renamed Check").unwrap().get("found").and_then(Json::as_bool), Some(false));
+
+        let bad_rule: Fail = set_location(Some(&d), &js::parse(r#"{"name":"X","region":"Kokiri Forest","rule":"(is_child"}"#).unwrap()).unwrap_err();
+        assert_eq!(bad_rule.status, 422);
+        let bad_reg: Fail = set_location(Some(&d), &js::parse(r#"{"name":"X","region":"Moon","rule":"True"}"#).unwrap()).unwrap_err();
+        assert_eq!(bad_reg.status, 422);
+        let world: World = load(&w).unwrap();
+        assert_eq!(world.default_region_for_area("Kokiri Forest", "KokiriForest").as_deref(), Some("Kokiri Forest"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn multiline_rules_survive_edits_moves_and_renames_and_dup_renames_are_rejected() {
+        let d: PB = tmp("ml-dup");
+        let w: PB = wd(&d);
+
+        let kf_before: String = fs::read_to_string(w.join("Overworld/Kokiri Forest.json")).unwrap();
+        let flat_same: String = put(
+            &kf_before,
+            "Kokiri Forest",
+            LOCATIONS,
+            "KF GS Know It All House",
+            "is_child and can_child_attack and at_night and (had_night_start or can_leave_forest or can_play(Suns_Song))",
+        )
+        .unwrap();
+        assert_eq!(flat_same, kf_before);
+
+        let all_map: BM<String, Hit> = all_locations_map(&w);
+        let ml_hit: &Hit = all_map.get("KF GS Know It All House").unwrap();
+        assert!(ml_hit.rule.contains('\n'), "{}", ml_hit.rule);
+
+        let edited_ml: String = "is_child and can_child_attack and at_night and\n(had_night_start or can_play(Suns_Song))".to_string();
+        let set_ml: Json = set_location(
+            Some(&d),
+            &Json::obj()
+                .with("name", "KF GS Know It All House".into())
+                .with("region", "Kokiri Forest".into())
+                .with("rule", edited_ml.as_str().into()),
+        )
+        .unwrap();
+        assert_eq!(set_ml.get("region").and_then(Json::as_str), Some("Kokiri Forest"));
+        let kf_after_edit: String = fs::read_to_string(w.join("Overworld/Kokiri Forest.json")).unwrap();
+        assert!(kf_after_edit.contains("\"KF GS Know It All House\": \"\n                is_child and can_child_attack and at_night and\n                (had_night_start or can_play(Suns_Song))\""), "{kf_after_edit}");
+
+        let moved: Vec<(PB, String, String)> = prepare_world_writes(
+            &w,
+            &[WorldOp::Upsert {
+                name: "KF GS Know It All House".into(),
+                region: "Lost Woods".into(),
+                rule: one_line(&edited_ml),
+            }],
+            None,
+        )
+        .unwrap();
+        let lw_moved: &str = moved.iter().find(|(_, rel, _)| rel.ends_with("Lost Woods.json")).map(|(_, _, t)| t.as_str()).unwrap();
+        assert!(lw_moved.contains("\"KF GS Know It All House\": \"\n                is_child and can_child_attack and at_night and\n                (had_night_start or can_play(Suns_Song))\""), "{lw_moved}");
+
+        let dup_cross: Fail = prepare_world_writes(
+            &w,
+            &[WorldOp::Rename {
+                old_name: "KF Kokiri Sword Chest".into(),
+                new_name: "LW Skull Kid".into(),
+            }],
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(dup_cross.status, 409);
+        assert!(dup_cross.msg.contains("Lost Woods"), "{dup_cross:?}");
+
+        let dup_same: Fail = prepare_world_writes(
+            &w,
+            &[WorldOp::Rename {
+                old_name: "KF Kokiri Sword Chest".into(),
+                new_name: "KF GS Bean Patch".into(),
+            }],
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(dup_same.status, 409);
+
+        let missing_old: Vec<(PB, String, String)> = prepare_world_writes(
+            &w,
+            &[WorldOp::Rename {
+                old_name: "Not In World".into(),
+                new_name: "LW Skull Kid".into(),
+            }],
+            None,
+        )
+        .unwrap();
+        assert!(missing_old.is_empty());
+
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn set_location_rolls_back_both_files_when_second_rename_fails() {
+        let d: PB = tmp("rollback");
+        let kf_path: PB = wd(&d).join("Overworld/Kokiri Forest.json");
+        let lw_path: PB = wd(&d).join("Overworld/Lost Woods.json");
+        let kf_before: String = fs::read_to_string(&kf_path).unwrap();
+        let lw_before: String = fs::read_to_string(&lw_path).unwrap();
+
+        let body: Json = Json::obj()
+            .with("name", "KF Kokiri Sword Chest".into())
+            .with("region", "Lost Woods".into())
+            .with("rule", "is_child".into());
+        let mut calls: usize = 0;
+        let err: Fail = set_location_with(Some(&d), &body, |src, dst| {
+            calls += 1;
+            if calls == 2 {
+                return Err(std::io::Error::other("simulated rename failure"));
+            }
+            fs::rename(src, dst)
+        })
+        .unwrap_err();
+        assert_eq!(calls, 2);
+        assert!(err.msg.contains("rolled back"), "{err:?}");
+        assert_eq!(fs::read_to_string(&kf_path).unwrap(), kf_before);
+        assert_eq!(fs::read_to_string(&lw_path).unwrap(), lw_before);
+
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -33,6 +33,12 @@ pub const PERC_KEY: &str = "PerceptionReceiverRef";
 pub const PERC_BASE: &str = "Component/PerceptionReceiverParam/EnemyBaseOnlySystemOnlyPlayer.game__component__PerceptionReceiverParam.bgyml";
 pub const PERC_CLONE: &str = "Component/PerceptionReceiverParam/Enemy_C_Gerudo.game__component__PerceptionReceiverParam.bgyml";
 pub const PERC_RANGE: f32 = 30.0;
+pub const PERC_ANGLE: f32 = 180.0;
+pub const COMMON_KEY: &str = "EnemyCommonParam";
+pub const COMMON_BASE: &str = "GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml";
+pub const COMMON_CLONE: &str = "GameParameter/EnemyCommonParam/Enemy_C_Gerudo.game__enemy__EnemyCommonParam.bgyml";
+pub const IDLE_WAIT: u32 = 3_229_853_217;
+pub const IDLE_BATTLE: u32 = 860_217_336;
 pub const DEATH_BASE: &str = "Component/DeathParam/Enemy_MiddleBoss_GerudoThief.game__component__DeathParam.bgyml";
 pub const DEATH_CLONE: &str = "Component/DeathParam/Enemy_C_Gerudo.game__component__DeathParam.bgyml";
 pub const PROCEDURES: &str = "DeathProcedures";
@@ -83,7 +89,7 @@ pub fn boss_file(name: &str) -> String {
     format!("Game/DungeonBossCommonParam/{name}_01.game__enemy__DungeonBossCommonParam.bgyml")
 }
 
-pub fn own() -> [String; 11] {
+pub fn own() -> [String; 12] {
     [
         actor_file(CLASS),
         table_file(CLASS),
@@ -93,6 +99,7 @@ pub fn own() -> [String; 11] {
         DROP_TABLE_CLONE.to_string(),
         DROP_SUB_CLONE.to_string(),
         PERC_CLONE.to_string(),
+        COMMON_CLONE.to_string(),
         SPIN_CLONE.to_string(),
         ACTION_ROOT_CLONE.to_string(),
         BSA_CLONE.to_string(),
@@ -144,7 +151,9 @@ pub fn table(base: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(base)?;
     let c: &mut Node = comps(&mut y)?;
     expect(c, "DungeonBossCommonParam", &format!("?{}", boss_file(BASE)))?;
+    expect(c, COMMON_KEY, &format!("?{COMMON_BASE}"))?;
     c.set("DungeonBossCommonParam", Node::Str(format!("?{}", boss_file(CLASS))));
+    c.set(COMMON_KEY, Node::Str(format!("?{COMMON_CLONE}")));
     y.write()
 }
 
@@ -174,8 +183,34 @@ pub fn death(base: &[u8]) -> Res<Vec<u8>> {
 
 pub fn perception(base: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(base)?;
-    if !y.root.set("ForceSystemRange", Node::F32(PERC_RANGE)) {
+    if !y.root.set("IsForceSystemRange", Node::Bool(false)) || !y.root.set("ForceSystemRange", Node::F32(PERC_RANGE)) || !y.root.set("UseSight", Node::Bool(true)) || !y.root.set("UseIntuition", Node::Bool(true)) {
         return Err(E::Format("gerudo fighter: perception file is not a map"));
+    }
+    let sight: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("gerudo fighter: perception file has no SightParam"))?;
+    if !sight.set("DiscoverAngle", Node::F32(PERC_ANGLE))
+        || !sight.set("DiscoverHorizontalRange", Node::F32(PERC_RANGE))
+        || !sight.set("DiscoverVerticalCloseRangeMin", Node::F32(-10.0))
+        || !sight.set("DiscoverVerticalCloseRangeMax", Node::F32(10.0))
+        || !sight.set("DiscoverVerticalRangeMax", Node::F32(10.0))
+        || !sight.set("IsAlertEnabled", Node::Bool(false))
+        || !sight.set("IsCastRayForSightOcclusion", Node::Bool(true))
+    {
+        return Err(E::Format("gerudo fighter: SightParam is not a map"));
+    }
+    let off: &mut Node = sight.get_mut("TrackOffset").ok_or(E::Format("gerudo fighter: SightParam has no TrackOffset"))?;
+    if !off.set("Y", Node::F32(1.0)) {
+        return Err(E::Format("gerudo fighter: SightParam TrackOffset is not a map"));
+    }
+    y.write()
+}
+
+pub fn common(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    if y.root.get("SelectIdleBrainVerbDefault") != Some(&Node::U32(IDLE_BATTLE)) {
+        return Err(E::Format("gerudo fighter: common param idle verb differs from vanilla"));
+    }
+    if !y.root.set("SelectIdleBrainVerbDefault", Node::U32(IDLE_WAIT)) || !y.root.set("IsReturnToHomePosition", Node::Bool(true)) || !y.root.set("InvalidChangeToInaccessible", Node::Bool(false)) {
+        return Err(E::Format("gerudo fighter: common param is not a map"));
     }
     y.write()
 }
@@ -313,6 +348,7 @@ pub fn build(base: &[Entry], donor: &[Entry]) -> Res<Vec<Entry>> {
     out.push(Entry { name: boss_file(CLASS), data: boss(&get(base, &boss_file(BASE))?.data)? });
     out.push(Entry { name: DEATH_CLONE.to_string(), data: death(&get(base, DEATH_BASE)?.data)? });
     out.push(Entry { name: PERC_CLONE.to_string(), data: perception(&get(base, PERC_BASE)?.data)? });
+    out.push(Entry { name: COMMON_CLONE.to_string(), data: common(&get(base, COMMON_BASE)?.data)? });
     get(base, &SHOW[1..])?;
     Ok(out)
 }
@@ -332,6 +368,7 @@ pub fn parent_of(p: &str) -> String {
         DROP_SUB_CLONE => DROP_SUB_NONE.to_string(),
         DEATH_CLONE => DEATH_BASE.to_string(),
         PERC_CLONE => PERC_BASE.to_string(),
+        COMMON_CLONE => COMMON_BASE.to_string(),
         SPIN_CLONE => SPIN.to_string(),
         ACTION_ROOT_CLONE => ACTION_ROOT.to_string(),
         BSA_CLONE => BSA_BASE.to_string(),
@@ -442,7 +479,7 @@ mod tests {
     #[test]
     fn gerudo_fighter_names_and_paths_are_the_clones_own() {
         assert_eq!(work("Actor/X.engine__actor__ActorParam.bgyml"), "Work/Actor/X.engine__actor__ActorParam.gyml");
-        assert_eq!(own().len(), 11);
+        assert_eq!(own().len(), 12);
         assert!(own().iter().all(|p| p.contains(CLASS)));
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE) && CLASS.starts_with("Enemy_") && !CLASS.contains("MiddleBoss"));
@@ -485,7 +522,7 @@ mod tests {
         let b: Vec<Entry> = base(&mut rf);
         let dn: Vec<Entry> = donor(&mut rf);
         let es: Vec<Entry> = build(&b, &dn).unwrap();
-        assert_eq!(es.len(), b.len() + 11);
+        assert_eq!(es.len(), b.len() + 12);
         let back: Vec<Entry> = sarc::parse(&sarc::write(&es).unwrap()).unwrap();
         for e in &b {
             assert_eq!(sarc::get(&back, &e.name).map(|x| &x.data), Some(&e.data), "{}", e.name);
@@ -502,7 +539,7 @@ mod tests {
         assert_eq!(c.len(), 6);
         let t: Byml = y(&back, &table_file(CLASS));
         assert_eq!(s(&t.root, &["Components", "DungeonBossCommonParam"]), format!("?{}", boss_file(CLASS)));
-        assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), "?GameParameter/EnemyCommonParam/Enemy_MiddleBoss_GerudoThief.game__enemy__EnemyCommonParam.bgyml");
+        assert_eq!(s(&t.root, &["Components", "EnemyCommonParam"]), format!("?{COMMON_CLONE}"));
         let d: Byml = y(&back, DEATH_CLONE);
         assert_eq!(s(&d.root, &[PROCEDURES]), work(&death_table()));
         assert_eq!(s(&d.root, &["$parent"]), s(&y(&b, DEATH_BASE).root, &["$parent"]));
@@ -737,7 +774,7 @@ mod tests {
         let want: Vec<String> = vec![pack_of(CLASS), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), death_table()];
         assert_eq!(m.outs.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), want);
         assert!(m.grown.is_empty());
-        assert_eq!(m.sizes.len(), 13);
+        assert_eq!(m.sizes.len(), 14);
         for (p, sz) in &m.sizes {
             assert!(*sz > 0 && t.get(p).is_none(), "{p}");
         }
@@ -796,5 +833,38 @@ mod tests {
         let raw2: Vec<u8> = y.write().unwrap();
         let out: Out = Out { path: f.to_string(), old: 0, new: raw2.len(), z: zs::compress_raw(&raw2, Some(crate::staging::BANC_DICT)).unwrap() };
         assert_eq!(placed(&mut rf, &[out]).unwrap(), vec![CLASS]);
+    }
+
+    #[test]
+    fn bug_gerudo_fighter_uses_occluded_sight_instead_of_through_wall_system_range() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let b: Vec<Entry> = base(&mut rf);
+        let raw: &[u8] = &sarc::get(&b, PERC_BASE).unwrap().data;
+        let old: Byml = Byml::parse(raw).unwrap();
+        assert_eq!(old.root.get("IsForceSystemRange"), Some(&Node::Bool(true)));
+        assert_eq!(old.root.get("UseSight"), Some(&Node::Bool(false)));
+        let now: Byml = Byml::parse(&perception(raw).unwrap()).unwrap();
+        assert_eq!(now.root.get("IsForceSystemRange"), Some(&Node::Bool(false)));
+        assert_eq!(now.root.get("ForceSystemRange"), Some(&Node::F32(PERC_RANGE)));
+        assert_eq!(now.root.get("UseSight"), Some(&Node::Bool(true)));
+        assert_eq!(now.root.get("UseIntuition"), Some(&Node::Bool(true)));
+        let sight: &Node = now.root.get("SightParam").unwrap();
+        assert_eq!(sight.get("DiscoverAngle"), Some(&Node::F32(PERC_ANGLE)));
+        assert_eq!(sight.get("DiscoverHorizontalRange"), Some(&Node::F32(PERC_RANGE)));
+        assert_eq!(sight.get("DiscoverVerticalCloseRangeMin"), Some(&Node::F32(-10.0)));
+        assert_eq!(sight.get("DiscoverVerticalCloseRangeMax"), Some(&Node::F32(10.0)));
+        assert_eq!(sight.get("IsAlertEnabled"), Some(&Node::Bool(false)));
+        assert_eq!(sight.get("IsCastRayForSightOcclusion"), Some(&Node::Bool(true)));
+        assert_eq!(sight.get("TrackOffset").and_then(|o| o.get("Y")), Some(&Node::F32(1.0)));
+        let craw: &[u8] = &sarc::get(&b, COMMON_BASE).unwrap().data;
+        let cold: Byml = Byml::parse(craw).unwrap();
+        assert_eq!(cold.root.get("SelectIdleBrainVerbDefault"), Some(&Node::U32(IDLE_BATTLE)));
+        assert_eq!(cold.root.get("IsReturnToHomePosition"), Some(&Node::Bool(false)));
+        assert_eq!(cold.root.get("InvalidChangeToInaccessible"), Some(&Node::Bool(true)));
+        let cnow: Byml = Byml::parse(&common(craw).unwrap()).unwrap();
+        assert_eq!(cnow.root.get("SelectIdleBrainVerbDefault"), Some(&Node::U32(IDLE_WAIT)));
+        assert_eq!(cnow.root.get("IsReturnToHomePosition"), Some(&Node::Bool(true)));
+        assert_eq!(cnow.root.get("InvalidChangeToInaccessible"), Some(&Node::Bool(false)));
     }
 }

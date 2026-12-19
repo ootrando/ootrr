@@ -16,7 +16,7 @@ mod tests {
     use crate::pot_slice::scan::resets;
 
     fn spot(h: u64) -> Spot {
-        Spot { loc: "X Enemy 1".to_string(), hash: h, pick: crate::enemy_insanity::give::pick_hash(h), file: "f".to_string(), actor: "Obj_Rupee_Blue".to_string(), at: [0.0; 3], flag: crate::enemy_insanity::check::flag(h), owned: false, moved: false, tell: false }
+        Spot { loc: "X Enemy 1".to_string(), hash: h, pick: crate::enemy_insanity::give::pick_hash(h), file: "f".to_string(), actor: "Obj_Rupee_Blue".to_string(), at: [0.0; 3], flag: crate::enemy_insanity::check::flag(h), owned: false, moved: false, tell: false, scene: false }
     }
 
     #[test]

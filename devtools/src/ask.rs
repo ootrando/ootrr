@@ -62,7 +62,7 @@ pub fn every(s: &mut Shelf, is: &dyn Fn(&[Target]) -> Vec<usize>) -> (Vec<(Strin
 
 pub fn find(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     let t: String = o.tail(0);
-    let most: usize = o.count.unwrap_or(ROWS);
+    let most: usize = if o.all { usize::MAX } else { o.count.unwrap_or(ROWS) };
     let named: Vec<(String, Vec<usize>)> = checks(&s.names, &t);
     let mut rows: Vec<Json> = Vec::new();
     let book: BM<String, Mapped> = if named.is_empty() { BM::new() } else { load(&mut s.lib, &s.names, &[], &mut Vec::new()).book };
@@ -73,9 +73,14 @@ pub fn find(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     }
     let mut out: Json = Json::obj().with("text", t.as_str().into()).with("checks", Json::Arr(rows)).with("of", int(named.len()));
     if !named.is_empty() {
+        if named.len() > most {
+            out.put("truncated", true.into());
+            let msg: String = format!("showing {most} of {} checks; pass --all or --count N for more", named.len());
+            out.put("notes", Json::strs([msg.as_str()]));
+        }
         return said(out, true);
     }
-    let (hit, notes): (Vec<(String, Target)>, Vec<String>) = every(s, &|all| target::find(all, &t).rows);
+    let (hit, mut notes): (Vec<(String, Target)>, Vec<String>) = every(s, &|all| target::find(all, &t).rows);
     let mut count: BM<&str, usize> = BM::new();
     for (m, _) in &hit {
         *count.entry(m).or_default() += 1;
@@ -84,6 +89,10 @@ pub fn find(s: &mut Shelf, o: &Opts) -> Ask<Said> {
     out.put("of", int(hit.len()));
     out.put("maps", Json::Arr(on));
     out.put("actors", Json::Arr(hit.iter().take(most).map(|(m, t)| choice(m, t)).collect()));
+    if hit.len() > most {
+        out.put("truncated", true.into());
+        notes.push(format!("showing {most} of {} actors; pass --all or --count N for more", hit.len()));
+    }
     out.put("notes", Json::strs(notes.iter().map(String::as_str)));
     said(out, !hit.is_empty())
 }
@@ -98,11 +107,16 @@ pub fn actors(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         s.rows(&all, &map, &t).map(|f| (f.rows, f.how)).unwrap_or_else(|_| (Vec::new(), ""))
     };
     let most: usize = if o.all { rows.len() } else { o.count.unwrap_or(ROWS) };
-    let out: Json = Json::obj()
+    let mut out: Json = Json::obj()
         .with("map", map.as_str().into())
         .with("by", how.into())
         .with("of", int(rows.len()))
         .with("actors", Json::Arr(rows.iter().take(most).map(|i| all[*i].json()).collect()));
+    if rows.len() > most {
+        out.put("truncated", true.into());
+        let msg: String = format!("showing {most} of {} actors; pass --all or --count N for more", rows.len());
+        out.put("notes", Json::strs([msg.as_str()]));
+    }
     said(out, !rows.is_empty())
 }
 
@@ -315,5 +329,28 @@ mod tests {
         let gs: Json = actors_json(&["actors", "BottomOfTheWell", "12165938013608963604"]);
         assert_eq!(list(&gs, "actors").len(), 1);
         assert_eq!(text(&list(&gs, "actors")[0], "hash"), "12165938013608963606");
+    }
+
+    #[test]
+    fn bug_actors_and_find_flag_truncation_and_find_honors_all() {
+        let words = |t: &str| t.split_whitespace().map(str::to_string).collect::<Vec<String>>();
+        let f_all: Opts = Opts::parse(&words("find Pot --all")).unwrap();
+        assert!(f_all.all && f_all.words == ["Pot"]);
+        if std::env::var(crate::opts::ENV).is_err() {
+            return;
+        }
+        let capped: Json = actors_json(&["actors", "HyruleField_Child"]);
+        assert_eq!(capped.get("truncated"), Some(&Json::Bool(true)));
+        assert!(list(&capped, "notes").iter().any(|n| n.as_str().is_some_and(|s| s.contains("--all"))));
+        let all: Json = actors_json(&["actors", "HyruleField_Child", "--all"]);
+        assert!(all.get("truncated").is_none());
+        let o_cap: Opts = Opts::parse(&words("find Pot --count 2")).unwrap();
+        let mut s: Shelf = Shelf::open(&o_cap).ok().unwrap();
+        let fc: Json = find(&mut s, &o_cap).ok().unwrap().json;
+        assert_eq!(fc.get("truncated"), Some(&Json::Bool(true)));
+        assert_eq!(list(&fc, "checks").len(), 2);
+        let fa: Json = find(&mut s, &f_all).ok().unwrap().json;
+        assert!(fa.get("truncated").is_none());
+        assert_eq!(list(&fa, "checks").len() as i64, fa.get("of").and_then(Json::as_i64).unwrap());
     }
 }

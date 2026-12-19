@@ -336,6 +336,31 @@ fn call_ctl(tools: &P, target: &str, extra: &[String], timeout: Dur) -> Hr<Json>
     }
 }
 
+fn resizes(op: &Op, look: &Json) -> bool {
+    match op {
+        Op::Set { param, .. } => param == "scale",
+        Op::Reset { .. } => look.get("scale_changed").and_then(Json::as_bool) == Some(true),
+        _ => false,
+    }
+}
+
+fn run_showing_size(op: &Op, mut call: impl FnMut(&Op) -> Hr<Json>) -> Hr<Json> {
+    let key: &String = match op {
+        Op::Set { key, param, .. } if param == "scale" => key,
+        Op::Reset { key } => key,
+        _ => return call(op),
+    };
+    let look: Json = call(&Op::Get { key: key.clone() })?;
+    let held: bool = look.get("frozen").and_then(Json::as_bool) == Some(true);
+    let id: String = look.get("key").and_then(Json::as_str).unwrap_or(key).to_string();
+    let doc: Json = call(op)?;
+    if held && resizes(op, &look) {
+        let _: Json = call(&Op::Freeze { key: id.clone(), on: false })?;
+        let _: Json = call(&Op::Freeze { key: id, on: true })?;
+    }
+    Ok(doc)
+}
+
 pub fn execute(tools: &P, target: &str, op: &Op) -> Hr<Json> {
     let limit: Dur = timeout_for(op);
     let args: Vec<String> = op_args(op);
@@ -374,7 +399,7 @@ pub fn execute(tools: &P, target: &str, op: &Op) -> Hr<Json> {
             Ok(got)
         }
         Op::Get { .. } | Op::Diff { .. } | Op::Reset { .. } | Op::Freeze { .. } | Op::Set { .. } | Op::Noon => {
-            call_ctl(tools, target, &args, limit)
+            run_showing_size(op, |o: &Op| call_ctl(tools, target, &op_args(o), timeout_for(o)))
         }
     }
 }
@@ -384,6 +409,36 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+
+    fn calls_for(op: &Op, look: &str) -> Vec<String> {
+        let mut seen: Vec<String> = Vec::new();
+        let got: Hr<Json> = run_showing_size(op, |o: &Op| {
+            seen.push(op_args(o)[1..].join(" "));
+            Ok(match o {
+                Op::Get { .. } => json::parse(look).unwrap(),
+                Op::Freeze { .. } => Json::obj(),
+                _ => Json::obj().with("answer", true.into()),
+            })
+        });
+        assert_eq!(got.unwrap().get("answer").and_then(Json::as_bool), Some(true));
+        seen
+    }
+
+    #[test]
+    fn bug_a_new_size_shows_on_a_frozen_enemy() {
+        let key: String = "6.182".to_string();
+        let size: Op = Op::Set { key: "target".to_string(), material: None, param: "scale".to_string(), value: vec![1.5] };
+        let glow: Op = Op::Set { key: key.clone(), material: None, param: "extra_color".to_string(), value: vec![0.0, 0.0, 0.0] };
+        let reset: Op = Op::Reset { key };
+        let frozen: &str = r#"{"key":"6.182","frozen":true,"scale_changed":false}"#;
+        let frozen_big: &str = r#"{"key":"6.182","frozen":true,"scale_changed":true}"#;
+        let live_big: &str = r#"{"key":"6.182","frozen":false,"scale_changed":true}"#;
+        assert_eq!(calls_for(&size, frozen), ["get target", "set target --param scale --value=1.5", "freeze 6.182 off", "freeze 6.182 on"]);
+        assert_eq!(calls_for(&size, live_big), ["get target", "set target --param scale --value=1.5"]);
+        assert_eq!(calls_for(&reset, frozen_big), ["get 6.182", "reset 6.182", "freeze 6.182 off", "freeze 6.182 on"]);
+        assert_eq!(calls_for(&reset, frozen), ["get 6.182", "reset 6.182"]);
+        assert_eq!(calls_for(&glow, frozen_big), ["set 6.182 --param extra_color --value=0,0,0"]);
+    }
 
     #[test]
     fn parse_validates_all_ops_and_rejects_bad_inputs() {

@@ -12,7 +12,7 @@ const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving",
 
 pub const CMDS: [Cmd; 23] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
-    Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count"] },
+    Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count", "--all"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count", "--all"] },
     Cmd { name: "near", words: (1, ANY), shape: "<target>", what: "where Link stands to use one thing, and where he looks", opts: &["--map", "--any-side", "--any-floor", "--blind", "--radius", "--height", "--slope", "--moving"] },
     Cmd {

@@ -1,4 +1,5 @@
 use crate::custom_enemies::readback as rb;
+use crate::ainb::build::Spec;
 use crate::ainb::{retitle, Ainb, Input, Plug};
 use crate::byml::{Byml, Node};
 use super::floormaster_mini::{file, rename, repoint, stem};
@@ -20,6 +21,7 @@ use crate::staging::Out;
 pub const BOOL: usize = 1;
 pub const GLOBAL: &str = "Pack/AI.Global.Product.111.pack.zs";
 pub const BASE: &str = "Enemy_Leever_Fixed";
+pub const GIANT_BASE: &str = "Enemy_Leever_Big";
 pub const SMALL_CLASS: &str = "Enemy_C_Leever";
 pub const GIANT_CLASS: &str = "Enemy_C_LeeverGiant";
 pub const SET_VERB: &str = "ExecuteBSASetActionVerb";
@@ -28,26 +30,39 @@ pub const WAIT_VERB: i32 = 40;
 pub const SAND_QUERY: &str = "QueryPhysicsIsMaterialContactToSphere";
 pub const FORBID_QUERY: &str = "QuerySensorHitIsContactForbidAutoPlacementArea";
 pub const DISAPPEAR_MOD: &str = "AI/Leever.action.Disappear.module.ainb";
+pub const BIG_DISAPPEAR_MOD: &str = "AI/Leever_Big.action.Disappear.module.ainb";
 pub const RUN_MOD: &str = "AI/Leever.action.Run.module.ainb";
 pub const MODULES: [&str; 4] = [RUN_MOD, DISAPPEAR_MOD, "AI/Leever.action.InterruptRepelled.module.ainb", "AI/Leever.action.InterruptSmallHit.module.ainb"];
+pub const BIG_MODULES: [&str; 4] = [RUN_MOD, BIG_DISAPPEAR_MOD, "AI/Leever.action.InterruptRepelled.module.ainb", "AI/Leever.action.InterruptSmallHit.module.ainb"];
 pub const BRAIN: &str = "AI/Enemy_Leever.brain.root.ainb";
 pub const UTILITY: &str = "AI/Enemy_Leever.utility.root.ainb";
 pub const TARGET_SEARCH: &str = "EnemyCommmon.PerceptionTargetSearchAndSet.module";
 pub const ANCHOR_HOME: &str = "ExecuteSetHomePosFromRoomAnchor";
 pub const LAND: &str = "AI/Enemy_Leever_LandBattle.actionseq.root.ainb";
 pub const ACTION_ROOT: &str = "AI/Enemy_Leever_Fixed.action.root.ainb";
+pub const BIG_ACTION_ROOT: &str = "AI/Enemy_Leever_Big.action.root.ainb";
 pub const BSA_FILE: &str = "Component/BSAParam/Enemy_Leever_Fixed.game__component__BSAParam.bgyml";
+pub const BIG_BSA_FILE: &str = "Component/BSAParam/Enemy_Leever_Big.game__component__BSAParam.bgyml";
 pub const SCHED_FILE: &str = "BSA/SchedulerParam/Enemy_Leever.game__bsa__SchedulerParam.bgyml";
+pub const BIG_SCHED_FILE: &str = "BSA/SchedulerParam/Enemy_Leever_Big.game__bsa__SchedulerParam.bgyml";
 pub const SEQ_FILE: &str = "Game/BSA/ActionSeqContainer/Enemy_Leever_LandBattle.game__bsa__ActionSeqContainer.bgyml";
+pub const BIG_SEQ_FILE: &str = "Game/BSA/ActionSeqContainer/Enemy_Leever_Big_LandBattle.game__bsa__ActionSeqContainer.bgyml";
 const BSA_ACTION_OLD: &str = "Work/AI/Root/Enemy/Enemy_Leever_Fixed.action.root.ain";
+const BIG_BSA_ACTION_OLD: &str = "Work/AI/Root/Enemy/Enemy_Leever_Big.action.root.ain";
 const BSA_BRAIN_OLD: &str = "Work/AI/Root/Enemy/Enemy_Leever.brain.root.ain";
 const BSA_UTIL_OLD: &str = "Work/AI/Root/Enemy_Leever.utility.root.ain";
 const SEQ_AIN_OLD: &str = "Work/AI/Root/Enemy_Leever_LandBattle.actionseq.root.ain";
+const COND_APPEAR: &str = "BSA/ConditionContainer/Enemy_Leever_LandBattle_Appear.game__bsa__ConditionContainer.bgyml";
+const COND_BATTLE: &str = "BSA/ConditionContainer/Enemy_Leever_LandBattle_LandBattle.game__bsa__ConditionContainer.bgyml";
 pub const PERC_FILE: &str = "Component/PerceptionReceiverParam/Enemy_Leever.game__component__PerceptionReceiverParam.bgyml";
 pub const LIFE_FILE: &str = "Component/LifeParam/Enemy_Leever.game__component__LifeParam.bgyml";
+pub const BIG_LIFE_FILE: &str = "Component/LifeParam/Enemy_Leever_Big.game__component__LifeParam.bgyml";
 pub const LIFE_PARAMS_FILE: &str = "Life/LifeParameters/Enemy_Leever.game__life__LifeParameters.bgyml";
+pub const BIG_LIFE_PARAMS_FILE: &str = "Life/LifeParameters/Enemy_Leever_Big.game__life__LifeParameters.bgyml";
 pub const ATTACK_FILE: &str = "GameBalance/AttackParam/Enemy_Leever.game__gamebalance__AttackParam.bgyml";
+pub const BIG_ATTACK_FILE: &str = "GameBalance/AttackParam/Enemy_Leever_Big.game__gamebalance__AttackParam.bgyml";
 pub const TABLE_FILE: &str = "GameParameter/GameParameterTable/Enemy_Leever_Fixed.engine__actor__GameParameterTable.bgyml";
+pub const BIG_TABLE_FILE: &str = "GameParameter/GameParameterTable/Enemy_Leever_Big.engine__actor__GameParameterTable.bgyml";
 pub const GIANT_LIFE: i32 = 16;
 pub const GIANT_ATTACK: i32 = 3;
 const SYSTEM_RANGE: f32 = 45.0;
@@ -67,7 +82,11 @@ pub fn is_custom(kind: &str) -> bool {
 }
 
 pub fn base_of(kind: &str) -> Option<&'static str> {
-    is_custom(kind).then_some(BASE)
+    match kind {
+        SMALL_CLASS => Some(BASE),
+        GIANT_CLASS => Some(GIANT_BASE),
+        _ => None,
+    }
 }
 
 fn matches_class(gy: &str, class: &str) -> bool {
@@ -151,7 +170,7 @@ pub fn utility_file(name: &str) -> String {
 }
 
 pub fn mod_file_of(name: &str, m: &str) -> String {
-    let suffix: &str = m.strip_prefix("AI/Leever.").unwrap_or(file(m));
+    let suffix: &str = m.strip_prefix("AI/Leever_Big.").or_else(|| m.strip_prefix("AI/Leever.")).unwrap_or(file(m));
     format!("AI/{name}.{suffix}")
 }
 
@@ -371,6 +390,90 @@ pub fn chase_run(raw: &[u8]) -> Res<Vec<u8>> {
         .ok_or(Error::Format("leevers: Run has no chase Simultaneous node"))?;
     let b: u32 = a.params[chase_sim].group(2).first().ok_or(Error::Format("leevers: Run chase Simultaneous has no children"))?.b;
     a.params[chase_sim].add_plug(2, 0, Plug { a: update_el as u32, b, extra: Vec::new() })?;
+    let hit_qs: Vec<usize> = a.find_els("QuerySensorHitGetAtHitInfo");
+    let [hit_q] = hit_qs.as_slice() else {
+        return Err(Error::Format("leevers: Run does not have one QuerySensorHitGetAtHitInfo"));
+    };
+    let hit_q: usize = *hit_q;
+    let (hit_sel, hit_out): (usize, i16) = (0..a.els.len())
+        .filter(|&i| a.el_type(i) == 7)
+        .find_map(|i| {
+            let g: usize = a.find_in(i, BOOL, "Input")?;
+            let inp: Input = a.input(BOOL, g)?;
+            (inp.src == hit_q as i16).then_some((i, inp.plug))
+        })
+        .ok_or(Error::Format("leevers: Run has no AtHitInfo selector"))?;
+    a.force_bool(hit_sel, "Input", false)?;
+    let bounce_sel: usize = (0..a.els.len())
+        .find(|&i| {
+            a.el_type(i) == 7
+                && a.params[i].group(2).iter().any(|p| a.pool.get(p.b) == Some("False") && p.a as usize == repel_sel)
+        })
+        .ok_or(Error::Format("leevers: Run has no hit bounce selector"))?;
+    let bounce_seq: usize = a.params[bounce_sel]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("True") && a.el_type(p.a as usize) == 2)
+        .map(|p| p.a as usize)
+        .ok_or(Error::Format("leevers: Run bounce selector has no Sequential True branch"))?;
+    let bounce_state: usize = a.params[bounce_seq]
+        .group(2)
+        .iter()
+        .find(|p| a.el_type(p.a as usize) == 500)
+        .map(|p| p.a as usize)
+        .ok_or(Error::Format("leevers: Run bounce Sequential has no State child"))?;
+    let bounce_sim: usize = a.params[bounce_state]
+        .group(2)
+        .iter()
+        .find(|p| a.pool.get(p.b) == Some("Update") && a.el_type(p.a as usize) == 3)
+        .map(|p| p.a as usize)
+        .ok_or(Error::Format("leevers: Run bounce State has no Update Simultaneous"))?;
+    let invert_el: usize = a
+        .find_els("ExecuteBlackboardSetVec3fToBlackBoard")
+        .into_iter()
+        .find(|&i| {
+            a.prop_str(i, "BlackboardKey") == Some("MoveDir")
+                && a.find_in(i, VEC3F, "Vector")
+                    .and_then(|g| a.input(VEC3F, g))
+                    .is_some_and(|x| x.src >= 0 && a.el_name(x.src as usize) == "QueryMathInvertVecotr3f")
+        })
+        .ok_or(Error::Format("leevers: Run has no inverted MoveDir setter"))?;
+    a.link_bool(bounce_sel, "Input", hit_q as i16, hit_out)?;
+    let bsel_b: usize = a.params[bounce_sel].pl[2][1] as usize;
+    let bsel_n: usize = a.params[bounce_sel].pl[2][0] as usize;
+    let mut rerouted_sel: usize = 0;
+    for j in bsel_b..bsel_b + bsel_n {
+        if a.pool.get(a.params[bounce_sel].plugs[j].b) == Some("True") {
+            a.params[bounce_sel].plugs[j].a = bounce_state as u32;
+            rerouted_sel += 1;
+        }
+    }
+    if rerouted_sel != 1 {
+        return Err(Error::Format("leevers: Run bounce selector lacks True plug"));
+    }
+    let bst_b: usize = a.params[bounce_state].pl[2][1] as usize;
+    let bst_n: usize = a.params[bounce_state].pl[2][0] as usize;
+    let mut rerouted_enter: usize = 0;
+    for j in bst_b..bst_b + bst_n {
+        if a.pool.get(a.params[bounce_state].plugs[j].b) == Some("Enter") {
+            a.params[bounce_state].plugs[j].a = invert_el as u32;
+            rerouted_enter += 1;
+        }
+    }
+    if rerouted_enter != 1 {
+        return Err(Error::Format("leevers: Run bounce State lacks Enter plug"));
+    }
+    for j in (0..a.params[bounce_sim].group(2).len()).rev() {
+        let kid: usize = a.params[bounce_sim].group(2)[j].a as usize;
+        let is_repel_cnt: bool = a.el_name(kid) == "ExecuteBlackboardSetS32" && a.prop_str(kid, "BlackboardKey") == Some("RepelledCount");
+        let is_sand_sel: bool = a.el_type(kid) == 7;
+        if is_repel_cnt || is_sand_sel {
+            a.params[bounce_sim].remove_plug(2, j)?;
+        }
+    }
+    let pause_at: usize = a.add_node(&Spec::node("ExecuteSensorHitPauseAlwaysEntityAt", "leever:hit_bounce_pause_at"))?;
+    let sim_b: u32 = a.params[bounce_sim].group(2).first().ok_or(Error::Format("leevers: Run bounce Simultaneous has no children"))?.b;
+    a.params[bounce_sim].add_plug(2, 0, Plug { a: pause_at as u32, b: sim_b, extra: Vec::new() })?;
     finish(a)
 }
 
@@ -429,7 +532,8 @@ pub fn actor_param(class: &str) -> Res<Vec<u8>> {
         inner.set("GameParameterTableRef", Node::Str(format!("?{}", table_file(class))));
         inner.set("LifeRef", Node::Str(format!("?{}", life_file(class))));
     }
-    let y: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]), version: 7, big: false };
+    let parent_base: &str = if class == GIANT_CLASS { GIANT_BASE } else { BASE };
+    let y: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(parent_base)))), ("Components".to_string(), inner)]), version: 7, big: false };
     y.write()
 }
 
@@ -441,7 +545,8 @@ fn titled(raw: &[u8], path: &str) -> Res<Vec<u8>> {
 
 pub fn patch_action_root(raw: &[u8], class: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    for m in MODULES {
+    let mods: &[&str; 4] = if class == GIANT_CLASS { &BIG_MODULES } else { &MODULES };
+    for m in mods {
         let dst: String = mod_file_of(class, m);
         let at: Vec<usize> = a.find_els(stem(m));
         if at.len() != 1 {
@@ -450,17 +555,37 @@ pub fn patch_action_root(raw: &[u8], class: &str) -> Res<Vec<u8>> {
         rename(&mut a, at[0], stem(&dst));
         repoint(&mut a, file(m), file(&dst))?;
     }
+    if class == GIANT_CLASS {
+        let mut rush_idx: Option<usize> = None;
+        let mut run_idx: Option<usize> = None;
+        let ncmd: usize = a.cmds.len() / 0x18;
+        for c in 0..ncmd {
+            let off: usize = c * 0x18;
+            let name_off: u32 = u32::from_le_bytes([a.cmds[off], a.cmds[off + 1], a.cmds[off + 2], a.cmds[off + 3]]);
+            match a.pool.get(name_off) {
+                Some("RushAttack") => rush_idx = Some(off),
+                Some("Run") => run_idx = Some(off),
+                _ => {}
+            }
+        }
+        let (Some(rush_off), Some(run_off)) = (rush_idx, run_idx) else {
+            return Err(Error::Format("leever gate: big action root lacks RushAttack or Run command"));
+        };
+        let target: [u8; 4] = [a.cmds[rush_off + 0x14], a.cmds[rush_off + 0x15], a.cmds[rush_off + 0x16], a.cmds[rush_off + 0x17]];
+        a.cmds[run_off + 0x14..run_off + 0x18].copy_from_slice(&target);
+    }
     retitle(&mut a, stem(&action_root_file(class)));
     finish(a)
 }
 
 pub fn patch_bsa(raw: &[u8], class: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
+    let (action_old, sched_old): (&str, &str) = if class == GIANT_CLASS { (BIG_BSA_ACTION_OLD, BIG_SCHED_FILE) } else { (BSA_ACTION_OLD, SCHED_FILE) };
     let updates: [(&str, &str, String); 4] = [
-        ("ActionSlotMainAin", BSA_ACTION_OLD, format!("Work/AI/Root/Enemy/{}.ain", stem(&action_root_file(class)))),
+        ("ActionSlotMainAin", action_old, format!("Work/AI/Root/Enemy/{}.ain", stem(&action_root_file(class)))),
         ("BrainAinPath", BSA_BRAIN_OLD, format!("Work/AI/Root/Enemy/{}.ain", stem(&brain_file(class)))),
         ("UtilityAinPath", BSA_UTIL_OLD, format!("Work/AI/Root/{}.ain", stem(&utility_file(class)))),
-        ("SchedulerParamPath", &work(SCHED_FILE), work(&sched_file(class))),
+        ("SchedulerParamPath", &work(sched_old), work(&sched_file(class))),
     ];
     for (key, want, next) in updates {
         if y.root.get(key).and_then(Node::as_str) != Some(want) {
@@ -475,7 +600,8 @@ pub fn patch_sched(raw: &[u8], class: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let verbs: &mut Vec<Node> = y.root.get_mut("BrainVerbs").and_then(Node::as_arr_mut).ok_or(Error::Format("leever gate: SchedulerParam has no BrainVerbs"))?;
     let first: &mut Node = verbs.first_mut().ok_or(Error::Format("leever gate: SchedulerParam BrainVerbs is empty"))?;
-    if first.get("ActionSeqContainer").and_then(Node::as_str) != Some(work(SEQ_FILE).as_str()) {
+    let seq_old: &str = if class == GIANT_CLASS { BIG_SEQ_FILE } else { SEQ_FILE };
+    if first.get("ActionSeqContainer").and_then(Node::as_str) != Some(work(seq_old).as_str()) {
         return Err(Error::Format("leever gate: SchedulerParam first verb does not reference Leever LandBattle"));
     }
     first.set("ActionSeqContainer", Node::Str(work(&seq_file(class))));
@@ -526,25 +652,39 @@ pub fn attack(base: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn table(class: &str) -> Res<Vec<u8>> {
-    let y: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(TABLE_FILE))), ("Components".to_string(), Node::Map(vec![("gamebalance_AttackParam".to_string(), Node::Str(format!("?{}", attack_file(class))))]))]), version: 7, big: false };
+    let parent: &str = if class == GIANT_CLASS { BIG_TABLE_FILE } else { TABLE_FILE };
+    let y: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(parent))), ("Components".to_string(), Node::Map(vec![("gamebalance_AttackParam".to_string(), Node::Str(format!("?{}", attack_file(class))))]))]), version: 7, big: false };
     y.write()
 }
 
-pub fn build(base: &[Entry], modules: &[Entry], class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(Error::Msg(format!("leever gate: the {BASE} pack already holds files named {class}")));
+pub fn build(base: &[Entry], big_base: &[Entry], modules: &[Entry], class: &str) -> Res<Vec<Entry>> {
+    let giant: bool = class == GIANT_CLASS;
+    let pack_base: &[Entry] = if giant { big_base } else { base };
+    let base_name: &str = if giant { GIANT_BASE } else { BASE };
+    if pack_base.iter().any(|e| e.name.contains(class)) {
+        return Err(Error::Msg(format!("leever gate: the {base_name} pack already holds files named {class}")));
     }
-    let mut out: Vec<Entry> = base.to_vec();
+    let mut out: Vec<Entry> = pack_base.to_vec();
+    if giant {
+        for c in [COND_APPEAR, COND_BATTLE] {
+            if !out.iter().any(|e| e.name == c) {
+                out.push(get(base, c)?.clone());
+            }
+        }
+    }
     let land_path: String = land_file(class);
     let land_data: Vec<u8> = chase_land(&stay(&unbury(&get(base, LAND)?.data)?)?)?;
     out.push(Entry { name: land_path.clone(), data: titled(&land_data, &land_path)? });
-    out.push(Entry { name: action_root_file(class), data: patch_action_root(&get(base, ACTION_ROOT)?.data, class)? });
-    for m in MODULES {
+    let root_src: &str = if giant { BIG_ACTION_ROOT } else { ACTION_ROOT };
+    out.push(Entry { name: action_root_file(class), data: patch_action_root(&get(pack_base, root_src)?.data, class)? });
+    let mods: &[&str; 4] = if giant { &BIG_MODULES } else { &MODULES };
+    for m in mods {
         let dst: String = mod_file_of(class, m);
-        let unburied: Vec<u8> = unbury(&get(modules, m)?.data)?;
-        let patched: Vec<u8> = if m == RUN_MOD {
+        let src_data: &[u8] = if *m == BIG_DISAPPEAR_MOD { &get(pack_base, m)?.data } else { &get(modules, m)?.data };
+        let unburied: Vec<u8> = unbury(src_data)?;
+        let patched: Vec<u8> = if *m == RUN_MOD {
             chase_run(&unburied)?
-        } else if m == DISAPPEAR_MOD {
+        } else if *m == DISAPPEAR_MOD || *m == BIG_DISAPPEAR_MOD {
             chase_disappear(&unburied)?
         } else {
             unburied
@@ -555,26 +695,30 @@ pub fn build(base: &[Entry], modules: &[Entry], class: &str) -> Res<Vec<Entry>> 
     out.push(Entry { name: b_path.clone(), data: titled(&chase_brain(&get(modules, BRAIN)?.data)?, &b_path)? });
     let u_path: String = utility_file(class);
     out.push(Entry { name: u_path.clone(), data: titled(&clean_utility(&get(modules, UTILITY)?.data)?, &u_path)? });
-    out.push(Entry { name: bsa_file(class), data: patch_bsa(&get(base, BSA_FILE)?.data, class)? });
-    out.push(Entry { name: sched_file(class), data: patch_sched(&get(base, SCHED_FILE)?.data, class)? });
+    let bsa_src: &str = if giant { BIG_BSA_FILE } else { BSA_FILE };
+    let sched_src: &str = if giant { BIG_SCHED_FILE } else { SCHED_FILE };
+    out.push(Entry { name: bsa_file(class), data: patch_bsa(&get(pack_base, bsa_src)?.data, class)? });
+    out.push(Entry { name: sched_file(class), data: patch_sched(&get(pack_base, sched_src)?.data, class)? });
     out.push(Entry { name: seq_file(class), data: patch_seq(&get(base, SEQ_FILE)?.data, class)? });
-    out.push(Entry { name: perception_file(class), data: patch_perception(&get(base, PERC_FILE)?.data)? });
+    out.push(Entry { name: perception_file(class), data: patch_perception(&get(pack_base, PERC_FILE)?.data)? });
     out.push(Entry { name: actor_file(class), data: actor_param(class)? });
-    if class == GIANT_CLASS {
-        out.push(Entry { name: life_file(class), data: life(&get(base, LIFE_FILE)?.data, class)? });
-        out.push(Entry { name: life_params_file(class), data: life_params(&get(base, LIFE_PARAMS_FILE)?.data)? });
-        out.push(Entry { name: attack_file(class), data: attack(&get(base, ATTACK_FILE)?.data)? });
+    if giant {
+        out.push(Entry { name: life_file(class), data: life(&get(pack_base, BIG_LIFE_FILE)?.data, class)? });
+        out.push(Entry { name: life_params_file(class), data: life_params(&get(pack_base, BIG_LIFE_PARAMS_FILE)?.data)? });
+        out.push(Entry { name: attack_file(class), data: attack(&get(pack_base, BIG_ATTACK_FILE)?.data)? });
         out.push(Entry { name: table_file(class), data: table(class)? });
     }
     Ok(out)
 }
 
 pub fn rows(info: &mut Byml, game: &mut Byml, class: &str, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_as("leever gate", info, game, BASE, class, base_len, len)
+    let base_name: &str = if class == GIANT_CLASS { GIANT_BASE } else { BASE };
+    pack::rows_as("leever gate", info, game, base_name, class, base_len, len)
 }
 
 pub fn tags(t: &mut Table, class: &str) -> Res<()> {
-    pack::tags_as("leever gate", t, BASE, class)
+    let base_name: &str = if class == GIANT_CLASS { GIANT_BASE } else { BASE };
+    pack::tags_as("leever gate", t, base_name, class)
 }
 
 pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
@@ -583,21 +727,31 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let need_big: bool = classes.contains(&GIANT_CLASS);
+    let (big_raw_len, big_base): (usize, Vec<Entry>) = if need_big {
+        let gbz: Vec<u8> = pack::read_z(rf, have, &pack_of(GIANT_BASE))?;
+        let graw: Vec<u8> = rf.zs.decompress(&gbz)?;
+        let len: usize = graw.len();
+        (len, sarc::parse(&graw)?)
+    } else {
+        (0, Vec::new())
+    };
     let modules: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
-    let near: Vec<(String, usize)> = base.iter().chain(modules.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
+    let near: Vec<(String, usize)> = base.iter().chain(big_base.iter()).chain(modules.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
     let mut t: pack::Tables = pack::Tables::load(rf, have)?;
     for class in classes {
         if rf.has(&pack_of(class))? {
             return Err(Error::Msg(format!("leever gate: the game already ships {class}")));
         }
-        let es: Vec<Entry> = build(&base, &modules, class)?;
+        let es: Vec<Entry> = build(&base, &big_base, &modules, class)?;
         let raw: Vec<u8> = sarc::write(&es)?;
         for p in own(class) {
             m.sizes.push((p.clone(), file_size(rst, &near, &p, get(&es, &p)?.data.len())?));
         }
-        pack::grown(&mut m, rst, &es, &[&base, &modules]);
+        pack::grown(&mut m, rst, &es, &[&base, &big_base, &modules]);
         pack::packed(&mut m, class, &raw, pid)?;
-        rows(&mut t.info, &mut t.game, class, braw.len(), raw.len())?;
+        let orig_len: usize = if *class == GIANT_CLASS { big_raw_len } else { braw.len() };
+        rows(&mut t.info, &mut t.game, class, orig_len, raw.len())?;
         tags(&mut t.tag, class)?;
     }
     t.outs(&mut m.outs)?;
@@ -671,8 +825,9 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let base: Vec<Entry> = entries(&mut rf, &pack_of(BASE));
+        let big_base: Vec<Entry> = entries(&mut rf, &pack_of(GIANT_BASE));
         let modules: Vec<Entry> = entries(&mut rf, GLOBAL);
-        let es: Vec<Entry> = build(&base, &modules, SMALL_CLASS).unwrap();
+        let es: Vec<Entry> = build(&base, &big_base, &modules, SMALL_CLASS).unwrap();
         for n in MODULES.iter().copied().chain([LAND]) {
             let (from, dst): (&[Entry], String) = if n == LAND { (&base, land_file(SMALL_CLASS)) } else { (&modules, mod_file_of(SMALL_CLASS, n)) };
             let old: Ainb = Ainb::parse(&get(from, n).unwrap().data).unwrap();
@@ -680,7 +835,8 @@ mod tests {
             assert!(readers(&old) > 0, "{n}");
             assert_eq!(readers(&new), 0, "{dst}");
             assert!(audit(&new).is_empty(), "{dst}");
-            assert_eq!(new.els.len(), old.els.len(), "{dst}");
+            let extra: usize = usize::from(n == RUN_MOD);
+            assert_eq!(new.els.len(), old.els.len() + extra, "{dst}");
         }
     }
 
@@ -692,12 +848,15 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let base: Vec<Entry> = entries(&mut rf, &pack_of(BASE));
+        let big_base: Vec<Entry> = entries(&mut rf, &pack_of(GIANT_BASE));
         let modules: Vec<Entry> = entries(&mut rf, GLOBAL);
         for class in [SMALL_CLASS, GIANT_CLASS] {
-            let es: Vec<Entry> = build(&base, &modules, class).unwrap();
+            let es: Vec<Entry> = build(&base, &big_base, &modules, class).unwrap();
             let owned: Vec<String> = own(class);
-            assert_eq!(es.len(), base.len() + owned.len(), "{class}");
-            for b in &base {
+            let orig: &[Entry] = if class == GIANT_CLASS { &big_base } else { &base };
+            let conds: usize = if class == GIANT_CLASS { 2 } else { 0 };
+            assert_eq!(es.len(), orig.len() + conds + owned.len(), "{class}");
+            for b in orig {
                 assert_eq!(get(&es, &b.name).unwrap().data, b.data, "{}", b.name);
             }
             for p in &owned {
@@ -716,6 +875,17 @@ mod tests {
             for m in MODULES {
                 let dst: String = mod_file_of(class, m);
                 assert!(super::super::floormaster_mini::files(&aroot).contains(&file(&dst)));
+            }
+            if class == GIANT_CLASS {
+                let ncmd: usize = aroot.cmds.len() / 0x18;
+                let run_el: usize = (0..ncmd)
+                    .find_map(|c| {
+                        let off: usize = c * 0x18;
+                        let name_off: u32 = u32::from_le_bytes([aroot.cmds[off], aroot.cmds[off + 1], aroot.cmds[off + 2], aroot.cmds[off + 3]]);
+                        (aroot.pool.get(name_off) == Some("Run")).then(|| u16::from_le_bytes([aroot.cmds[off + 0x14], aroot.cmds[off + 0x15]]) as usize)
+                    })
+                    .unwrap();
+                assert_eq!(aroot.el_name(run_el), stem(&mod_file_of(class, RUN_MOD)));
             }
             let perc: Byml = Byml::parse(&get(&es, &perception_file(class)).unwrap().data).unwrap();
             assert_eq!(perc.root.get("IsForceNormalCalcMethod"), Some(&Node::Bool(true)));
@@ -764,6 +934,25 @@ mod tests {
             let dir_q: usize = run.input(VEC3F, g_mv).unwrap().src as usize;
             let sp_q: usize = run.input(VEC3F, run.find_in(dir_q, VEC3F, "StartPosition").unwrap()).unwrap().src as usize;
             assert_eq!(run.el_name(sp_q), "QueryActorGetPosition");
+            let hit_q: usize = run.find_els("QuerySensorHitGetAtHitInfo")[0];
+            let hit_readers: Vec<usize> = (0..run.els.len())
+                .filter(|&i| run.input_ids(i, BOOL).into_iter().any(|g| run.input(BOOL, g).is_some_and(|x| x.src == hit_q as i16)))
+                .collect();
+            assert_eq!(hit_readers.len(), 1, "{class} expected only bounce selector to read AtHitInfo");
+            let b_sel: usize = hit_readers[0];
+            assert_eq!(run.el_type(b_sel), 7);
+            let b_state: usize = run.params[b_sel].group(2).iter().find(|p| run.pool.get(p.b) == Some("True")).unwrap().a as usize;
+            assert_eq!(run.el_type(b_state), 500);
+            let b_enter: usize = run.params[b_state].group(2).iter().find(|p| run.pool.get(p.b) == Some("Enter")).unwrap().a as usize;
+            assert_eq!(run.el_name(b_enter), "ExecuteBlackboardSetVec3fToBlackBoard");
+            assert_eq!(run.prop_str(b_enter, "BlackboardKey"), Some("MoveDir"));
+            let b_upd: usize = run.params[b_state].group(2).iter().find(|p| run.pool.get(p.b) == Some("Update")).unwrap().a as usize;
+            let upd_names: Vec<&str> = run.params[b_upd].group(2).iter().map(|p| run.el_name(p.a as usize)).collect();
+            assert!(upd_names.contains(&"ExecuteSensorHitPauseAlwaysEntityAt"));
+            assert!(upd_names.contains(&"ExecuteASPlay"));
+            assert!(upd_names.contains(&"OneShotPhysicsCctSetForwardSpeedMps"));
+            assert!(upd_names.contains(&"ExecutePhysicsCctReduceVelocityByPlug"));
+            assert!(!upd_names.contains(&"ExecuteBlackboardSetS32"));
         }
     }
 
@@ -775,6 +964,7 @@ mod tests {
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let base: Vec<Entry> = entries(&mut rf, &pack_of(BASE));
+        let big_base: Vec<Entry> = entries(&mut rf, &pack_of(GIANT_BASE));
         let modules: Vec<Entry> = entries(&mut rf, GLOBAL);
         let small: f32 = match Byml::parse(&get(&base, LIFE_PARAMS_FILE).unwrap().data).unwrap().root.get("MaxLife") {
             Some(Node::F32(v)) => *v,
@@ -783,14 +973,16 @@ mod tests {
             other => panic!("no life: {other:?}"),
         };
         assert_eq!(GIANT_LIFE as f32, small * 8.0);
-        let es: Vec<Entry> = build(&base, &modules, GIANT_CLASS).unwrap();
+        let es: Vec<Entry> = build(&base, &big_base, &modules, GIANT_CLASS).unwrap();
+        let act: Byml = Byml::parse(&get(&es, &actor_file(GIANT_CLASS)).unwrap().data).unwrap();
+        assert_eq!(act.root.get("$parent").and_then(Node::as_str), Some(work(&actor_file(GIANT_BASE)).as_str()));
         let l: Byml = Byml::parse(&get(&es, &life_params_file(GIANT_CLASS)).unwrap().data).unwrap();
-        assert_eq!(l.root.get("MaxLife").map(|n| format!("{n:?}")), Byml::parse(&life_params(&get(&base, LIFE_PARAMS_FILE).unwrap().data).unwrap()).unwrap().root.get("MaxLife").map(|n| format!("{n:?}")));
+        assert_eq!(l.root.get("MaxLife").map(|n| format!("{n:?}")), Byml::parse(&life_params(&get(&big_base, BIG_LIFE_PARAMS_FILE).unwrap().data).unwrap()).unwrap().root.get("MaxLife").map(|n| format!("{n:?}")));
         let a: Byml = Byml::parse(&get(&es, &attack_file(GIANT_CLASS)).unwrap().data).unwrap();
         let was: Byml = Byml::parse(&get(&base, ATTACK_FILE).unwrap().data).unwrap();
         assert_eq!(was.root.get("BaseAttackPower").map(|n| format!("{n:?}")), Some("I32(2)".to_string()));
         assert_eq!(a.root.get("BaseAttackPower").map(|n| format!("{n:?}")), Some(format!("I32({GIANT_ATTACK})")));
-        let small_es: Vec<Entry> = build(&base, &modules, SMALL_CLASS).unwrap();
+        let small_es: Vec<Entry> = build(&base, &big_base, &modules, SMALL_CLASS).unwrap();
         assert!(small_es.iter().all(|e| e.name != life_file(SMALL_CLASS)));
     }
 
@@ -828,7 +1020,7 @@ mod tests {
         assert!(rows::find(&info, BASE).is_some());
         let t: Table = Table::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == TAG).unwrap().z).unwrap()).unwrap();
         assert_eq!(t.tags_of(SMALL_CLASS), t.tags_of(BASE));
-        assert_eq!(t.tags_of(GIANT_CLASS), t.tags_of(BASE));
+        assert_eq!(t.tags_of(GIANT_CLASS), t.tags_of(GIANT_BASE));
     }
 
     #[test]

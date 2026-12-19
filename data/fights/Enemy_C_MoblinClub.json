@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "enemy": "Enemy_C_MoblinClub",
+  "base": "Enemy_Moblin_Club",
+  "changes": [
+    { "op": "set", "in": "fight:LandBattle", "node": { "class": "SelectorRangeAntiChattering", "guid": "861914ef90aeb64ebc33c28e279fe2f9" }, "value": "Range", "to": 999.0 },
+    { "op": "set", "in": "fight:LandBattle", "node": { "class": "SelectorRangeAntiChattering", "guid": "861914ef90aeb64ebc33c28e279fe2f9" }, "value": "ConsiderWeaponRange", "to": false },
+    { "op": "add", "in": "action:BasicAttack", "id": "follow", "card": "face_home" },
+    { "op": "feed", "in": "action:BasicAttack", "node": { "class": "ExecuteBlackboardSetVec3fToBlackBoard", "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4" }, "value": "Vector", "source": "follow", "source_value": "Vector" },
+    { "op": "set", "in": "action:BasicAttack", "node": { "class": "ExecuteBlackboardSetVec3fToBlackBoard", "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4" }, "value": "ExecuteOnce", "to": false },
+    { "op": "set", "in": "action:BasicAttack", "node": { "class": "Sequential", "guid": "1a7c6ba08188324f84d68f37de0fbf85" }, "value": "IsLoop", "to": false },
+    { "op": "link", "in": "action:BasicAttack", "from": { "class": "Sequential", "guid": "f69d4503b6019447be1ab68b0f3cc322" }, "exit": "#1", "to": { "class": "S32Selector", "guid": "4d757714b9bddf4390a8c04d67d8118e" } },
+    { "op": "add", "in": "action:BasicAttack", "id": "turn", "card": "turn_while", "values": { "from": 21.0, "to": 48.0, "speed": 2.0, "lerp": 0.15 } },
+    { "op": "link", "in": "action:BasicAttack", "from": { "class": "Simultaneous", "guid": "a523403ab73a1f4bb97eb345dc729e66" }, "exit": "+", "to": "turn" },
+    { "op": "link", "in": "action:BasicAttack", "from": { "class": "Simultaneous", "guid": "a523403ab73a1f4bb97eb345dc729e66" }, "exit": "+", "to": "follow" },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverAngle", "to": 360.0 }
+  ]
+}

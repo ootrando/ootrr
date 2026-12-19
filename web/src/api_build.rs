@@ -446,7 +446,7 @@ pub fn run(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
         };
         let mut flair_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &std::path::Path, outs: &mut Vec<ootrr_core::staging::Out>| -> ootrr_core::error::Res<()> {
             if let Some((r, d)) = flair_scores {
-                ootrr_core::flair::stage(rf, work, outs, r, d)?;
+                ootrr_core::flair::stage(rf, work, outs, r, d, &ootrr_core::flair::layout::shipped()?)?;
             }
             Ok(())
         };

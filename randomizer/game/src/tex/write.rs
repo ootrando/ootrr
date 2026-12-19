@@ -10,12 +10,10 @@ use crate::error::{Error, Res};
 use crate::tex::astc::encode::{self, Shape};
 use crate::tex::astc::recolor::Tables;
 use crate::tex::bcn;
-use crate::tex::bntx::{self, Tex};
+use crate::tex::bntx::{self, Level, Tex};
 use crate::tex::fit::Px;
 use crate::tex::surface::{self, Kind};
 use crate::tex::swizzle;
-
-const GOB_ROWS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pic {
@@ -148,24 +146,6 @@ pub fn chain(p: &Pic, have: Option<&[bool]>, w: usize, h: usize, levels: usize, 
     out
 }
 
-/// One mip level of a texture: where it starts in the file, its size and its GOB height.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Level {
-    pub off: usize,
-    pub w: usize,
-    pub h: usize,
-    pub gobs: usize,
-}
-
-fn u16_at(b: &[u8], o: usize) -> Res<usize> {
-    b.get(o..o + 2).map(|s| u16::from_le_bytes([s[0], s[1]]) as usize).ok_or_else(|| bad("the file ends inside a field".to_string()))
-}
-
-fn ptr_at(b: &[u8], o: usize) -> Res<usize> {
-    let s: &[u8] = b.get(o..o + 8).ok_or_else(|| bad("the file ends inside a pointer".to_string()))?;
-    usize::try_from(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])).ok().filter(|p| *p < b.len()).ok_or_else(|| bad("a pointer leaves the file".to_string()))
-}
-
 /// The cell size and bytes of a block of the format, for the formats written here.
 pub fn cell(fmt: u32) -> Option<(usize, usize, usize)> {
     if surface::grey(fmt) {
@@ -180,35 +160,14 @@ pub fn cell(fmt: u32) -> Option<(usize, usize, usize)> {
 /// The mip levels of the one texture in a BNTX file. A level's GOB height halves while the level
 /// is no more than half as tall as it, the way the GPU lays out mip chains.
 pub fn levels(b: &[u8]) -> Res<(Tex, Vec<Level>)> {
-    let ts: Vec<Tex> = bntx::parse(b)?;
-    let [t]: [Tex; 1] = ts.try_into().map_err(|_| bad("the file holds more than one texture".to_string()))?;
-    let o: usize = ptr_at(b, ptr_at(b, 0x28)?)?;
-    if u16_at(b, o + 0x12)? != 0 {
-        return Err(bad(format!("{} is not laid out in GOBs", t.name)));
+    if bntx::parse(b)?.len() != 1 {
+        return Err(bad("the file holds more than one texture".to_string()));
     }
-    let (cw, ch, bytes): (usize, usize, usize) = cell(t.fmt).ok_or_else(|| bad(format!("{} has format {:#x}, which is not written", t.name, t.fmt)))?;
-    let n: usize = u16_at(b, o + 0x16)?;
-    let arr: usize = ptr_at(b, o + 0x70)?;
-    let mut out: Vec<Level> = Vec::with_capacity(n);
-    for l in 0..n {
-        let (w, h): (usize, usize) = ((t.w >> l).max(1), (t.h >> l).max(1));
-        let hb: usize = h.div_ceil(ch);
-        let mut gobs: usize = t.gobs;
-        while gobs > 1 && hb <= gobs * GOB_ROWS / 2 {
-            gobs /= 2;
-        }
-        out.push(Level { off: ptr_at(b, arr + 8 * l)?, w, h, gobs });
+    let (t, ls): (Tex, Vec<Level>) = bntx::levels(b, 0)?;
+    if cell(t.fmt).is_none() {
+        return Err(bad(format!("{} has format {:#x}, which is not written", t.name, t.fmt)));
     }
-    // Each level must fit before the next one, and the last inside the texture's data.
-    let end: usize = t.off + t.size;
-    for (i, l) in out.iter().enumerate() {
-        let wide: usize = (l.w.div_ceil(cw) * bytes).div_ceil(swizzle::BLOCK);
-        let next: usize = out.get(i + 1).map_or(end, |x| x.off);
-        if l.off < t.off || l.off + swizzle::span(wide, l.h.div_ceil(ch), l.gobs) > next {
-            return Err(bad(format!("mip level {i} of {} does not fit where the file puts it", t.name)));
-        }
-    }
-    Ok((t, out))
+    Ok((t, ls))
 }
 
 fn byte(v: f32) -> u8 {

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap as BM;
+use std::collections::BTreeSet as BS;
 
 use crate::error::{Error, Res};
 
@@ -8,6 +9,9 @@ const MODEL: usize = 0x78;
 const MAT: usize = 0xb0;
 const SLOT: usize = 0x18;
 const MAX: usize = 4096;
+const CLIP: usize = 0x70;
+const CLIP_MAT: usize = 0x40;
+const CLIP_PARAM: usize = 0x18;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Param {
@@ -20,6 +24,7 @@ pub struct Param {
 pub struct Mat {
     pub name: String,
     pub params: Vec<Param>,
+    pub at: usize,
 }
 
 fn bad(m: &'static str) -> Error {
@@ -75,7 +80,33 @@ fn mat(b: &[u8], o: usize) -> Res<Mat> {
             params.push(Param { key: u64_at(b, e + 8)?, kind: u16_at(b, e + 0x12)? as u16, at });
         }
     }
-    Ok(Mat { name, params })
+    Ok(Mat { name, params, at: o })
+}
+
+pub fn options(b: &[u8], m: &Mat) -> Res<BM<u64, Option<String>>> {
+    let info: usize = ptr_at(b, m.at + 0x10)?;
+    let assign: usize = ptr_at(b, info)?;
+    let mut keys: Vec<u64> = Vec::new();
+    if u64_at(b, assign + 0x40)? != 0 {
+        let dict: usize = ptr_at(b, assign + 0x40)?;
+        for i in 0..u32_at(b, dict + 4)?.min(MAX) {
+            keys.push(u64_at(b, dict + 0x20 + 16 * i)?);
+        }
+    }
+    let mut out: BM<u64, Option<String>> = keys.iter().map(|k| (*k, None)).collect();
+    let (bits, n): (usize, usize) = (u16_at(b, info + 0x46)?, u16_at(b, info + 0x48)?);
+    for v in 0..n.min(MAX) {
+        let val: String = if v < bits {
+            (u64_at(b, ptr_at(b, info + 0x28)? + 8 * (v / 64))? >> (v % 64) & 1).to_string()
+        } else {
+            text(b, ptr_at(b, ptr_at(b, info + 0x30)? + 8 * (v - bits))?)?
+        };
+        let at: usize = if u64_at(b, info + 0x38)? == 0 { v } else { u16_at(b, ptr_at(b, info + 0x38)? + 2 * v)? };
+        if let Some(k) = keys.get(at) {
+            out.insert(*k, Some(val));
+        }
+    }
+    Ok(out)
 }
 
 pub fn mats(b: &[u8]) -> Res<Vec<Mat>> {
@@ -114,6 +145,40 @@ pub fn keys(b: &[u8]) -> Res<BM<String, u64>> {
         out.insert(name, u64_at(b, hashes + 8 * i)?);
     }
     Ok(out)
+}
+
+pub fn animated(b: &[u8], key: u64) -> Res<Option<BS<String>>> {
+    head(b)?;
+    let n: usize = u16_at(b, 0xe4)?;
+    let mut out: BS<String> = BS::new();
+    let mut hits: usize = 0;
+    let arr: usize = if n > 0 { ptr_at(b, 0x68)? } else { 0 };
+    for i in 0..n.min(MAX) {
+        let a: usize = arr + i * CLIP;
+        if b.get(a..a + 4) != Some(b"FMAA".as_slice()) {
+            return Err(bad("bfres: a material animation has no FMAA tag"));
+        }
+        let m: usize = u16_at(b, a + 0x62)?;
+        let list: usize = if m > 0 { ptr_at(b, a + 0x28)? } else { 0 };
+        for j in 0..m.min(MAX) {
+            let e: usize = list + j * CLIP_MAT;
+            let p: usize = u16_at(b, e + 0x32)?;
+            let params: usize = if p > 0 { ptr_at(b, e + 8)? } else { 0 };
+            for k in 0..p.min(MAX) {
+                if u64_at(b, params + k * CLIP_PARAM)? == key {
+                    hits += 1;
+                    out.insert(text(b, ptr_at(b, e)?)?);
+                }
+            }
+        }
+    }
+    let all: usize = b.windows(8).filter(|w| *w == key.to_le_bytes()).count();
+    Ok((hits == all).then_some(out))
+}
+
+pub fn read1(b: &[u8], at: usize) -> Res<f32> {
+    let s: &[u8] = b.get(at..at.saturating_add(4)).ok_or(bad("bfres: a value leaves the file"))?;
+    Ok(f32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
 pub fn read4(b: &[u8], at: usize) -> Res<[f32; 4]> {
@@ -239,6 +304,137 @@ mod tests {
 
     fn fake() -> Vec<u8> {
         fixture::model(&[("Mt_A", &[(7, [0.1, 0.2, 0.3, 1.0]), (9, [1.0, 1.0, 1.0, 1.0])]), ("Mt_B", &[(7, [0.5, 0.6, 0.7, 0.8])])])
+    }
+
+    const GLOW: u64 = 0xf686_dfde_f520_7cb8;
+    const OTHER: u64 = 0x1122_3344_5566_7788;
+
+    fn put(out: &mut [u8], o: usize, v: &[u8]) {
+        out[o..o + v.len()].copy_from_slice(v);
+    }
+
+    fn clips(cs: &[&[(&str, &[u64])]]) -> Vec<u8> {
+        let mut out: Vec<u8> = vec![0; 0xf0];
+        put(&mut out, 0, b"FRES");
+        put(&mut out, 0xe4, &(cs.len() as u16).to_le_bytes());
+        let arr: usize = out.len();
+        put(&mut out, 0x68, &(arr as u64).to_le_bytes());
+        out.resize(arr + cs.len() * CLIP, 0);
+        for (i, ms) in cs.iter().enumerate() {
+            let a: usize = arr + i * CLIP;
+            put(&mut out, a, b"FMAA");
+            put(&mut out, a + 0x62, &(ms.len() as u16).to_le_bytes());
+            let list: usize = out.len();
+            put(&mut out, a + 0x28, &(list as u64).to_le_bytes());
+            out.resize(list + ms.len() * CLIP_MAT, 0);
+            for (j, (n, ks)) in ms.iter().enumerate() {
+                let e: usize = list + j * CLIP_MAT;
+                let at: usize = out.len();
+                out.extend_from_slice(&(n.len() as u16).to_le_bytes());
+                out.extend_from_slice(n.as_bytes());
+                out.resize(out.len().next_multiple_of(8), 0);
+                put(&mut out, e, &(at as u64).to_le_bytes());
+                put(&mut out, e + 0x32, &(ks.len() as u16).to_le_bytes());
+                let ps: usize = out.len();
+                put(&mut out, e + 8, &(ps as u64).to_le_bytes());
+                for k in ks.iter() {
+                    out.extend_from_slice(&k.to_le_bytes());
+                    out.extend_from_slice(&[0; CLIP_PARAM - 8]);
+                }
+            }
+        }
+        out.resize(out.len() + 16, 0);
+        out
+    }
+
+    fn set(ns: &[&str]) -> Option<BS<String>> {
+        Some(ns.iter().map(|n| n.to_string()).collect())
+    }
+
+    #[test]
+    fn feat_a_material_animation_names_each_material_whose_clips_set_a_value() {
+        let b: Vec<u8> = clips(&[&[("Mt_Eye", &[OTHER, GLOW]), ("Mt_Body", &[OTHER])], &[("Mt_Mouth", &[GLOW]), ("Mt_Eye", &[GLOW]), ("Mt_Skin", &[])]]);
+        assert_eq!(animated(&b, GLOW).unwrap(), set(&["Mt_Eye", "Mt_Mouth"]));
+        assert_eq!(animated(&b, OTHER).unwrap(), set(&["Mt_Body", "Mt_Eye"]));
+        assert_eq!(animated(&fake(), GLOW).unwrap(), set(&[]));
+        let mut stray: Vec<u8> = b.clone();
+        stray.extend_from_slice(&GLOW.to_le_bytes());
+        assert_eq!(animated(&stray, GLOW).unwrap(), None);
+        assert_eq!(animated(&stray, OTHER).unwrap(), set(&["Mt_Body", "Mt_Eye"]));
+        let mut torn: Vec<u8> = b.clone();
+        torn[0xf0] = b'X';
+        assert!(animated(&torn, GLOW).is_err());
+        assert!(animated(&b[..0xe0], GLOW).is_err());
+    }
+
+    #[test]
+    fn feat_every_enemy_animation_that_holds_the_glow_strength_names_its_materials() {
+        let Some(root) = crate::test_romfs::env_var().map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let k: u64 = keys(&rf.read_zs("Shader/ExternalBinaryString.bfres.zs").unwrap()).unwrap()["ns_emission_intensity"];
+        let mut seen: BM<String, Option<BS<String>>> = BM::new();
+        for f in rf.list("Model").unwrap() {
+            let n: &str = f.rsplit('/').next().unwrap_or_default();
+            let Some(stem) = n.strip_suffix(".anim.bfres.zs").filter(|s| s.starts_with("Enemy_")) else {
+                continue;
+            };
+            let b: Vec<u8> = rf.read_zs(&format!("Model/{n}")).unwrap();
+            if b.windows(8).any(|w| w == k.to_le_bytes()) {
+                seen.insert(stem.to_string(), animated(&b, k).unwrap());
+            }
+        }
+        for (f, ms) in &seen {
+            eprintln!("{f}: {ms:?}");
+        }
+        assert_eq!(seen.len(), 40);
+        assert!(seen.values().all(|m| m.as_ref().is_some_and(|m| !m.is_empty())));
+        assert_eq!(seen["Enemy_Anubis_Animation"], set(&["Mt_Accessories", "Mt_Emi", "Mt_Eye", "Mt_Mouth", "Mt_Stone"]));
+        assert_eq!(seen["Enemy_Floormaster_Little"], set(&["Mt_Body", "Mt_Hole", "Mt_Rubber"]));
+        assert_eq!(seen["Enemy_Tektite_Red_Animation"], set(&["Mt_Eye"]));
+    }
+
+    #[test]
+    fn feat_each_enemy_material_tells_whether_its_glow_is_switched_on() {
+        let Some(root) = crate::test_romfs::env_var().map(PB::from).ok().filter(|p| p.join("Pack").join("ZsDic.pack.zs").is_file()) else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let k: u64 = keys(&rf.read_zs("Shader/ExternalBinaryString.bfres.zs").unwrap()).unwrap()["ns_enable_emission"];
+        let mut seen: BM<String, usize> = BM::new();
+        let mut on: BS<String> = BS::new();
+        let mut files: usize = 0;
+        for f in rf.list("Model").unwrap() {
+            let n: &str = f.rsplit('/').next().unwrap_or_default();
+            if !n.starts_with("Enemy_") || n.ends_with(".anim.bfres.zs") || !n.ends_with(".bfres.zs") {
+                continue;
+            }
+            files += 1;
+            let b: Vec<u8> = rf.read_zs(&format!("Model/{n}")).unwrap();
+            for m in mats(&b).unwrap() {
+                let state: String = match options(&b, &m).unwrap().get(&k) {
+                    None => "absent".to_string(),
+                    Some(None) => "not set".to_string(),
+                    Some(Some(v)) => v.clone(),
+                };
+                if state == "1" {
+                    on.insert(format!("{n}: {}", m.name));
+                }
+                *seen.entry(state).or_default() += 1;
+            }
+        }
+        eprintln!("{files} enemy models: {seen:?}");
+        assert_eq!(files, 125);
+        assert_eq!(seen, BM::from([("1".to_string(), 329), ("not set".to_string(), 212), ("absent".to_string(), 42)]));
+        assert!(on.contains("Enemy_Stalchild.Enemy_Stalchild.bfres.zs: Mt_Eye"));
+        assert!(!on.contains("Enemy_Stalchild.Enemy_Stalchild.bfres.zs: Mt_Body"));
+        assert!(on.contains("Enemy_DungeonBoss_Ganon.Enemy_DungeonBoss_Ganon_Crystal.bfres.zs: Mt_Crystal"));
+        assert!(on.contains("Enemy_ScrubDeku_DekuNut.Enemy_ScrubDeku_DekuNut.bfres.zs: Mt_Body"));
+        let b: Vec<u8> = fake();
+        let ms: Vec<Mat> = mats(&b).unwrap();
+        assert_eq!(options(&b, &ms[0]).unwrap(), BM::new());
+        assert!(options(&b[..ms[0].at + 0x10], &ms[0]).is_err());
     }
 
     #[test]

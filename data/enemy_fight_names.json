@@ -1,0 +1,362 @@
+{
+  "format": 1,
+  "_about": "Read by fight::cards for the Fight Editor. Maps the game's names to ours. {X} in a sentence is the value named X. sure: 'read' = read in the game files; 'seen' = also seen in the game; 'guess' = worked out from the name or the place it is used. verb_sure says the same of a verb number. classes lists the game classes a question's name stands for. action_calls are the classes that start an action, named by the verb they carry. unnamed lists every class of the Club Moblin's fight graph and his BasicAttack graph that has no name yet; a composite node without a class shows as its type (type:1, type:500).",
+  "_unnamed": "A name that is not in this file shows as the game's own name, in grey, with the tag 'no name yet'.",
+  "actions": {
+    "BasicAttack": {
+      "name": "Attack",
+      "says": "His normal attack",
+      "verb": 112,
+      "verb_sure": "read",
+      "group": "fight",
+      "sure": "seen"
+    },
+    "Turn": {
+      "name": "Turn to Link",
+      "says": "Turn on the spot until he faces Link",
+      "verb": 22,
+      "verb_sure": "read",
+      "group": "fight",
+      "sure": "seen"
+    },
+    "Turn:Quick": {
+      "name": "Turn to Link, fast",
+      "says": "The same turn, with a quicker start",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "Run": {
+      "name": "Run to Link",
+      "says": "Run until he is close",
+      "verb": 4,
+      "verb_sure": "read",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "Walk": {
+      "name": "Walk to Link",
+      "says": "Walk until he is close",
+      "verb": 1,
+      "verb_sure": "read",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "WalkBackwards": {
+      "name": "Back away",
+      "says": "Walk backwards, still facing Link",
+      "verb": 2,
+      "verb_sure": "guess",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "Strafe": {
+      "name": "Circle Link",
+      "says": "Walk sideways, still facing Link",
+      "verb": 3,
+      "verb_sure": "read",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "Search": {
+      "name": "Look around",
+      "says": "Look around on the spot, without turning",
+      "verb": 73,
+      "verb_sure": "guess",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "Wait": {
+      "name": "Stand still",
+      "says": "Stand and do nothing",
+      "verb": 40,
+      "verb_sure": "read",
+      "group": "fight",
+      "sure": "guess"
+    },
+    "ForceReturnHome": {
+      "name": "Go home",
+      "says": "Return to where he was placed",
+      "group": "system",
+      "sure": "guess"
+    },
+    "GetUp": {
+      "name": "Get up",
+      "says": "Get up from the ground",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptSmallHit": {
+      "name": "Hit: small",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptMediumHit": {
+      "name": "Hit: medium",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptHugeHit": {
+      "name": "Hit: huge",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptSmash": {
+      "name": "Hit: smash",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptCriticalHit": {
+      "name": "Hit: critical",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptWeakPointHit": {
+      "name": "Hit: weak point",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptHookshot": {
+      "name": "Stunned by the Hookshot",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptLightChemical": {
+      "name": "Stunned by a shock",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptFrozen": {
+      "name": "Frozen",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptLightArrow": {
+      "name": "Hit by a Light Arrow",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "InterruptDie": {
+      "name": "Die",
+      "group": "reaction",
+      "sure": "guess"
+    },
+    "None": {
+      "name": "Do nothing",
+      "group": "system",
+      "sure": "guess"
+    },
+    "ModelOnlyLOD": {
+      "name": "Far away, picture only",
+      "group": "system",
+      "sure": "guess"
+    }
+  },
+  "action_groups": {
+    "fight": "Offered as cards",
+    "reaction": "Not offered: the game starts these when he is hit",
+    "system": "Not offered: the game's own housekeeping"
+  },
+  "action_calls": [
+    "ExecuteBSAInvokeActionVerbWithArgs",
+    "ExecuteBSASetActionVerb"
+  ],
+  "questions": {
+    "in_front": {
+      "name": "Is Link in front?",
+      "says": "Link is within {Range}° of the way he faces",
+      "node": "SelectorRangeAntiChattering",
+      "reads": "QueryCalcSubsTwoVecAngleXZ",
+      "classes": [
+        "SelectorRangeAntiChattering",
+        "QueryCalcSubsTwoVecAngleXZ"
+      ],
+      "exits": {
+        "InsideRange": "yes",
+        "OutsideRange": "no"
+      },
+      "values": {
+        "Range": {
+          "name": "Angle",
+          "unit": "°",
+          "sure": "seen"
+        },
+        "ConsiderWeaponRange": {
+          "name": "Count his weapon's reach",
+          "unit": "",
+          "sure": "guess"
+        }
+      },
+      "sure": "seen"
+    },
+    "may_attack": {
+      "name": "Can attack?",
+      "says": "The game has not told him to hold back",
+      "node": "BoolSelector",
+      "reads": "QueryTargetGetTargetInfoActor.isForbidAttackPermission",
+      "classes": [
+        "BoolSelector",
+        "QueryTargetGetTargetInfoActor"
+      ],
+      "exits": {
+        "False": "yes",
+        "True": "no"
+      },
+      "sure": "read"
+    },
+    "attack_worked": {
+      "name": "Is Link downed?",
+      "says": "Link is in a state numbered 37; the enemy then plays his 'AttackSuccess' animation",
+      "node": "BoolSelector",
+      "reads": "QueryIsTargetHaveActionVerbAttribute (ActionVerbAttr 37)",
+      "classes": [
+        "BoolSelector",
+        "QueryIsTargetHaveActionVerbAttribute"
+      ],
+      "exits": {
+        "True": "yes",
+        "False": "no"
+      },
+      "sure": "guess"
+    },
+    "aim_side": {
+      "name": "Which side is Link on?",
+      "says": "Left, right or straight ahead of the way he faced at the start",
+      "node": "SelectorMathLessOrEqualF32, two in a row",
+      "reads": "QueryMathMulF32 (Link's sideways offset)",
+      "classes": [
+        "SelectorMathLessOrEqualF32",
+        "QueryMathMulF32"
+      ],
+      "exits": {
+        "first if_true": "one side",
+        "second if_true": "other side",
+        "second if_false": "middle"
+      },
+      "sure": "read"
+    },
+    "club_lands": {
+      "name": "Attack Apex",
+      "says": "The moment is set by the animation",
+      "node": "BoolSelector",
+      "reads": "QueryASGetTriggerEventObjThrow",
+      "classes": [
+        "BoolSelector",
+        "QueryASGetTriggerEventObjThrow"
+      ],
+      "exits": {
+        "True": "then",
+        "False": "until then"
+      },
+      "sure": "read"
+    }
+  },
+  "steps": {
+    "Simultaneous": {
+      "name": "At the same time",
+      "says": "Runs its cards together",
+      "sure": "read"
+    },
+    "Sequential": {
+      "name": "One after another",
+      "says": "Not a card: drawn as cards in a row",
+      "sure": "read"
+    },
+    "ExecuteGenericCounter": {
+      "name": "Wait",
+      "says": "{BaseFrameTime} frames",
+      "values": {
+        "BaseFrameTime": {
+          "name": "Frames",
+          "unit": "",
+          "sure": "guess"
+        }
+      },
+      "sure": "read"
+    },
+    "Common.ExecuteStopAndPlayAS.module": {
+      "name": "Play animation",
+      "says": "{ASCommand}",
+      "sure": "read"
+    },
+    "OneShotShooterShoot": {
+      "name": "Shoot projectile",
+      "says": "Lets go of what he throws or shoots: a rock, a nut, the club's shockwave",
+      "sure": "read"
+    },
+    "OneShotGenericRequestCameraShake": {
+      "name": "Camera shake",
+      "says": "Strength {Power}",
+      "values": {
+        "Power": {
+          "name": "Strength",
+          "unit": "",
+          "sure": "guess"
+        }
+      },
+      "sure": "read"
+    },
+    "ExecutePhysicsSetForwardDir": {
+      "name": "Turn while doing this",
+      "says": "Toward Link, from frame {From} to frame {To}",
+      "sure": "guess"
+    },
+    "QueryMoblinClubGetNearestShootablePosAndDist": {
+      "name": "Until the shockwave ends",
+      "says": "Goes on at once when there is no shockwave",
+      "sure": "read"
+    }
+  },
+  "animations": {
+    "Attack": "Attack",
+    "Wait": "Wait",
+    "Search": "Look around",
+    "DictionaryPose": "Statue Pose",
+    "AttackSuccess": "Taunt",
+    "Shivering": "Stutter"
+  },
+  "enemies": {
+    "Enemy_Moblin_Club": {
+      "name": "Club Moblin",
+      "actions": {
+        "BasicAttack": {
+          "name": "Swing the club",
+          "says": "One swing at Link, with a shockwave"
+        }
+      }
+    }
+  },
+  "unnamed": {
+    "classes": [
+      "ExecuteBlackboardSetF32",
+      "ExecuteBlackboardSetS32",
+      "ExecuteBlackboardSetVec3fToBlackBoard",
+      "ExecuteGenericBoolForceResult",
+      "ExecuteGenericDummyAction",
+      "ExecuteGenericSetResultSuccess",
+      "ExecuteShooterPrepare",
+      "ExecuteSweepOutHoldNoHitWithSweepOutAndLeaveSweepOut",
+      "OneShotSweepOutSetSweepOutDir",
+      "QueryAIScheduleGetVectorDegree180",
+      "QueryASGetHoldEventAnmGroup",
+      "QueryActorGetHomeRotation",
+      "QueryActorGetPosition",
+      "QueryBSAGetActionVerbArgs",
+      "QueryCalcTargetAngleSubs",
+      "QueryLogicalConjunction",
+      "QueryMathCalcDirAndDistToTarget",
+      "QueryMathCosF32",
+      "QueryMathDeg2Rad",
+      "QueryMathLessOrEqualF32",
+      "QueryMathMat33fGetElements",
+      "QueryMathMulF32AndVector3f",
+      "QueryMathNormalizeVector",
+      "QueryMathSubF32",
+      "QueryMathSubVector3f",
+      "QueryPhysicsCctGetForwardDir",
+      "QueryShooterHasAnySleepShootable",
+      "type:1",
+      "type:500"
+    ],
+    "verbs": []
+  }
+}

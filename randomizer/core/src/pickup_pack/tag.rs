@@ -63,7 +63,7 @@ fn pad(out: &mut Vec<u8>) {
     }
 }
 
-fn names(out: &mut Vec<u8>, v: &[String]) -> Res<()> {
+pub(crate) fn names(out: &mut Vec<u8>, v: &[String]) -> Res<()> {
     let at: usize = out.len();
     out.push(0xC2);
     p24(out, v.len())?;

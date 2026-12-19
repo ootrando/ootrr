@@ -6,6 +6,7 @@ pub mod gone;
 pub mod pick;
 pub mod plan;
 pub mod rows;
+pub mod scene;
 pub mod spoiler;
 #[cfg(test)]
 mod beat;

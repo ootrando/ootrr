@@ -6,6 +6,7 @@ use ootrr_core::colors::{self, Colors};
 use ootrr_core::cosmetic::{Cosmetics, Music};
 use ootrr_core::sfx::Sfx;
 use ootrr_core::error::{Error, Res};
+use ootrr_core::flair::layout::{self, Layout};
 use ootrr_core::modpack::Host;
 use ootrr_core::json::{self, Json};
 use ootrr_core::settings::presets::{self, Preset};
@@ -120,8 +121,17 @@ fn check_cosmetics(seed: &SeedFile, cos: &Cosmetics) -> Res<()> {
     Ok(())
 }
 
+fn flair_layout(file: Option<&str>, flair: bool) -> Res<Layout> {
+    let Some(f): Option<&str> = file else { return layout::shipped() };
+    if !flair {
+        return Err(Error::Format("--flair-layout needs --flair"));
+    }
+    fs::read_to_string(f).map_err(Error::from).and_then(|t| layout::parse(&t)).map_err(|e| Error::Msg(format!("{f}: {e}")))
+}
+
 pub fn build(a: &[String]) -> Res<()> {
     let mut rest: Vec<String> = Vec::new();
+    let mut layout_file: Option<&str> = None;
     let mut host: Host = Host::Eden;
     let mut cos: Cosmetics = Cosmetics::default();
     let mut update: Option<String> = None;
@@ -202,6 +212,11 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 1;
             continue;
         }
+        if a[i] == "--flair-layout" {
+            layout_file = Some(a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing file after --flair-layout"))?);
+            i += 2;
+            continue;
+        }
         if a[i] == "--color-part" {
             let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing part=color after --color-part"))?;
             let (k, c): (&str, &str) = v.split_once('=').ok_or(Error::Format("--color-part takes part=color, as boots=#804020, used with --colors custom"))?;
@@ -223,6 +238,7 @@ pub fn build(a: &[String]) -> Res<()> {
         rest.push(a[i].clone());
         i += 1;
     }
+    let layout: Layout = flair_layout(layout_file, cos.flair)?;
     let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(&fs::read_to_string(arg(&rest, 0, "missing seed file")?)?)?;
     check_cosmetics(&seed, &cos)?;
     // A race seed always shows its hash, which is drawn with the Randomizer line.
@@ -283,7 +299,7 @@ pub fn build(a: &[String]) -> Res<()> {
     };
     let mut flair_hook = |rf: &mut ootrr_core::romfs::Romfs, work: &P, outs: &mut Vec<ootrr_core::staging::Out>| -> Res<()> {
         if let Some((r, d)) = flair_scores {
-            ootrr_core::flair::stage(rf, work, outs, r, d)?;
+            ootrr_core::flair::stage(rf, work, outs, r, d, &layout)?;
         }
         Ok(())
     };
@@ -352,6 +368,7 @@ pub fn scan_cmd(a: &[String]) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ootrr_core::flair::{buil, hud};
     use std::collections::BTreeMap;
 
     fn seed_with(no_bottles: bool) -> SeedFile {
@@ -391,5 +408,107 @@ mod tests {
         let silent_err: Error = build(&args(&[&st, &g, &l, "x", "--music", "none"])).unwrap_err();
         assert!(!silent_err.to_string().contains("Battle music:"), "{silent_err}");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    const SHIPPED_LAYOUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/flair_layout.json");
+
+    fn shipped_with_pause_difficulty_at(place: &str) -> String {
+        let shipped: String = fs::read_to_string(SHIPPED_LAYOUT).unwrap();
+        let at: usize = shipped.find(r#""pause""#).unwrap();
+        let from: usize = at + shipped[at..].find(r#""difficulty": {"#).unwrap();
+        let to: usize = from + shipped[from..].find('}').unwrap() + 1;
+        format!(r#"{}"difficulty": {place}{}"#, &shipped[..from], &shipped[to..])
+    }
+
+    #[test]
+    fn feat_a_wrong_flair_layout_stops_the_build_before_it_starts() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_layout_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let bad: String = d.join("bad.json").display().to_string();
+        fs::write(&bad, shipped_with_pause_difficulty_at(r#"{"x": 1900, "y": 0, "size": 52}"#)).unwrap();
+        let gone: String = d.join("gone.json").display().to_string();
+        let refusal = |extra: &[&str]| build(&args(&[&["no seed", "no game", "no mods", "x"], extra].concat())).unwrap_err().to_string();
+        let no_flair: String = refusal(&["--flair-layout", SHIPPED_LAYOUT]);
+        let wrong: String = refusal(&["--flair", "--flair-layout", &bad]);
+        let missing: String = refusal(&["--flair-layout", &gone, "--flair"]);
+        let no_file: String = refusal(&["--flair", "--flair-layout"]);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(no_flair, "format: --flair-layout needs --flair");
+        assert_eq!(wrong, format!("{bad}: flair layout: pause difficulty: leaves the screen"));
+        assert!(missing.starts_with(&format!("{gone}: ")), "{missing}");
+        assert_eq!(no_file, "format: missing file after --flair-layout");
+    }
+
+    #[test]
+    fn feat_real_romfs_flair_layout_moves_one_piece_and_the_shipped_file_changes_nothing() {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
+            return;
+        };
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_moved_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let seed: String = d.join("seed.ootrr").display().to_string();
+        slice::generate_with(&Settings::default(), "flair layout", &GenOpts::default()).unwrap().seed_file.write(P::new(&seed)).unwrap();
+        let moved: String = d.join("moved.json").display().to_string();
+        fs::write(&moved, shipped_with_pause_difficulty_at(r#"{"x": 1400, "y": -200, "size": 52}"#)).unwrap();
+        let game: String = root.display().to_string();
+        let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(&root).unwrap();
+        let mut made = |load: &str, extra: &[&str]| -> (Vec<u8>, Vec<(String, (f32, f32))>) {
+            let load: std::path::PathBuf = d.join(load);
+            let at: String = load.display().to_string();
+            let base: [&str; 9] = [&seed, &game, &at, "m", "--host", "longshot", "--no-title-logo", "--no-hud-icon", "--flair"];
+            build(&args(&[&base, extra].concat())).unwrap();
+            let z: Vec<u8> = fs::read(load.join("m").join("romfs").join(hud::BLARC_PATH)).unwrap();
+            let es: Vec<ootrr_core::sarc::Entry> = ootrr_core::sarc::parse(&rf.zs.decompress(&z).unwrap()).unwrap();
+            let mut places: Vec<(String, (f32, f32))> = Vec::new();
+            for e in es.iter().filter(|e| e.name.ends_with(".buil")) {
+                for pane in buil::pane_names(&e.data).unwrap() {
+                    places.push((format!("{} {pane}", e.name), buil::pane_view(&e.data, &pane).unwrap().pos));
+                }
+            }
+            (fs::read(load.join("m.zip")).unwrap(), places)
+        };
+        let plain: (Vec<u8>, Vec<(String, (f32, f32))>) = made("plain", &[]);
+        let same: (Vec<u8>, Vec<(String, (f32, f32))>) = made("same", &["--flair-layout", SHIPPED_LAYOUT]);
+        let other: (Vec<u8>, Vec<(String, (f32, f32))>) = made("other", &["--flair-layout", &moved]);
+        let _ = fs::remove_dir_all(&d);
+        assert!(plain.0 == same.0, "the shipped file gives another mod than no file");
+        assert_eq!(other.1.len(), plain.1.len());
+        let mut got: Vec<&(String, (f32, f32))> = other.1.iter().zip(&plain.1).filter(|(a, b)| a != b).map(|(a, _)| a).collect();
+        got.sort_by(|a, b| a.0.cmp(&b.0));
+        got.dedup();
+        let want: (String, (f32, f32)) = (format!("{} {}", hud::MENU_OVERLAY_BUIL, hud::TOTAL_PANE.0), (1400.0, -200.0));
+        assert_eq!(got, [&want]);
+    }
+
+    #[test]
+    fn feat_real_romfs_flair_edits_the_three_graphs_that_show_the_hud_and_a_build_without_it_none() {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
+            return;
+        };
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_graphs_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let seed: String = d.join("seed.ootrr").display().to_string();
+        slice::generate_with(&Settings::default(), "flair graphs", &GenOpts::default()).unwrap().seed_file.write(P::new(&seed)).unwrap();
+        let game: String = root.display().to_string();
+        let graphs = |load: &str, extra: &[&str]| -> Vec<Option<Vec<u8>>> {
+            let load: std::path::PathBuf = d.join(load);
+            let at: String = load.display().to_string();
+            let base: [&str; 8] = [&seed, &game, &at, "m", "--host", "longshot", "--no-title-logo", "--no-hud-icon"];
+            build(&args(&[&base, extra].concat())).unwrap();
+            let romfs: std::path::PathBuf = load.join("m").join("romfs");
+            assert!(romfs.is_dir());
+            ["CloseHUD", "OpenCloseUnuseUIForMenu", "OpenCloseUnuseUIForEvent"].map(|g| fs::read(romfs.join("Sequence").join(format!("{g}.module.ainb"))).ok()).to_vec()
+        };
+        let off: Vec<Option<Vec<u8>>> = graphs("off", &[]);
+        let on: Vec<Option<Vec<u8>>> = graphs("on", &["--flair"]);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(off, [None, None, None]);
+        for (i, b) in on.iter().enumerate() {
+            let again: Option<Error> = b.as_ref().and_then(|b| ootrr_core::flair::gameover::patch_hud_toggle_ainb(b).err());
+            assert_eq!(again.map(|e| e.to_string()).as_deref(), Some("format: flair hud toggle: the graph already toggles the HUD icons"), "graph {i}");
+        }
     }
 }

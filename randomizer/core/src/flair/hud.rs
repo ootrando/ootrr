@@ -9,6 +9,7 @@ use ootrr_game::tex::{bntx, swizzle};
 
 use crate::error::{Error as E, Res};
 use crate::flair::buil::{self, NullPaneSpec as Nps, PictureSpec as Pic, TextBoxSpec as Tbs, VisAnimSpec as Vas};
+use crate::flair::layout::{Layout, Place, Screen};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::staging::Out;
@@ -21,7 +22,6 @@ pub const MENU_OVERLAY_BUIL: &str = "MenuOverlay_00.buil";
 pub const GAME_OVER_BUIL: &str = "GameOver_00.buil";
 pub const STAFF_ROLL_END_BUIL: &str = "StaffRollEnd_00.buil";
 pub const TEX_NAME: &str = "SelectItemBase_00";
-pub const PAUSE_TEX_NAME: &str = "MenuHeader_00";
 
 pub const NUM_PANE: (&str, u64) = ("T_Num_00", 0xc458783355f6daf2);
 pub const TOTAL_PANE: (&str, u64) = ("T_Total_00", 0x65e5ab7ff2b66ba9);
@@ -32,6 +32,8 @@ pub const NUMBER_PANES: [(&str, u64); 3] = [NUM_PANE, TOTAL_PANE, NAME_PANE];
 pub const HUD_GROUP_PANE: (&str, u64) = ("N_InOut_00", 0x9794f522c0e1971b);
 const HUD_MAGIC_PANE: (&str, u64) = ("N_Pos_00", 0x0de1fda983bcd164);
 pub const HUD_TOGGLE_ANIM: (&str, u64) = ("IsTitleMenu", 0x5beed1ac1a2d0c54);
+pub const HUD_OWN_ANIM: (&str, u64) = ("IsVisibleInfo", 0x899e2ddeab88689e);
+const HUD_OWN_PANE: &str = "N_ScaleL_00";
 pub const HUD_TOGGLE_TEMPLATE: &str = "IsSubItemVisible";
 pub const HUD_SHOWN_FRAME: f32 = 1.0;
 pub const HUD_HIDDEN_FRAME: f32 = 0.0;
@@ -42,34 +44,17 @@ const SLOT_UV_U1: f32 = 2.0 / 3.0;
 const SLOT_PANES: [&str; 2] = ["P_HUDBg_00", "P_ShortcutBg_01"];
 
 #[derive(Clone, Copy)]
-struct Nums<'a> {
-    template: &'a str,
+struct Host<'a> {
+    icon: &'a str,
+    text: &'a str,
     parent: u32,
     ancestors: &'a [usize],
-    wh: (f32, f32),
-    font_size: (f32, f32),
-    scale: Option<(f32, f32)>,
-    pos: [(f32, f32); 3],
-    panes: [(&'a str, u64); 3],
-    time_pos: Option<(f32, f32)>,
-    alpha: Option<u32>,
-}
-
-#[derive(Clone, Copy)]
-struct Icons<'a> {
-    template: &'a str,
-    parent: u32,
-    ancestors: &'a [usize],
-    left: f32,
-    y: f32,
-    step: f32,
-    size: f32,
+    time_text: &'a str,
 }
 
 const NUM_FONT: &str = "Number";
 const NUM_TEXT: &str = "*";
-const TIME_WH: (f32, f32) = (156.0, 64.0);
-const TIME_FONT_SIZE: (f32, f32) = (52.0, 52.0);
+const LIVE_TIME_TEXT: &str = "@T_Time_00";
 const ICON_COLOR_MODE: u32 = 0x001c4bb1;
 
 const PLAYER_STATUS_ALL: u32 = 2;
@@ -85,67 +70,13 @@ const PLAYER_STATUS_GROUP: Nps = Nps {
 const HEARTS_MOVE: (&str, &str) = ("HeartPos", "N_HeartPos_00");
 const MAGIC_MOVE: (&str, &str) = ("IsMpGauge", "N_MpGauge_00");
 const MAGIC_POS: (f32, f32) = (0.0, 60.0);
+const STILL_POS: (f32, f32) = (0.0, -2.0);
 
-const HUD_LEFT: f32 = -1747.0;
-const HUD_Y: f32 = 796.0;
-const HUD_STEP: f32 = 190.0;
-const HUD_ICON: f32 = 48.0;
-const HUD_GAP: f32 = 14.0;
-const HUD_NUM_LEFT: f32 = HUD_LEFT + HUD_ICON + HUD_GAP;
 const ICON_CUT: usize = 52;
 
-const PLAYER_STATUS_ICONS: Icons = Icons {
-    template: "P_SubItemBg_00",
-    parent: PLAYER_STATUS_ALL,
-    ancestors: &[0, 2],
-    left: HUD_LEFT,
-    y: HUD_Y,
-    step: HUD_STEP,
-    size: HUD_ICON,
-};
-
-const PLAYER_STATUS_NUMS: Nums = Nums {
-    template: "T_ShortCut_00",
-    parent: 2,
-    ancestors: &[0, 2],
-    wh: (96.0, 64.0),
-    font_size: (52.0, 52.0),
-    scale: Some((1.0, 1.0)),
-    pos: [(HUD_NUM_LEFT, HUD_Y), (HUD_NUM_LEFT + HUD_STEP, HUD_Y), (HUD_NUM_LEFT + 2.0 * HUD_STEP, HUD_Y)],
-    panes: NUMBER_PANES,
-    time_pos: None,
-    alpha: None,
-};
-
-const MENU_OVERLAY_NUMS: Nums = Nums {
-    template: "T_Slash_00",
-    parent: 0,
-    ancestors: &[0],
-    wh: (96.0, 64.0),
-    font_size: (56.0, 56.0),
-    scale: None,
-    pos: [(1316.0, 905.0), (1526.0, 905.0), (1736.0, 905.0)],
-    panes: NUMBER_PANES,
-    time_pos: Some((960.0, 920.0)),
-    alpha: None,
-};
-
-const GAME_OVER_ICONS: Icons = Icons {
-    template: "P_CaptureBG_00",
-    parent: 9,
-    ancestors: &[0, 9],
-    left: 1242.0,
-    y: 905.0,
-    step: 210.0,
-    size: 60.0,
-};
-
-const GAME_OVER_NUMS: Nums =
-    Nums { template: "T_Text_00", parent: 9, ancestors: &[0, 9], scale: Some((1.0, 1.0)), ..MENU_OVERLAY_NUMS };
-
-const STAFF_ROLL_END_ICONS: Icons = Icons { template: "P_Fade_00", parent: 1, ancestors: &[0, 1], ..GAME_OVER_ICONS };
-
-const STAFF_ROLL_END_NUMS: Nums = Nums { template: "T_SubTitle_00", parent: 1, ancestors: &[0, 1], ..GAME_OVER_NUMS };
+const MENU_OVERLAY_HOST: Host = Host { icon: "P_Icon_00", text: "T_Slash_00", parent: 0, ancestors: &[0], time_text: NUM_TEXT };
+const GAME_OVER_HOST: Host = Host { icon: "P_CaptureBG_00", text: "T_Text_00", parent: 9, ancestors: &[0, 9], time_text: NUM_TEXT };
+const STAFF_ROLL_END_HOST: Host = Host { icon: "P_Fade_00", text: "T_SubTitle_00", parent: 1, ancestors: &[0, 1], time_text: NUM_TEXT };
 
 const COMP_GRAY: [u8; 4] = [2, 2, 2, 5];
 const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
@@ -153,17 +84,8 @@ const COMP_RGBA: [u8; 4] = [2, 3, 4, 5];
 const TEX_SIDE: usize = 253;
 const ICON_SRC: usize = 64;
 const ICON_SIZE: usize = 36;
-const PLAY_ROW_1_Y: usize = 62;
-const PLAY_ROW_2_Y: usize = 126;
-const PLAY_ROW_3_Y: usize = 190;
+const ICON_ROWS: [usize; 3] = [62, 126, 190];
 const BADGE_X: usize = 264;
-
-const PAUSE_BOX_X: usize = 2108;
-const PAUSE_BOX_Y: usize = 92;
-const PAUSE_BOX_W: usize = 320;
-const PAUSE_BOX_H: usize = 48;
-const PAUSE_ICON_SIZE: usize = 40;
-const PAUSE_ICON_X: [usize; 3] = [0, 140, 280];
 
 const fn virt_canvas_w(w: usize) -> usize {
     (w * 3).div_ceil(2)
@@ -196,75 +118,57 @@ pub fn patch_buil(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-fn add_numbers(raw: &[u8], n: &Nums) -> Res<Vec<u8>> {
-    let mut out: Vec<u8> = raw.to_vec();
-    for ((name, hash), pos) in n.panes.iter().zip(n.pos) {
-        let spec: Tbs = Tbs {
-            template: n.template,
-            name: *name,
-            hash: *hash,
-            parent: n.parent,
-            ancestors: n.ancestors,
-            pos,
-            wh: n.wh,
-            font: Some(NUM_FONT),
-            font_size: Some(n.font_size),
-            scale: n.scale,
-            text: Some(NUM_TEXT),
-            alpha: n.alpha,
-            left: true,
-        };
-        out = buil::append_textbox(&out, &spec)?;
-    }
-    if let Some(pos) = n.time_pos {
-        let spec: Tbs = Tbs {
-            template: n.template,
-            name: TIME_PANE.0,
-            hash: TIME_PANE.1,
-            parent: n.parent,
-            ancestors: n.ancestors,
-            pos,
-            wh: TIME_WH,
-            font: Some(NUM_FONT),
-            font_size: Some(TIME_FONT_SIZE),
-            scale: Some((1.0, 1.0)),
-            text: Some(NUM_TEXT),
-            alpha: n.alpha,
-            left: true,
-        };
-        out = buil::append_textbox(&out, &spec)?;
-    }
-    Ok(out)
-}
-
-fn add_icons(raw: &[u8], r: &Icons) -> Res<Vec<u8>> {
+fn add_screen(raw: &[u8], h: &Host, s: &Screen) -> Res<Vec<u8>> {
     let side: f32 = ICON_CUT as f32;
-    let (w, h): (f32, f32) = (virt_canvas_w(TEX_SIDE) as f32, TEX_SIDE as f32);
+    let (w, h_px): (f32, f32) = (virt_canvas_w(TEX_SIDE) as f32, TEX_SIDE as f32);
     let half: f32 = side / 2.0;
-    let shown: f32 = r.size * side / ICON_SIZE as f32;
     let mut out: Vec<u8> = raw.to_vec();
-    for (i, ((name, hash), cy)) in ICON_PANES.into_iter().zip([PLAY_ROW_1_Y, PLAY_ROW_2_Y, PLAY_ROW_3_Y]).enumerate() {
+    for (((name, hash), cy), at) in ICON_PANES.into_iter().zip(ICON_ROWS).zip(s.icons) {
+        let Some(p): Option<Place> = at else { continue };
+        let shown: f32 = p.size * side / ICON_SIZE as f32;
         let spec: Pic = Pic {
-            template: r.template,
+            template: h.icon,
             name,
             hash,
-            parent: r.parent,
-            ancestors: r.ancestors,
-            pos: (r.left + r.size / 2.0 + i as f32 * r.step, r.y),
+            parent: h.parent,
+            ancestors: h.ancestors,
+            pos: (p.x + p.size / 2.0, p.y),
             wh: (shown, shown),
             tex: TEX_NAME,
-            uv_scale: (side / w, side / h),
-            uv_offset: (((BADGE_X + ICON_SIZE / 2) as f32 - half) / w, (cy as f32 - half) / h),
+            uv_scale: (side / w, side / h_px),
+            uv_offset: (((BADGE_X + ICON_SIZE / 2) as f32 - half) / w, (cy as f32 - half) / h_px),
             color_mode: ICON_COLOR_MODE,
         };
         out = buil::append_picture(&out, &spec)?;
     }
+    let numbers: Vec<((&str, u64), Option<Place>, f32, f32, &str)> =
+        NUMBER_PANES.into_iter().zip(s.numbers).map(|(pane, at)| (pane, at, 96.0, 1.7, NUM_TEXT)).collect();
+    for ((name, hash), at, least_w, wide, text) in numbers.into_iter().chain([(TIME_PANE, s.play_time, 0.0, 3.0, h.time_text)]) {
+        let Some(p): Option<Place> = at else { continue };
+        let spec: Tbs = Tbs {
+            template: h.text,
+            name,
+            hash,
+            parent: h.parent,
+            ancestors: h.ancestors,
+            pos: (p.x, p.y),
+            wh: (f32::max(least_w, wide * p.size), f32::max(64.0, 1.1 * p.size)),
+            font: Some(NUM_FONT),
+            font_size: Some((p.size, p.size)),
+            scale: Some((1.0, 1.0)),
+            text: Some(text),
+            alpha: None,
+            left: true,
+        };
+        out = buil::append_textbox(&out, &spec)?;
+    }
     Ok(out)
 }
 
-pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
+fn patch_player_status_buil(raw: &[u8], l: &Layout) -> Res<Vec<u8>> {
     let group: usize = buil::pane_names(raw)?.len();
-    let grouped: Vec<u8> = buil::append_null_pane(raw, &PLAYER_STATUS_GROUP)?;
+    let (group_pos, magic_pos): ((f32, f32), (f32, f32)) = if l.follow { (PLAYER_STATUS_GROUP.pos, MAGIC_POS) } else { (STILL_POS, (0.0, 0.0)) };
+    let grouped: Vec<u8> = buil::append_null_pane(raw, &Nps { pos: group_pos, ..PLAYER_STATUS_GROUP })?;
     let parent: u32 = u32::try_from(group).map_err(|_| E::Format("flair hud: group pane index overflow"))?;
     let magic: Nps = Nps {
         template: PLAYER_STATUS_GROUP.template,
@@ -272,36 +176,27 @@ pub fn patch_player_status_buil(raw: &[u8]) -> Res<Vec<u8>> {
         hash: HUD_MAGIC_PANE.1,
         parent,
         ancestors: &[0, PLAYER_STATUS_ALL as usize, group],
-        pos: MAGIC_POS,
+        pos: magic_pos,
     };
     let with_magic: Vec<u8> = buil::append_null_pane(&grouped, &magic)?;
     let ancestors: [usize; 4] = [0, PLAYER_STATUS_ALL as usize, group, group + 1];
-    let out: Vec<u8> = add_icons(&with_magic, &Icons { parent: parent + 1, ancestors: &ancestors, ..PLAYER_STATUS_ICONS })?;
-    let nums: Nums = Nums { parent: parent + 1, ancestors: &ancestors, ..PLAYER_STATUS_NUMS };
-    let with_nums: Vec<u8> = add_numbers(&out, &nums)?;
-    let follows_hearts: Vec<u8> = buil::append_anim_target(&with_nums, HEARTS_MOVE.0, HEARTS_MOVE.1, buil::MOVE_Y_TARGET, group)?;
-    let follows_magic: Vec<u8> = buil::append_anim_target(&follows_hearts, MAGIC_MOVE.0, MAGIC_MOVE.1, buil::MOVE_Y_TARGET, group + 1)?;
-    let anim: Vas = Vas { template: HUD_TOGGLE_TEMPLATE, name: HUD_TOGGLE_ANIM.0, hash: HUD_TOGGLE_ANIM.1, pane_idx: group };
-    buil::append_visibility_anim(&follows_magic, &anim)
-}
-
-pub fn patch_menu_overlay_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    add_numbers(raw, &MENU_OVERLAY_NUMS)
-}
-
-pub fn patch_game_over_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    let with_icons: Vec<u8> = add_icons(raw, &GAME_OVER_ICONS)?;
-    add_numbers(&with_icons, &GAME_OVER_NUMS)
-}
-
-pub fn patch_staff_roll_end_buil(raw: &[u8]) -> Res<Vec<u8>> {
-    let with_icons: Vec<u8> = add_icons(raw, &STAFF_ROLL_END_ICONS)?;
-    add_numbers(&with_icons, &STAFF_ROLL_END_NUMS)
+    let host: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: parent + 1, ancestors: &ancestors, time_text: LIVE_TIME_TEXT };
+    let mut out: Vec<u8> = add_screen(&with_magic, &host, &l.play)?;
+    if l.follow {
+        for ((anim, like), pane) in [(HEARTS_MOVE, group), (MAGIC_MOVE, group + 1)] {
+            out = buil::append_anim_target(&out, anim, like, buil::MOVE_Y_TARGET, pane)?;
+        }
+    }
+    let own: usize = buil::pane_view(raw, HUD_OWN_PANE)?.idx;
+    for ((name, hash), pane_idx) in [(HUD_OWN_ANIM, own), (HUD_TOGGLE_ANIM, group)] {
+        out = buil::append_visibility_anim(&out, &Vas { template: HUD_TOGGLE_TEMPLATE, name, hash, pane_idx })?;
+    }
+    Ok(out)
 }
 
 const PATCHED_BUILS: [&str; 5] = [BUIL_NAME, PLAYER_STATUS_BUIL, MENU_OVERLAY_BUIL, GAME_OVER_BUIL, STAFF_ROLL_END_BUIL];
 
-pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
+fn patch_blarc(raw: &[u8], l: &Layout) -> Res<Vec<u8>> {
     if raw.get(6..8) != Some([0xff, 0xfe].as_slice()) {
         return Err(E::Format("flair hud: Common.blarc is not little-endian SARC"));
     }
@@ -311,10 +206,10 @@ pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
     for e in es.iter_mut() {
         let (slot, updated): (usize, Vec<u8>) = match e.name.as_str() {
             BUIL_NAME => (0, patch_buil(&e.data)?),
-            PLAYER_STATUS_BUIL => (1, patch_player_status_buil(&e.data)?),
-            MENU_OVERLAY_BUIL => (2, patch_menu_overlay_buil(&e.data)?),
-            GAME_OVER_BUIL => (3, patch_game_over_buil(&e.data)?),
-            STAFF_ROLL_END_BUIL => (4, patch_staff_roll_end_buil(&e.data)?),
+            PLAYER_STATUS_BUIL => (1, patch_player_status_buil(&e.data, l)?),
+            MENU_OVERLAY_BUIL => (2, add_screen(&e.data, &MENU_OVERLAY_HOST, &l.pause)?),
+            GAME_OVER_BUIL => (3, add_screen(&e.data, &GAME_OVER_HOST, &l.game_over)?),
+            STAFF_ROLL_END_BUIL => (4, add_screen(&e.data, &STAFF_ROLL_END_HOST, &l.the_end)?),
             _ => continue,
         };
         e.data = updated;
@@ -328,8 +223,8 @@ pub fn patch_blarc(raw: &[u8]) -> Res<Vec<u8>> {
     buil::write_sarc_aligned(&es, key, 16, 16)
 }
 
-pub fn stage_blarc(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>) -> Res<()> {
-    crate::flair::edit_zs(rf, work, outs, BLARC_PATH, patch_blarc)
+pub(crate) fn stage_blarc(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, l: &Layout) -> Res<()> {
+    crate::flair::edit_zs(rf, work, outs, BLARC_PATH, |raw: &[u8]| patch_blarc(raw, l))
 }
 
 fn blend_over(dst: [u8; 4], src: [u8; 4]) -> [u8; 4] {
@@ -470,15 +365,6 @@ fn draw_icon(dst: &mut Img, icon: &[u8], x0: usize, cy: usize, size: usize) {
     blit_rgba(dst, icon, ICON_SRC, ICON_SRC, x0, cy.saturating_sub(size / 2), size, size);
 }
 
-pub fn compose_pause_badge() -> Img {
-    let mut box_img: Img = Img::new(PAUSE_BOX_W, PAUSE_BOX_H);
-    let mid_y: usize = PAUSE_BOX_H / 2;
-    for (icon, x) in [DICE_RGBA, FLAME_RGBA, SKULL_RGBA].into_iter().zip(PAUSE_ICON_X) {
-        draw_icon(&mut box_img, icon, x, mid_y, PAUSE_ICON_SIZE);
-    }
-    box_img
-}
-
 pub fn compose_virtual(vanilla: &Img) -> Img {
     let virt_w: usize = virt_canvas_w(vanilla.w);
     let slot: Img = gray_slot(vanilla);
@@ -489,7 +375,7 @@ pub fn compose_virtual(vanilla: &Img) -> Img {
         }
     }
     let bx: usize = BADGE_X.min(virt_w.saturating_sub(1));
-    for (icon, cy) in [(DICE_RGBA, PLAY_ROW_1_Y), (FLAME_RGBA, PLAY_ROW_2_Y), (SKULL_RGBA, PLAY_ROW_3_Y)] {
+    for (icon, cy) in [DICE_RGBA, FLAME_RGBA, SKULL_RGBA].into_iter().zip(ICON_ROWS) {
         draw_icon(&mut virt, icon, bx, cy, ICON_SIZE);
     }
     virt
@@ -548,17 +434,8 @@ fn encode_block(img: &Img, bx: usize, by: usize, srgb: bool, shape: &Shape, tb: 
 pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
     let ts: Vec<bntx::Tex> = bntx::parse(raw)?;
     let tex: bntx::Tex = bntx::find(&ts, TEX_NAME).ok_or(E::Format("flair hud: SelectItemBase_00 missing from Common.bntx"))?.clone();
-    let pause_tex: bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).ok_or(E::Format("flair hud: MenuHeader_00 missing from Common.bntx"))?.clone();
-    for (t, msg) in [
-        (&tex, "flair hud: SelectItemBase_00 is not ASTC 4x4"),
-        (&pause_tex, "flair hud: MenuHeader_00 is not ASTC 4x4"),
-    ] {
-        if t.fmt != bntx::ASTC_4X4_UNORM && t.fmt != bntx::ASTC_4X4_SRGB {
-            return Err(E::Format(msg));
-        }
-    }
-    if PAUSE_BOX_X + PAUSE_BOX_W > pause_tex.w || PAUSE_BOX_Y + PAUSE_BOX_H > pause_tex.h {
-        return Err(E::Format("flair hud: MenuHeader_00 too small for pause badge"));
+    if tex.fmt != bntx::ASTC_4X4_UNORM && tex.fmt != bntx::ASTC_4X4_SRGB {
+        return Err(E::Format("flair hud: SelectItemBase_00 is not ASTC 4x4"));
     }
     let brti: usize = find_brti_off(raw, TEX_NAME)?;
     let comp_slice: &[u8] = raw.get(brti + 0x58..brti + 0x5c).ok_or(E::Format("flair hud: BRTI comp out of bounds"))?;
@@ -582,29 +459,6 @@ pub fn patch_bntx_raw(raw: &mut [u8]) -> Res<()> {
         }
     }
     raw[brti + 0x58..brti + 0x5c].copy_from_slice(&COMP_RGBA);
-
-    let (pause_bg, _): (Img, usize) = bntx::decode(raw, &pause_tex)?;
-    let pause_fg: Img = compose_pause_badge();
-    let mut pause_img: Img = Img::new(PAUSE_BOX_W, PAUSE_BOX_H);
-    for dy in 0..PAUSE_BOX_H {
-        for dx in 0..PAUSE_BOX_W {
-            let bg: [u8; 4] = pause_bg.at(PAUSE_BOX_X + dx, PAUSE_BOX_Y + dy);
-            pause_img.put(dx, dy, blend_over(bg, pause_fg.at(dx, dy)));
-        }
-    }
-    let p_wb: usize = pause_tex.w.div_ceil(4);
-    let p_srgb: bool = pause_tex.fmt == bntx::ASTC_4X4_SRGB;
-    let bx0: usize = PAUSE_BOX_X / 4;
-    let by0: usize = PAUSE_BOX_Y / 4;
-    let bw: usize = PAUSE_BOX_W / 4;
-    let bh: usize = PAUSE_BOX_H / 4;
-    for lby in 0..bh {
-        for lbx in 0..bw {
-            let blk: [u8; 16] = encode_block(&pause_img, lbx, lby, p_srgb, &shape, &tb);
-            let addr: usize = pause_tex.off + swizzle::addr(bx0 + lbx, by0 + lby, p_wb, pause_tex.gobs);
-            raw.get_mut(addr..addr + 16).ok_or(E::Format("flair hud: ASTC write out of bounds"))?.copy_from_slice(&blk);
-        }
-    }
     Ok(())
 }
 
@@ -628,10 +482,13 @@ pub fn apply_bntx(mod_root: &P, romfs: &P) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flair::buil::{PictureView, TextBoxView};
+    use crate::ainb::Ainb;
+    use crate::flair::buil::{PaneView, PictureView, TextBoxView};
+    use crate::flair::layout;
     use std::time::Instant;
 
     const END_TEX_NAME: &str = "StaffRollEndFade_00";
+    const PAUSE_TEX_NAME: &str = "MenuHeader_00";
     const COLOR_TABLE: usize = 0x6940;
     const SLOT_COLORS: [(usize, [u32; 2]); 2] = [(0xf40, [5, 6]), (0xcd8, [2, 3])];
     const BC4_UNORM: u32 = 0x1d01;
@@ -661,47 +518,6 @@ mod tests {
         Some(p)
     }
 
-    fn virt_of(px: (usize, usize)) -> (f32, f32) {
-        (px.0 as f32 * 1.5 - 1920.0, 1080.0 - px.1 as f32 * 1.5)
-    }
-
-    #[test]
-    fn real_romfs_pause_icons_and_numbers_sit_inside_the_header_bar() {
-        let Some(p) = romfs_path() else { return };
-        let mut rf: Romfs = Romfs::open(&p).unwrap();
-        let raw: Vec<u8> = rf.read_zs(BNTX_PATH).unwrap();
-        let ts: Vec<bntx::Tex> = bntx::parse(&raw).unwrap();
-        let t: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
-        assert_eq!((t.w, t.h), (2560, 439));
-        assert!(PAUSE_BOX_X + PAUSE_BOX_W <= t.w && PAUSE_BOX_Y + PAUSE_BOX_H <= t.h);
-        assert_eq!(PAUSE_BOX_X % 4 + PAUSE_BOX_Y % 4 + PAUSE_BOX_W % 4 + PAUSE_BOX_H % 4, 0);
-
-        let n: &Nums = &MENU_OVERLAY_NUMS;
-        let icon_cy: usize = PAUSE_BOX_Y + PAUSE_BOX_H / 2;
-        for (x, pos) in PAUSE_ICON_X.into_iter().zip(n.pos) {
-            let (icon_cx, icon_cy_v): (f32, f32) = virt_of((PAUSE_BOX_X + x + PAUSE_ICON_SIZE / 2, icon_cy));
-            assert!((icon_cy_v - pos.1).abs() <= 2.0, "icon and number rows differ");
-            let icon_right: f32 = icon_cx + PAUSE_ICON_SIZE as f32 * 0.75;
-            assert!(icon_right <= pos.0, "number at {pos:?} covers its icon");
-            assert!(pos.0 + n.wh.0 <= 1920.0, "number at {pos:?} leaves the screen");
-        }
-        let time: (f32, f32) = n.time_pos.unwrap();
-        let row_left: f32 = virt_of((PAUSE_BOX_X, 0)).0;
-        assert!(time.0 + TIME_WH.0 <= row_left, "playtime overlaps the icon row");
-    }
-
-    #[test]
-    fn every_number_and_play_time_box_stays_on_the_screen() {
-        for n in [&PLAYER_STATUS_NUMS, &MENU_OVERLAY_NUMS, &GAME_OVER_NUMS, &STAFF_ROLL_END_NUMS] {
-            let mut boxes: Vec<((f32, f32), (f32, f32))> = n.pos.into_iter().map(|p| (p, n.wh)).collect();
-            boxes.extend(n.time_pos.map(|p| (p, TIME_WH)));
-            for (pos, wh) in boxes {
-                assert!(pos.0 >= -1920.0 && pos.0 + wh.0 <= 1920.0, "{} at {pos:?} leaves the screen", n.template);
-                assert!(pos.1.abs() + wh.1 / 2.0 <= 1080.0, "{} at {pos:?} leaves the screen", n.template);
-            }
-        }
-    }
-
     #[test]
     fn icons_and_canvas_layout_keep_transparent_backdrop_and_draw_only_icons() {
         assert_eq!(DICE_RGBA.len(), ICON_SRC * ICON_SRC * 4);
@@ -729,7 +545,7 @@ mod tests {
         }
         assert!(min_x >= BADGE_X && max_x < BADGE_X + ICON_SIZE, "play icons drawn outside their column: {min_x}..{max_x}");
 
-        for cy in [PLAY_ROW_1_Y, PLAY_ROW_2_Y, PLAY_ROW_3_Y] {
+        for cy in ICON_ROWS {
             let y0: usize = cy - ICON_SIZE / 2;
             assert!(count_alpha_rect(&virt, BADGE_X, BADGE_X + ICON_SIZE, y0, y0 + ICON_SIZE) > 100, "row {cy}");
         }
@@ -741,87 +557,200 @@ mod tests {
 
         let half: usize = ICON_CUT / 2;
         let cx: usize = BADGE_X + ICON_SIZE / 2;
-        for cy in [PLAY_ROW_1_Y, PLAY_ROW_2_Y, PLAY_ROW_3_Y] {
+        for cy in ICON_ROWS {
             let (all, icon): (usize, usize) =
                 (count_alpha_rect(&virt, cx - half, cx + half, cy - half, cy + half), count_alpha_rect(&virt, BADGE_X, BADGE_X + ICON_SIZE, cy - ICON_SIZE / 2, cy + ICON_SIZE / 2));
             assert_eq!(all, icon, "the cut at {cy} holds part of another icon");
         }
-
-        let pb: Img = compose_pause_badge();
-        assert_eq!((pb.w, pb.h), (PAUSE_BOX_W, PAUSE_BOX_H));
-        let y0: usize = PAUSE_BOX_H / 2 - PAUSE_ICON_SIZE / 2;
-        for x in PAUSE_ICON_X {
-            assert!(count_alpha_rect(&pb, x, x + PAUSE_ICON_SIZE, y0, y0 + PAUSE_ICON_SIZE) > 100, "pause icon at {x}");
-        }
-        for w in PAUSE_ICON_X.windows(2) {
-            assert_eq!(count_alpha_rect(&pb, w[0] + PAUSE_ICON_SIZE + 1, w[1], 0, PAUSE_BOX_H), 0);
-        }
-        let last: usize = PAUSE_ICON_X[2] + PAUSE_ICON_SIZE + 1;
-        assert_eq!(count_alpha_rect(&pb, last, PAUSE_BOX_W, 0, PAUSE_BOX_H), 0);
-        assert_eq!(count_alpha_rect(&pb, 0, PAUSE_BOX_W, 0, y0), 0);
-        assert_eq!(count_alpha_rect(&pb, 0, PAUSE_BOX_W, y0 + PAUSE_ICON_SIZE + 1, PAUSE_BOX_H), 0);
     }
 
     fn copies<'a>(es: &'a [Entry], name: &str) -> Vec<&'a [u8]> {
         es.iter().filter(|e| e.name == name).map(|e| e.data.as_slice()).collect()
     }
 
-    fn check_numbers(before: &[u8], after: &[u8], n: &Nums, keep: &[&str]) {
-        buil::verify_buil(after).unwrap();
-        let old_names: Vec<String> = buil::pane_names(before).unwrap();
-        let new_names: Vec<String> = buil::pane_names(after).unwrap();
-        assert_eq!(&new_names[..old_names.len()], old_names.as_slice());
-        for k in keep {
-            assert_eq!(buil::textbox_view(after, k).unwrap(), buil::textbox_view(before, k).unwrap(), "{k}");
-        }
-        assert_eq!(buil::textbox_view(after, n.template).unwrap(), buil::textbox_view(before, n.template).unwrap());
-        for ((name, _), pos) in n.panes.iter().zip(n.pos) {
-            let tv: TextBoxView = buil::textbox_view(after, name).unwrap();
-            assert_eq!(tv.pane.pos, pos, "{name}");
-            assert_eq!(tv.pane.wh, n.wh, "{name}");
-            assert_eq!(tv.pane.parent, n.parent, "{name}");
-            assert_eq!(tv.font, NUM_FONT, "{name}");
-            assert_eq!(tv.text, NUM_TEXT, "{name}");
-            assert_eq!(tv.font_size, n.font_size, "{name}");
-            assert!(tv.left, "{name} is not left-aligned");
-            if let Some(s) = n.scale {
-                assert_eq!(tv.pane.scale, s, "{name}");
-            }
-        }
-        if let Some(pos) = n.time_pos {
-            let tv: TextBoxView = buil::textbox_view(after, TIME_PANE.0).unwrap();
-            assert_eq!(tv.pane.pos, pos, "{}", TIME_PANE.0);
-            assert_eq!(tv.pane.wh, TIME_WH, "{}", TIME_PANE.0);
-            assert_eq!(tv.pane.parent, n.parent, "{}", TIME_PANE.0);
-            assert_eq!(tv.font, NUM_FONT, "{}", TIME_PANE.0);
-            assert_eq!(tv.text, NUM_TEXT, "{}", TIME_PANE.0);
-            assert_eq!(tv.font_size, TIME_FONT_SIZE, "{}", TIME_PANE.0);
-            assert!(tv.left, "{} is not left-aligned", TIME_PANE.0);
-        }
+    fn moved_layout() -> Layout {
+        let mut n: f32 = 0.0;
+        let mut next = || {
+            n += 1.0;
+            Some(Place { x: -1900.0 + 37.0 * n, y: 500.0 - 29.0 * n, size: 20.0 + 9.0 * n })
+        };
+        let mut screen = || Screen { icons: [next(), next(), next()], numbers: [next(), next(), next()], play_time: next() };
+        let (mut play, mut pause, mut game_over, mut the_end): (Screen, Screen, Screen, Screen) = (screen(), screen(), screen(), screen());
+        play.icons[0] = None;
+        pause.numbers[1] = None;
+        game_over.play_time = None;
+        the_end.icons[2] = None;
+        Layout { follow: true, play, pause, game_over, the_end }
     }
 
-    fn check_icons(before: &[u8], after: &[u8], r: &Icons, n: &Nums) {
-        assert_eq!(buil::picture_view(after, r.template).unwrap(), buil::picture_view(before, r.template).unwrap());
-        for (i, (name, _)) in ICON_PANES.iter().enumerate() {
+    fn parents_at(d: &[u8], pane: &str) -> (f32, f32) {
+        let names: Vec<String> = buil::pane_names(d).unwrap();
+        let mut at: PaneView = buil::pane_view(d, pane).unwrap();
+        let mut sum: (f32, f32) = (0.0, 0.0);
+        while at.idx != 0 {
+            at = buil::pane_view(d, &names[at.parent as usize]).unwrap();
+            assert_eq!(at.scale, (1.0, 1.0), "{}", names[at.idx]);
+            sum = (sum.0 + at.pos.0, sum.1 + at.pos.1);
+        }
+        sum
+    }
+
+    fn check_screen(before: &[u8], after: &[u8], h: &Host, s: &Screen) {
+        buil::verify_buil(after).unwrap();
+        let (old, new): (Vec<String>, Vec<String>) = (buil::pane_names(before).unwrap(), buil::pane_names(after).unwrap());
+        assert_eq!(&new[..old.len()], old.as_slice());
+        assert_eq!(buil::textbox_view(after, h.text).unwrap(), buil::textbox_view(before, h.text).unwrap());
+        assert_eq!(buil::picture_view(after, h.icon).unwrap(), buil::picture_view(before, h.icon).unwrap());
+        let mut want: Vec<&str> = Vec::new();
+        for ((name, _), at) in ICON_PANES.into_iter().zip(s.icons) {
+            let Some(p): Option<Place> = at else { continue };
+            want.push(name);
             let pv: PictureView = buil::picture_view(after, name).unwrap();
-            assert_eq!((pv.tex.as_str(), pv.pane.parent, pv.color_mode), (TEX_NAME, r.parent, ICON_COLOR_MODE), "{name}");
-            let left: f32 = pv.pane.pos.0 - r.size / 2.0;
-            assert_eq!((left, pv.pane.pos.1), (r.left + i as f32 * r.step, r.y), "{name}");
-            assert!(left + r.size < n.pos[i].0, "{name} touches its number");
-            assert!(i == 0 || n.pos[i - 1].0 + n.wh.0 <= left, "{name} touches the number before it");
+            assert_eq!((pv.tex.as_str(), pv.pane.parent, pv.color_mode), (TEX_NAME, h.parent, ICON_COLOR_MODE), "{name}");
+            assert_eq!(pv.pane.pos, (p.x + p.size / 2.0, p.y), "{name}");
+            let icon: f32 = pv.pane.wh.0 * ICON_SIZE as f32 / ICON_CUT as f32;
+            assert!((icon - p.size).abs() < 0.01 && pv.pane.wh.0 == pv.pane.wh.1, "{name} is {icon} wide");
             assert_ne!(pv.uv_table, [0u8; 16], "{name}");
+        }
+        for ((name, _), at) in NUMBER_PANES.into_iter().zip(s.numbers).chain([(TIME_PANE, s.play_time)]) {
+            let Some(p): Option<Place> = at else { continue };
+            want.push(name);
+            let tv: TextBoxView = buil::textbox_view(after, name).unwrap();
+            assert_eq!((tv.pane.pos, tv.font_size, tv.pane.scale), ((p.x, p.y), (p.size, p.size), (1.0, 1.0)), "{name}");
+            let text: &str = if name == TIME_PANE.0 { h.time_text } else { NUM_TEXT };
+            assert_eq!((tv.pane.parent, tv.font.as_str(), tv.text.as_str()), (h.parent, NUM_FONT, text), "{name}");
+            assert!(tv.left, "{name} is not left-aligned");
+            let longest: f32 = if name == TIME_PANE.0 { 2.42 * p.size + 10.0 } else { 1.5 * p.size + 6.0 };
+            assert!(tv.pane.wh.0 >= longest && tv.pane.wh.1 >= p.size, "{name} at size {}: the box {:?} is smaller than {longest} by {}", p.size, tv.pane.wh, p.size);
+        }
+        let added: Vec<&str> = new[old.len()..].iter().map(String::as_str).filter(|n| ![HUD_GROUP_PANE.0, HUD_MAGIC_PANE.0].contains(n)).collect();
+        assert_eq!(added, want);
+    }
+
+    #[test]
+    fn feat_real_romfs_every_screen_shows_each_piece_where_the_layout_puts_it() {
+        let Some(p) = romfs_path() else { return };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read_zs(BLARC_PATH).unwrap();
+        let before: Vec<Entry> = sarc::parse(&raw).unwrap();
+        for l in [layout::shipped().unwrap(), moved_layout()] {
+            let after: Vec<Entry> = sarc::parse(&patch_blarc(&raw, &l).unwrap()).unwrap();
+            let group: usize = buil::pane_names(copies(&before, PLAYER_STATUS_BUIL)[0]).unwrap().len();
+            let play: Host = Host { icon: "P_SubItemBg_00", text: "T_ShortCut_00", parent: group as u32 + 1, ancestors: &[], time_text: "@T_Time_00" };
+            for (name, h, s) in [
+                (PLAYER_STATUS_BUIL, &play, &l.play),
+                (MENU_OVERLAY_BUIL, &MENU_OVERLAY_HOST, &l.pause),
+                (GAME_OVER_BUIL, &GAME_OVER_HOST, &l.game_over),
+                (STAFF_ROLL_END_BUIL, &STAFF_ROLL_END_HOST, &l.the_end),
+            ] {
+                for (b, a) in copies(&before, name).into_iter().zip(copies(&after, name)) {
+                    check_screen(b, a, h, s);
+                }
+            }
         }
     }
 
     #[test]
-    fn game_over_and_the_end_show_the_row_where_pause_has_it() {
-        for (r, n) in [(&GAME_OVER_ICONS, &GAME_OVER_NUMS), (&STAFF_ROLL_END_ICONS, &STAFF_ROLL_END_NUMS)] {
-            assert_eq!((n.pos, n.time_pos, n.font_size), (MENU_OVERLAY_NUMS.pos, MENU_OVERLAY_NUMS.time_pos, MENU_OVERLAY_NUMS.font_size));
-            assert_eq!(r.size, PAUSE_ICON_SIZE as f32 * 1.5);
-            for (i, x) in PAUSE_ICON_X.into_iter().enumerate() {
-                let (left, y): (f32, f32) = virt_of((PAUSE_BOX_X + x, PAUSE_BOX_Y + PAUSE_BOX_H / 2));
-                assert_eq!(r.left + i as f32 * r.step, left);
-                assert!((r.y - y).abs() <= 2.0);
+    fn feat_real_romfs_every_text_written_in_play_has_one_box_and_a_label_and_no_play_time_has_neither_box_nor_write() {
+        let Some(p) = romfs_path() else { return };
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let raw: Vec<u8> = rf.read_zs(BLARC_PATH).unwrap();
+        let lang: String = crate::hints::languages(&rf).unwrap().remove(0);
+        let texts: Vec<Entry> = sarc::parse(&crate::flair::ui::edit_language_sarc(&rf.read_zs(&lang).unwrap(), 49, 16).unwrap()).unwrap();
+        let shipped: Layout = layout::shipped().unwrap();
+        assert!(shipped.play.play_time.is_some());
+        for play_time in [shipped.play.play_time, None] {
+            let l: Layout = Layout { play: Screen { play_time, ..shipped.play }, ..shipped };
+            let screens: Vec<Entry> = sarc::parse(&patch_blarc(&raw, &l).unwrap()).unwrap();
+            let mut outs: Vec<Out> = Vec::new();
+            crate::flair::gameover::stage(&mut rf, &mut outs, P::new("no work folder"), &l).unwrap();
+            let mut writes: usize = 0;
+            for o in outs.iter().filter(|o| o.path.ends_with(".ainb")) {
+                let a: Ainb = Ainb::parse(&o.z).unwrap();
+                for i in a.find_els("SeqOneShotSetMessageScreen") {
+                    let [screen, text, file, label] = ["ScreenName", "TextID", "MessagePath", "LabelName"].map(|k| a.in_str(i, k).unwrap());
+                    let layouts: Vec<&[u8]> = copies(&screens, &format!("{screen}.buil"));
+                    assert_eq!(layouts.len(), EXPECTED_BUIL_COPIES, "{} {screen}", o.path);
+                    for d in layouts {
+                        let boxes: Vec<String> =
+                            buil::pane_names(d).unwrap().into_iter().filter(|n| n.starts_with("T_") && buil::textbox_view(d, n).unwrap().text == format!("@{text}")).collect();
+                        assert_eq!(boxes, [text], "{}", o.path);
+                    }
+                    let m: crate::msbt::Msbt = crate::msbt::parse(&sarc::get(&texts, &format!("{file}.msbt")).unwrap().data).unwrap();
+                    assert!(m.find(label).is_some(), "{} {file} {label}", o.path);
+                    writes += 1;
+                }
+            }
+            let panes: Vec<bool> = copies(&screens, PLAYER_STATUS_BUIL).into_iter().map(|d| buil::pane_names(d).unwrap().iter().any(|n| n == TIME_PANE.0)).collect();
+            assert_eq!((writes, panes), if play_time.is_some() { (4, vec![true; 4]) } else { (0, vec![false; 4]) });
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_the_play_row_follows_hearts_and_magic_or_stays_where_the_layout_puts_it() {
+        let Some(p) = romfs_path() else { return };
+        let es: Vec<Entry> = sarc::parse(&Romfs::open(&p).unwrap().read_zs(BLARC_PATH).unwrap()).unwrap();
+        for (b, follow) in copies(&es, PLAYER_STATUS_BUIL).into_iter().flat_map(|b| [(b, true), (b, false)]) {
+            let l: Layout = Layout { follow, ..layout::shipped().unwrap() };
+            let patched: Vec<u8> = patch_player_status_buil(b, &l).unwrap();
+            let a: &[u8] = &patched;
+            let group: usize = buil::pane_names(b).unwrap().len();
+            let gv: PaneView = buil::pane_view(a, HUD_GROUP_PANE.0).unwrap();
+            assert_eq!((gv.idx, gv.parent), (group, PLAYER_STATUS_ALL));
+            let mv: PaneView = buil::pane_view(a, HUD_MAGIC_PANE.0).unwrap();
+            assert_eq!((mv.idx, mv.parent), (group + 1, group as u32));
+            if follow {
+                assert_eq!([gv.pos, mv.pos], [HEARTS_MOVE.1, MAGIC_MOVE.1].map(|like| buil::pane_view(b, like).unwrap().pos));
+            }
+            let pieces: Vec<(&str, u64)> = ICON_PANES.into_iter().chain(NUMBER_PANES).chain([TIME_PANE]).collect();
+            for (piece, _) in &pieces {
+                assert_eq!(parents_at(a, piece), (0.0, if follow { 32.0 } else { 0.0 }), "{piece} follow {follow}");
+            }
+            let end: usize = group + 2 + pieces.len();
+            assert_eq!((gv.end as usize, mv.end as usize), (end, end));
+            let mut moved: Vec<(&str, usize)> = if follow { vec![(HEARTS_MOVE.0, group), (MAGIC_MOVE.0, group + 1)] } else { Vec::new() };
+            let added: Vec<String> = buil::anim_names(a).unwrap().split_off(buil::anim_names(b).unwrap().len());
+            assert_eq!(added, [HUD_OWN_ANIM.0, HUD_TOGGLE_ANIM.0]);
+            for (anim, pane) in added.iter().zip([buil::pane_view(b, HUD_OWN_PANE).unwrap().idx, group]) {
+                assert_eq!(buil::anim_targets(a, anim).unwrap(), vec![buil::pane_anim_target(pane, buil::VIS_TARGET).unwrap().to_vec()], "{anim}");
+                let keys: Vec<(f32, f32)> = buil::visibility_keys(a, anim).unwrap();
+                assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)), "{anim}");
+                assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)), "{anim}");
+            }
+            for name in buil::anim_names(b).unwrap() {
+                let mut want: Vec<Vec<u8>> = buil::anim_targets(b, &name).unwrap();
+                if let Some(i) = moved.iter().position(|m| m.0 == name) {
+                    want.push(buil::pane_anim_target(moved.remove(i).1, buil::MOVE_Y_TARGET).unwrap().to_vec());
+                }
+                assert_eq!(buil::anim_targets(a, &name).unwrap(), want, "{name} follow {follow}");
+            }
+            assert!(moved.is_empty(), "{moved:?}");
+            assert!(patch_player_status_buil(a, &l).is_err());
+        }
+    }
+
+    #[test]
+    fn feat_real_romfs_hiding_the_games_own_parts_hides_hearts_magic_guide_and_agony_and_no_flair_piece() {
+        let Some(p) = romfs_path() else { return };
+        let es: Vec<Entry> = sarc::parse(&Romfs::open(&p).unwrap().read_zs(BLARC_PATH).unwrap()).unwrap();
+        for b in copies(&es, PLAYER_STATUS_BUIL) {
+            let a: Vec<u8> = patch_player_status_buil(b, &layout::shipped().unwrap()).unwrap();
+            let names: Vec<String> = buil::pane_names(&a).unwrap();
+            let hidden: usize = match buil::anim_targets(&a, HUD_OWN_ANIM.0).unwrap().as_slice() {
+                [one] => buil::pane_of_target(one).unwrap().0,
+                more => panic!("{} targets", more.len()),
+            };
+            let goes = |pane: &str| -> bool {
+                let mut at: PaneView = buil::pane_view(&a, pane).unwrap();
+                while at.idx != hidden && at.idx != 0 {
+                    at = buil::pane_view(&a, &names[at.parent as usize]).unwrap();
+                }
+                at.idx == hidden
+            };
+            let parts: Vec<&str> = names.iter().map(String::as_str).filter(|n| n.starts_with("Pa_") && goes(n)).collect();
+            assert_eq!(parts, ["Pa_HeartGauge_00", "Pa_MpGauge_00", "Pa_GuideCross_00", "Pa_AgonyStone_00"]);
+            for (pane, _) in ICON_PANES.into_iter().chain(NUMBER_PANES).chain([TIME_PANE, HUD_GROUP_PANE, HUD_MAGIC_PANE]) {
+                assert!(!goes(pane), "{pane}");
             }
         }
     }
@@ -831,8 +760,9 @@ mod tests {
         let Some(p) = romfs_path() else { return };
         let mut rf: Romfs = Romfs::open(&p).unwrap();
 
+        let shipped: Layout = layout::shipped().unwrap();
         let blarc_raw: Vec<u8> = rf.read_zs(BLARC_PATH).unwrap();
-        let blarc_out: Vec<u8> = patch_blarc(&blarc_raw).unwrap();
+        let blarc_out: Vec<u8> = patch_blarc(&blarc_raw, &shipped).unwrap();
         assert_eq!(buil::sarc_hash_key(&blarc_out).unwrap(), buil::sarc_hash_key(&blarc_raw).unwrap());
         let before: Vec<Entry> = sarc::parse(&blarc_raw).unwrap();
         let after: Vec<Entry> = sarc::parse(&blarc_out).unwrap();
@@ -861,50 +791,11 @@ mod tests {
             assert_eq!(a[COLOR_TABLE..], b[COLOR_TABLE..]);
             assert!(patch_buil(a).is_err());
         }
-        for (b, a) in copies(&before, PLAYER_STATUS_BUIL).into_iter().zip(copies(&after, PLAYER_STATUS_BUIL)) {
-            let group: usize = buil::pane_names(b).unwrap().len();
-            let gv: buil::PaneView = buil::pane_view(a, HUD_GROUP_PANE.0).unwrap();
-            assert_eq!((gv.idx, gv.parent, gv.pos, gv.scale), (group, PLAYER_STATUS_ALL, buil::pane_view(b, HEARTS_MOVE.1).unwrap().pos, (1.0, 1.0)));
-            let mv: buil::PaneView = buil::pane_view(a, HUD_MAGIC_PANE.0).unwrap();
-            assert_eq!((mv.idx, mv.parent, mv.pos), (group + 1, group as u32, buil::pane_view(b, MAGIC_MOVE.1).unwrap().pos));
-            let end: usize = group + 2 + ICON_PANES.len() + NUMBER_PANES.len();
-            assert_eq!((gv.end as usize, mv.end as usize), (end, end));
-            let ancestors: [usize; 4] = [0, 2, group, group + 1];
-            let parent: u32 = group as u32 + 1;
-            let nums: Nums = Nums { parent, ancestors: &ancestors, ..PLAYER_STATUS_NUMS };
-            check_numbers(b, a, &nums, &[]);
-            check_icons(b, a, &Icons { parent, ancestors: &ancestors, ..PLAYER_STATUS_ICONS }, &nums);
-            let mut moved: Vec<(&str, usize)> = vec![(HEARTS_MOVE.0, group), (MAGIC_MOVE.0, group + 1)];
-            assert_eq!(buil::anim_names(a).unwrap().last().map(String::as_str), Some(HUD_TOGGLE_ANIM.0));
-            assert_eq!(buil::anim_targets(a, HUD_TOGGLE_ANIM.0).unwrap(), vec![buil::pane_anim_target(group, buil::VIS_TARGET).unwrap().to_vec()]);
-            let keys: Vec<(f32, f32)> = buil::visibility_keys(a, HUD_TOGGLE_ANIM.0).unwrap();
-            assert_eq!(keys.first(), Some(&(HUD_HIDDEN_FRAME, 0.0)));
-            assert_eq!(keys.last(), Some(&(HUD_SHOWN_FRAME, 1.0)));
-            for name in buil::anim_names(b).unwrap() {
-                let mut want: Vec<Vec<u8>> = buil::anim_targets(b, &name).unwrap();
-                if let Some(i) = moved.iter().position(|m| m.0 == name) {
-                    want.push(buil::pane_anim_target(moved.remove(i).1, buil::MOVE_Y_TARGET).unwrap().to_vec());
-                }
-                assert_eq!(buil::anim_targets(a, &name).unwrap(), want, "{name}");
-            }
-            assert!(moved.is_empty(), "{moved:?}");
-            assert!(patch_player_status_buil(a).is_err());
-        }
         for (b, a) in copies(&before, MENU_OVERLAY_BUIL).into_iter().zip(copies(&after, MENU_OVERLAY_BUIL)) {
-            check_numbers(b, a, &MENU_OVERLAY_NUMS, &["T_BtnR_00"]);
-            assert!(patch_menu_overlay_buil(a).is_err());
+            assert_eq!(buil::textbox_view(a, "T_BtnR_00").unwrap(), buil::textbox_view(b, "T_BtnR_00").unwrap());
+            assert!(add_screen(a, &MENU_OVERLAY_HOST, &shipped.pause).is_err());
         }
-        for (b, a) in copies(&before, GAME_OVER_BUIL).into_iter().zip(copies(&after, GAME_OVER_BUIL)) {
-            check_numbers(b, a, &GAME_OVER_NUMS, &[]);
-            check_icons(b, a, &GAME_OVER_ICONS, &GAME_OVER_NUMS);
-            assert!(patch_game_over_buil(a).is_err());
-        }
-        for (b, a) in copies(&before, STAFF_ROLL_END_BUIL).into_iter().zip(copies(&after, STAFF_ROLL_END_BUIL)) {
-            check_numbers(b, a, &STAFF_ROLL_END_NUMS, &[]);
-            check_icons(b, a, &STAFF_ROLL_END_ICONS, &STAFF_ROLL_END_NUMS);
-            assert!(patch_staff_roll_end_buil(a).is_err());
-        }
-        assert!(patch_blarc(&blarc_out).is_err());
+        assert!(patch_blarc(&blarc_out, &shipped).is_err());
 
         let rst: crate::rsizetable::Rst = crate::rsizetable::load(&mut rf).unwrap();
         assert!(rst.get(BLARC_PATH).is_some(), "Common.blarc has no ResourceSizeTable entry");
@@ -918,7 +809,7 @@ mod tests {
         let mut patched: Vec<u8> = vanilla.clone();
         let t0: Instant = Instant::now();
         patch_bntx_raw(&mut patched).unwrap();
-        eprintln!("ASTC 4x4 encode of the 2 flair HUD textures took {} ms", t0.elapsed().as_millis());
+        eprintln!("ASTC 4x4 encode of the flair HUD texture took {} ms", t0.elapsed().as_millis());
         assert_ne!(patched, vanilla);
 
         let ts: Vec<bntx::Tex> = bntx::parse(&patched).unwrap();
@@ -953,13 +844,13 @@ mod tests {
             assert!(count_alpha_rect(&dec, badge_tex_x, tex.w, y0, y1) > 100, "rows {y0}..{y1}");
         }
 
-        let pause_tex: &bntx::Tex = bntx::find(&ts, PAUSE_TEX_NAME).unwrap();
-        let (pdec, pfail): (Img, usize) = bntx::decode(&patched, pause_tex).unwrap();
-        assert_eq!(pfail, 0);
-        for x in PAUSE_ICON_X {
-            let gx: usize = PAUSE_BOX_X + x;
-            assert!(count_alpha_rect(&pdec, gx, gx + PAUSE_ICON_SIZE, PAUSE_BOX_Y, PAUSE_BOX_Y + PAUSE_BOX_H) > 100, "pause icon at {x}");
-        }
+        let (head_v, head_p): (&bntx::Tex, &bntx::Tex) = (bntx::find(&vts, PAUSE_TEX_NAME).unwrap(), bntx::find(&ts, PAUSE_TEX_NAME).unwrap());
+        assert_eq!((head_p.off, head_p.w, head_p.h, head_p.fmt), (head_v.off, head_v.w, head_v.h, head_v.fmt));
+        let brti: usize = find_brti_off(&vanilla, TEX_NAME).unwrap() + 0x58;
+        let end: usize = ts.iter().map(|t| t.off).filter(|o| *o > tex.off).min().unwrap_or(patched.len());
+        let changed: Option<usize> =
+            (0..vanilla.len()).find(|i| patched[*i] != vanilla[*i] && !(brti..brti + 4).contains(i) && !(tex.off..end).contains(i));
+        assert_eq!(changed, None, "a byte outside {TEX_NAME} changed, so {PAUSE_TEX_NAME} or another texture did");
     }
 
     #[test]
@@ -1006,47 +897,13 @@ mod tests {
     }
 
     #[test]
-    fn patch_bntx_raw_rejects_non_astc_formats_and_out_of_bounds_writes() {
+    fn patch_bntx_raw_rejects_a_texture_that_is_not_astc() {
         let bad_hud: Vec<u8> = bntx::fixture::build(&[
             bntx::fixture::Fake { name: TEX_NAME, fmt: 0x1d01, w: 8, h: 8, layout: 0, comp: COMP_RGBA, rgba: zero_rgba },
-            bntx::fixture::Fake {
-                name: PAUSE_TEX_NAME,
-                fmt: bntx::ASTC_4X4_SRGB,
-                w: PAUSE_BOX_X + PAUSE_BOX_W,
-                h: PAUSE_BOX_Y + PAUSE_BOX_H,
-                layout: 0,
-                comp: COMP_RGBA,
-                rgba: zero_rgba,
-            },
         ]);
         let mut raw_hud: Vec<u8> = bad_hud.clone();
         let err_hud: E = patch_bntx_raw(&mut raw_hud).unwrap_err();
         assert!(matches!(err_hud, E::Format(_)), "got {err_hud}");
         assert_eq!(raw_hud, bad_hud);
-
-        let bad_pause: Vec<u8> = bntx::fixture::build(&[
-            bntx::fixture::Fake { name: TEX_NAME, fmt: bntx::ASTC_4X4_UNORM, w: 8, h: 8, layout: 0, comp: COMP_GRAY, rgba: zero_rgba },
-            bntx::fixture::Fake {
-                name: PAUSE_TEX_NAME,
-                fmt: 0x1d01,
-                w: PAUSE_BOX_X + PAUSE_BOX_W,
-                h: PAUSE_BOX_Y + PAUSE_BOX_H,
-                layout: 0,
-                comp: COMP_RGBA,
-                rgba: zero_rgba,
-            },
-        ]);
-        let mut raw_pause: Vec<u8> = bad_pause.clone();
-        let err_pause: E = patch_bntx_raw(&mut raw_pause).unwrap_err();
-        assert!(matches!(err_pause, E::Format(_)), "got {err_pause}");
-        assert_eq!(raw_pause, bad_pause);
-
-        let small_pause: Vec<u8> = bntx::fixture::build(&[
-            bntx::fixture::Fake { name: TEX_NAME, fmt: bntx::ASTC_4X4_SRGB, w: 8, h: 8, layout: 0, comp: COMP_RGBA, rgba: zero_rgba },
-            bntx::fixture::Fake { name: PAUSE_TEX_NAME, fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 64, layout: 0, comp: COMP_RGBA, rgba: zero_rgba },
-        ]);
-        let mut raw_small: Vec<u8> = small_pause.clone();
-        assert!(matches!(patch_bntx_raw(&mut raw_small).unwrap_err(), E::Format("flair hud: MenuHeader_00 too small for pause badge")));
-        assert_eq!(raw_small, small_pause);
     }
 }

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Enemy points",
+  "description": "The measured floor and ceiling at every placement in enemy_placements.json with can_be_swapped true, keyed by the placement id. All lengths are metres.",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["map", "spot"],
+    "properties": {
+      "map": { "type": "string", "minLength": 1, "description": "The map file the placement was measured in." },
+      "spot": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "description": "[drop, head, up]. drop: the spot's height minus the floor's, a little below 0 where the spot is sunk in its floor. head: from the floor to the first ceiling, 30 when none is within 30 m. Both are null when no floor is within 15 m below. up: from the spot to the first ceiling, null when none is within 30 m.",
+        "items": { "type": ["number", "null"] }
+      },
+      "front": {
+        "type": ["array", "null"],
+        "minItems": 5,
+        "maxItems": 5,
+        "description": "Only where the enemy hangs on a wall: [x, z, drop, head, up] of the point 1.5 m straight out of the wall at the spot's height. null: that point is not free.",
+        "items": { "type": ["number", "null"] }
+      }
+    }
+  }
+}

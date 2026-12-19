@@ -34,6 +34,7 @@ pub const LITTLE_HANDS: &str = crate::custom_enemies::floormaster_mini::CLASS;
 pub const CHANCE_VAR: &str = "OOTRR_SURPRISE_CHANCE";
 pub const POT_SURPRISES: [&str; 2] = [POE, LITTLE_HANDS];
 pub const GRASS_SURPRISES: [&str; 2] = [SKULLTULA, LITTLE_HANDS];
+pub const SHARED_SURPRISES: [&str; 3] = [POE, SKULLTULA, LITTLE_HANDS];
 pub const OWN: u32 = 2;
 pub const ACTOR_EXT: &str = ".engine__actor__ActorParam.bgyml";
 pub const LIST_DIR: &str = "Drop/DropTable/";
@@ -443,6 +444,7 @@ pub fn pots(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
 pub fn stage(rf: &mut Romfs, have: Have, seed: &str) -> Res<Vec<Out>> {
     let mut outs: Vec<Out> = drops(rf, have)?;
     outs.extend(pots(rf, have, seed)?);
+    outs.push(crate::qol::edit_plain(rf, have, super::lottery::FILE, |raw| super::lottery::share(raw, &SHARED_SURPRISES))?);
     Ok(outs)
 }
 

@@ -971,8 +971,13 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     } else {
         Vec::new()
     };
+    let (skin_files, skin_lines): (usize, Vec<String>) = crate::custom_enemies::skin::write(&mut rf, &pk, &mut rst)?;
+    extra += skin_files;
     if let Some(t) = p.difficulty.sizes()? {
         extra += crate::difficulty::size_place::write(&mut rf, &pk, &mut rst, &sized_placed, t, p.difficulty.pin_life())?;
+    }
+    if p.difficulty.visible {
+        extra += crate::difficulty::invisible::write(&mut rf, &pk, &mut rst)?;
     }
     if p.open.epona {
         extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
@@ -1217,6 +1222,10 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if !mega_lines.is_empty() {
         notes.push("Storage Like Likes, files made:".to_string());
         notes.extend(mega_lines.iter().map(|l| format!("  {l}")));
+    }
+    if !skin_lines.is_empty() {
+        notes.push("Custom enemies in recolours of their own:".to_string());
+        notes.extend(skin_lines.iter().map(|l| format!("  {l}")));
     }
     if let Some((_, a)) = &loads {
         notes.push(format!("{} events now load the flows their edited events call:", a.len()));

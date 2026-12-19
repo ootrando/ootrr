@@ -60,6 +60,7 @@ pub mod enemy_insanity;
 pub mod entr;
 pub mod event_chests;
 pub mod fast;
+pub mod fight;
 pub mod field_palette;
 pub mod gerudo_card;
 pub mod malon_song;

@@ -132,6 +132,15 @@ impl<'a> Spec<'a> {
     }
 }
 
+pub struct Slot<'a> {
+    pub k: usize,
+    pub name: &'a str,
+    pub class: &'a str,
+    pub src: i16,
+    pub flags: u32,
+    pub val: Vec<u8>,
+}
+
 fn sorted<T>(xs: &[T], k: impl Fn(&T) -> usize, name: impl Fn(&T) -> String) -> bool {
     (0..6).all(|t| {
         let ns: Vec<String> = xs.iter().filter(|x| k(x) == t).map(&name).collect();
@@ -139,7 +148,52 @@ fn sorted<T>(xs: &[T], k: impl Fn(&T) -> usize, name: impl Fn(&T) -> String) -> 
     })
 }
 
+fn rd(e: &[u8], o: usize) -> u32 {
+    u32::from_le_bytes([e[o], e[o + 1], e[o + 2], e[o + 3]])
+}
+
 impl Ainb {
+    pub fn slots(&self, i: usize) -> [Vec<Slot<'_>>; 3] {
+        let p: &Param = &self.params[i];
+        let mut out: [Vec<Slot>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for k in 0..6 {
+            for g in p.pe[k][0] as usize..(p.pe[k][0] + p.pe[k][1]) as usize {
+                if let Some(e) = self.props[k].get(g * PSZ[k]..(g + 1) * PSZ[k]) {
+                    out[0].push(Slot { k, name: self.s(rd(e, 0)), class: "", src: -1, flags: rd(e, 4), val: e[8..].to_vec() });
+                }
+            }
+            for g in self.input_ids(i, k) {
+                let (Some(x), Some(e)) = (self.input(k, g), self.ins[k].get(g * INSZ[k]..(g + 1) * INSZ[k])) else {
+                    continue;
+                };
+                let class: &str = if k == PTR { self.s(rd(e, 4)) } else { "" };
+                out[1].push(Slot { k, name: self.s(x.name), class, src: x.src, flags: x.flags, val: x.val });
+            }
+            for j in 0..p.ioe[k][3] as usize {
+                let o: usize = (p.ioe[k][2] as usize + j) * OUTSZ[k];
+                if let Some(e) = self.outs[k].get(o..o + OUTSZ[k]) {
+                    let class: &str = if k == PTR { self.s(rd(e, 4)) } else { "" };
+                    out[2].push(Slot { k, name: self.s(rd(e, 0) & !LINKED), class, src: -1, flags: rd(e, 0) & LINKED, val: Vec::new() });
+                }
+            }
+        }
+        out
+    }
+
+    pub fn out_word(&self, el: usize, k: usize, j: usize) -> Option<u32> {
+        let o: usize = (self.params[el].ioe[k][2] as usize + j) * OUTSZ[k];
+        self.outs[k].get(o..o + 4).map(|r| rd(r, 0))
+    }
+
+    pub fn read_out(&mut self, el: usize, k: usize, name: &str) -> Res<i16> {
+        let n: usize = self.params[el].ioe[k][3] as usize;
+        let j: usize = (0..n).find(|&j| self.out_word(el, k, j).is_some_and(|w| self.pool.get(w & !LINKED) == Some(name))).ok_or(Error::Format("ainb: an output to read is missing"))?;
+        let w: u32 = self.out_word(el, k, j).ok_or(Error::Format("ainb: output out of range"))? | LINKED;
+        let o: usize = (self.params[el].ioe[k][2] as usize + j) * OUTSZ[k];
+        self.outs[k][o..o + 4].copy_from_slice(&w.to_le_bytes());
+        i16::try_from(j).map_err(|_| Error::Format("ainb: output index out of range"))
+    }
+
     pub fn role(&self, i: usize) -> u8 {
         self.els[i][ROLE]
     }

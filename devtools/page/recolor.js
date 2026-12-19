@@ -11,6 +11,7 @@ const RC = {
   kinds: [],
   kindNames: {},
   selectedKind: "",
+  skinKind: "",
   key: "",
   doc: null,
   diffDoc: null,
@@ -255,10 +256,12 @@ async function rcApiJson(url, body) {
 function rcSetStatus(text, cls) {
   RC.statusText = String(text || "");
   RC.statusKind = cls || "";
-  const el = rcById("rc-status");
-  if (!el) return;
-  el.textContent = RC.statusText;
-  el.className = "rc-msg" + (cls ? " " + cls : "");
+  for (const id of ["rc-status", "rc-status-near"]) {
+    const el = rcById(id);
+    if (!el) continue;
+    el.textContent = RC.statusText;
+    el.className = "rc-msg" + (cls ? " " + cls : "");
+  }
 }
 
 function rcUpdateConnBadge() {
@@ -336,12 +339,27 @@ async function rcRefreshGames() {
 }
 
 async function rcPollLive() {
+  let info;
   try {
-    RC.liveInfo = await rcApiJson("/api/live?probe=1");
-    if (RC.liveInfo && "target_pid" in RC.liveInfo) RC.targetPid = RC.liveInfo.target_pid;
+    info = await rcApiJson("/api/live?probe=1");
   } catch (e) {
-    RC.liveInfo = { live: false, why: e.message || "live probe failed" };
+    info = { live: false, why: e.message || "live probe failed" };
   }
+  rcShowLive(info);
+}
+
+const rcLiveKey = i => JSON.stringify(i && [i.live, i.pid, i.map, i.why, i.warp, i.target_pid]);
+
+function rcSetLive(info) {
+  if (rcLiveKey(info) === rcLiveKey(RC.liveInfo)) return;
+  const newGame = (info && info.pid) !== (RC.liveInfo && RC.liveInfo.pid);
+  rcShowLive(info);
+  if (newGame) rcRefreshGames();
+}
+
+function rcShowLive(info) {
+  RC.liveInfo = info;
+  if (info && "target_pid" in info) RC.targetPid = info.target_pid;
   rcUpdateConnBadge();
   rcRenderPidSelect();
   if (typeof window !== "undefined" && window.ScaleStudio && window.ScaleStudio.setLive) window.ScaleStudio.setLive(RC.liveInfo);
@@ -385,6 +403,7 @@ async function rcLoadKinds() {
     }
     RC.kindNames = names;
     rcRenderKindSelect();
+    if (!rows.length) rcSetStatus("the enemy file lists no enemies, so type an actor name to spawn one", "bad");
   } catch (e) {
     rcSetStatus("could not load enemy kinds: " + (e.message || e), "bad");
   } finally {
@@ -410,6 +429,7 @@ function rcRenderKindSelect() {
   };
   addGroup(`Vanilla Enemies (${vanilla.length})`, vanilla);
   addGroup(`Custom Enemies (${custom.length})`, custom);
+  if (prev && prev === RC.skinKind && !RC.kinds.some(k => k.kind === prev)) addGroup("From the Skin card", [{ kind: prev }]);
   if (prev && Array.from(sel.options).some(o => o.value === prev)) {
     sel.value = prev;
   } else if (sel.options.length) {
@@ -495,7 +515,16 @@ async function rcLoadActor(key) {
   }
 }
 
+function rcPickKind(kind) {
+  RC.selectedKind = kind;
+  RC.skinKind = kind;
+  const typed = rcById("rc-custom-kind");
+  if (typed) typed.value = "";
+  rcRenderKindSelect();
+}
+
 function rcApplyActorDoc(doc) {
+  const other = !!doc.key && doc.key !== RC.key;
   RC.key = doc.key || RC.key;
   RC.doc = doc;
   rcUpdateConnBadge();
@@ -506,6 +535,7 @@ function rcApplyActorDoc(doc) {
   if (matCard) matCard.style.display = "";
   if (diffCard) diffCard.style.display = "";
   rcRenderActor();
+  if (other && typeof window !== "undefined") window.SkinCard?.follow?.(doc.file);
 }
 
 function rcRenderActor() {
@@ -811,7 +841,10 @@ function rcSendScale(xyz) {
 
 function rcOpen(opts) {
   const o = opts || {};
-  if (o.kind) RC.selectedKind = String(o.kind);
+  if (o.kind) {
+    RC.selectedKind = String(o.kind);
+    if (typeof window !== "undefined") window.SkinCard?.follow?.(RC.selectedKind);
+  }
   RC.loaded = true;
   if (rcApplyGate()) {
     rcRenderPresets();
@@ -1019,6 +1052,6 @@ function rcInit() {
 }
 
 if (typeof document !== "undefined" && typeof window !== "undefined") {
-  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged };
+  window.RecolorStudio = { open: rcOpen, applyHash: rcApplyHash, getHashParams: rcGetHashParams, pollLive: rcSharedLive, setLive: rcSetLive, refreshGames: rcRefreshGames, gateChanged: rcGateChanged, pickKind: rcPickKind };
   rcInit();
 }

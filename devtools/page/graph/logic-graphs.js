@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var BASE = '/data/logic-graphs/';
-  var HASH_KEYS = ['m', 'g', 'n', 'f', 'fm', 'fg', 'fe', 'ff', 'fk', 'fs', 'fd', 'fv', 'gate', 'gv', 'gm', 'q', 'nb', 'no', 'c', 'gd', 'h', 'd'];
+  var HASH_KEYS = ['m', 'g', 'n', 'f', 'fm', 'fg', 'fe', 'ff', 'fk', 'fs', 'fd', 'fv', 'gate', 'gv', 'gm', 'q', 'nb', 'no', 'c', 'gd', 'h', 'd', 'mod'];
   var NODE_FAMILIES = ['ActorLogic', 'GameData', 'Operate', 'Hold/Trigger', 'other'];
   var SOURCE_LABELS = { map: 'map logic', kind: 'enemy kinds', ai: 'AI graphs' };
   var ROLES = ['trigger', 'enemy', 'counter', 'flag', 'event', 'door', 'chest', 'switch', 'timer', 'other'];
@@ -106,22 +106,23 @@
     });
   }
 
-  function loadAi(kind) {
-    var k = 'ai:' + kind;
-    if (!CACHE[k]) CACHE[k] = getJson(BASE + 'ai/' + enc(kind) + '.json').catch(function (e) { delete CACHE[k]; throw e; });
+  function loadModded(k, url) {
+    k += '@' + S.mod;
+    if (!CACHE[k]) CACHE[k] = getJson(S.mod ? url + '&mod=' + enc(S.mod) : url).catch(function (e) { delete CACHE[k]; throw e; });
     return CACHE[k];
+  }
+
+  function loadAi(kind) {
+    if (!S.mod) return loadModded('ai:' + kind, BASE + 'ai/' + enc(kind) + '.json');
+    return loadModded('ai:' + kind, '/api/graph/ai?kind=' + enc(kind));
   }
 
   function loadSeq(file) {
-    var k = 'seq:' + file;
-    if (!CACHE[k]) CACHE[k] = getJson('/api/graph/ainb?path=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; });
-    return CACHE[k];
+    return loadModded('seq:' + file, '/api/graph/ainb?path=' + enc(file));
   }
 
   function loadEvFlow(file) {
-    var k = 'evflow:' + file;
-    if (!CACHE[k]) CACHE[k] = getJson('/api/graph/eventflow?name=' + enc(file)).catch(function (e) { delete CACHE[k]; throw e; });
-    return CACHE[k];
+    return loadModded('evflow:' + file, '/api/graph/eventflow?name=' + enc(file));
   }
 
   function loadMap(m) {
@@ -342,7 +343,7 @@
     side: function (p) { drawHead(); side(p); },
     hasKind: function (id) { return !!(BYKEY[id] && BYKEY[id].type === 'kind'); },
     pickKind: function (id) { pickKind(id); },
-    openGraph: function (key) { if (BYKEY[key] || ensureAiEntry(key)) pickGroup(key); else note('No AI graph is listed for that file.'); }
+    openGraph: function (key) { if (BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key) || ensureSeqEntry(key)) pickGroup(key); else note('No AI graph is listed for that file.'); }
   });
 
   function parseAiKey(k) {
@@ -371,6 +372,25 @@
     return e;
   }
 
+  function ensureSeqEntry(k) {
+    if (BYKEY[k]) return BYKEY[k];
+    if (!k || String(k).slice(0, 4) !== 'seq:') return null;
+    var file = String(k).slice(4);
+    if (!file) return null;
+    var title = file.split('/').pop();
+    var e = { key: k, type: 'seq', file: file, title: title, map: '', classes: {} };
+    BYKEY[k] = e;
+    return e;
+  }
+
+  function ensureKindEntry(k) {
+    if (!PV.isKey(k)) return null;
+    var kid = PV.kindOf(k);
+    if (!kid) return null;
+    if (!BYKEY[kid]) BYKEY[kid] = { key: kid, type: 'kind', kind: kid, title: kid, map: '', classes: {} };
+    return BYKEY[kid];
+  }
+
   function openEventFlow(name) {
     var clean = String(name || '').replace(/^evflow:/, '');
     if (!clean) return;
@@ -380,7 +400,7 @@
   }
 
   function openGroup(key, fresh) {
-    var g = BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key), my = ++token;
+    var g = BYKEY[key] || ensureAiEntry(key) || ensureEvFlowEntry(key) || ensureSeqEntry(key) || ensureKindEntry(key), my = ++token;
     if (/^g[mv]:/.test(key)) return openGateGraph(key, fresh);
     GVIEW = null;
     document.body.classList.remove('gview');
@@ -1820,7 +1840,7 @@
   }
 
   function knownKey(k) {
-    return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!BYKEY[PV.kindOf(k)] && BYKEY[PV.kindOf(k)].type === 'kind') || !!ensureAiEntry(k) || !!ensureEvFlowEntry(k);
+    return (!!BYKEY[k] && BYKEY[k].type !== 'gate' && BYKEY[k].type !== 'gatemap') || (PV.isKey(k) && !!ensureKindEntry(k)) || !!ensureAiEntry(k) || !!ensureEvFlowEntry(k) || !!ensureSeqEntry(k);
   }
 
   function resolveGateRoute() {
@@ -1849,11 +1869,11 @@
   }
 
   function applyState(next) {
-    var old = currentViewKey();
+    var old = currentViewKey(), oldMod = S.mod;
     S = next;
     resolveGateRoute();
     resolveWholeMapRoute();
-    var gchg = currentViewKey() !== old;
+    var gchg = currentViewKey() !== old || S.mod !== oldMod;
     syncControls();
     applyFilters();
     if (typeof Palette !== 'undefined' && IDX) { if (S.q.trim() && !currentViewKey()) Palette.open(S.q); else Palette.close(); }

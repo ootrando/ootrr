@@ -10,8 +10,18 @@ use crate::zs;
 pub mod buil;
 pub mod gameover;
 pub mod hud;
+pub mod layout;
 pub mod state;
 pub mod ui;
+
+use layout::Layout;
+
+pub fn sources() -> Vec<String> {
+    use crate::difficulty::flows::{BOOT_FILE, OVER_FILE};
+    use gameover::{HUD_AINBS, MAIN_UPDATE_AINB, MINUS_MENU_AINB, PLUS_MENU_AINB, RETRY_AINB};
+    let one: [&str; 8] = [hud::BLARC_PATH, hud::BNTX_PATH, OVER_FILE, BOOT_FILE, RETRY_AINB, MAIN_UPDATE_AINB, PLUS_MENU_AINB, MINUS_MENU_AINB];
+    one.into_iter().chain(HUD_AINBS).map(str::to_string).collect()
+}
 
 pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str, f: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
     let orig_z: Vec<u8> = rf.read(path)?;
@@ -31,10 +41,10 @@ pub(crate) fn edit_zs(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, path: &str,
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16) -> Res<()> {
+pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, randomness: u16, difficulty: u16, l: &Layout) -> Res<()> {
     state::stage(rf, work, outs)?;
     ui::stage(rf, work, outs, randomness, difficulty)?;
-    hud::stage_blarc(rf, work, outs)?;
-    gameover::stage(rf, outs, work)?;
+    hud::stage_blarc(rf, work, outs, l)?;
+    gameover::stage(rf, outs, work, l)?;
     Ok(())
 }

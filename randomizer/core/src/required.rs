@@ -66,6 +66,7 @@ pub fn list(d: &Data) -> Vec<String> {
     out.extend(crate::enhanced_camera::FADES.iter().map(|f| f.pack.to_string()));
     out.extend(crate::enemy_insanity::give::sources());
     out.insert(crate::child_wallet::pot::PACK.to_string());
+    out.extend(crate::flair::sources());
     out.insert("Pack/ZsDic.pack.zs".to_string());
     out.into_iter().collect()
 }

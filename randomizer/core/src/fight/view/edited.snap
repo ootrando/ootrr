@@ -1,0 +1,60 @@
+fight "Fight" start Start->n5
+  n6 [action] "Stand still" (ExecuteBSASetActionVerb) exits: done->endL fields:
+  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields:
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n6, no->n8 fields: angle=20.0°
+  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields:
+  folded "ExecuteBlackboardSetF32" x1 NO NAME
+  folded "QueryCalcTargetAngleSubs" x1 NO NAME
+  folded "One after another" x1
+  folded "At the same time" x1
+swing "Swing the club" start The swing begins->pickL
+  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields:
+  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, done->afterL fields:
+  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT
+  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields:
+  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields:
+  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
+  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=60frames NT, extra_random=0frames NT
+  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
+  folded "Guard: Link is down" x4
+  folded "Guard: the game forbids attacking" x2
+  folded "Hit box of the club" x5
+  folded "Swing again and again" x3
+  folded "Set-up of the swing" x7
+  folded "QueryAIScheduleGetVectorDegree180" x1 NO NAME
+  folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
+  folded "QueryActorGetHomeRotation" x1 NO NAME
+  folded "QueryBSAGetActionVerbArgs" x1 NO NAME
+  folded "QueryIsTargetHaveActionVerbAttribute" x1 NO NAME
+  folded "QueryLogicalConjunction" x1 NO NAME
+  folded "QueryMathCalcDirAndDistToTarget" x1 NO NAME
+  folded "QueryMathCosF32" x1 NO NAME
+  folded "QueryMathDeg2Rad" x1 NO NAME
+  folded "QueryMathLessOrEqualF32" x1 NO NAME
+  folded "QueryMathMat33fGetElements" x1 NO NAME
+  folded "QueryMathMulF32" x1 NO NAME
+  folded "QueryMathNormalizeVector" x1 NO NAME
+  folded "QueryMathSubF32" x1 NO NAME
+  folded "QueryMathSubVector3f" x1 NO NAME
+  folded "Until the shockwave ends" x1
+  folded "QueryShooterHasAnySleepShootable" x1 NO NAME
+  folded "QueryTargetGetTargetInfoActor" x1 NO NAME
+In the fight: “Is Link in front?”, angle set to 20°.
+In the fight: “Is Link in front?”, “yes” now leads to “Stand still”.
+In the swing: “Wait”, frames set to 60 frames.
+Notices Link: sees to each side set to 360° (was 90°).
+Hookshot stuns him=true (was true) changed=false
+Light stuns him=true (was true) changed=false
+Fire stops him=false (was false) changed=false
+Ice stops him=false (was false) changed=false
+Life=1 (was 1) changed=false
+Sees Link from=28.0 (was 28.0) changed=false
+Sees to each side=360 (was 90.0) changed=true
+Sees up to=4.0 (was 4.0) changed=false
+Sees down to=4.0 (was 4.0) changed=false
+Walls block his view=true (was true) changed=false
+Senses Link without seeing him=4.0 (was 4.0) changed=false
+Loses sight of Link at=28.5 (was 28.5) changed=false
+Or above him by=4.0 (was 4.0) changed=false
+Or below him by=4.0 (was 4.0) changed=false
+Gives up after=30 (was 30) changed=false

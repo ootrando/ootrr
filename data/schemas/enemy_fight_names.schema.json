@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fight Editor names",
+  "description": "The user's names and sentences for the game's actions, questions, steps and animations in the Fight Editor. A name missing here shows as the game's own, tagged 'no name yet'. Read by fight::cards, which also checks that no verb or class is both named and listed under unnamed, and that every class of the Club Moblin's two graphs is named or listed under unnamed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "_about", "_unnamed", "actions", "action_groups", "action_calls", "questions", "steps", "animations", "enemies", "unnamed"],
+  "properties": {
+    "format": { "type": "integer", "const": 1 },
+    "_about": { "$ref": "#/$defs/text" },
+    "_unnamed": { "$ref": "#/$defs/text" },
+    "actions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/action" } },
+    "action_groups": { "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
+    "action_calls": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+    "questions": { "type": "object", "additionalProperties": { "$ref": "#/$defs/question" } },
+    "steps": { "type": "object", "additionalProperties": { "$ref": "#/$defs/step" } },
+    "animations": { "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
+    "enemies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/enemy" } },
+    "unnamed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classes", "verbs"],
+      "properties": {
+        "classes": { "type": "array", "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+        "verbs": { "type": "array", "items": { "type": "integer" }, "uniqueItems": true }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "sure": { "enum": ["read", "seen", "guess"] },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "unit", "sure"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "unit": { "type": "string" },
+        "sure": { "$ref": "#/$defs/sure" }
+      }
+    },
+    "values": { "type": "object", "additionalProperties": { "$ref": "#/$defs/value" } },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "group", "sure"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "says": { "$ref": "#/$defs/text" },
+        "verb": { "type": "integer", "minimum": 0 },
+        "verb_sure": { "enum": ["read", "guess"] },
+        "group": { "enum": ["fight", "reaction", "system"] },
+        "sure": { "$ref": "#/$defs/sure" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "says", "node", "reads", "classes", "exits", "sure"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "says": { "$ref": "#/$defs/text" },
+        "node": { "$ref": "#/$defs/text" },
+        "reads": { "$ref": "#/$defs/text" },
+        "classes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/text" }, "uniqueItems": true },
+        "exits": { "type": "object", "additionalProperties": { "$ref": "#/$defs/text" } },
+        "values": { "$ref": "#/$defs/values" },
+        "sure": { "$ref": "#/$defs/sure" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "says", "sure"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "says": { "$ref": "#/$defs/text" },
+        "values": { "$ref": "#/$defs/values" },
+        "sure": { "$ref": "#/$defs/sure" }
+      }
+    },
+    "enemy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "actions"],
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "actions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "$ref": "#/$defs/text" },
+              "says": { "$ref": "#/$defs/text" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

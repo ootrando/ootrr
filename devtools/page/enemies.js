@@ -318,10 +318,7 @@ function emHelpShow() {
       ),
       el("li", {},
         el("b", { textContent: "Writes to: " }),
-        el("code", { textContent: "<longshot_mod>/data/{enemy_placements,gates}.json" }),
-        el("span", { textContent: " (+ Export to " }),
-        el("code", { textContent: "ootrr/data/" }),
-        el("span", { textContent: ")" })
+        el("code", { textContent: "<longshot_mod>/data/{enemy_placements,gates}.json" })
       )
     )
   );
@@ -685,20 +682,6 @@ $("em-btn").addEventListener("click", () => {
 });
 if ($("em-help-btn")) $("em-help-btn").addEventListener("click", () => { EM.helpOpen = !EM.helpOpen; emHelpShow(); });
 if ($("em-fill")) $("em-fill").addEventListener("change", e => emFillSelect(e.target.value));
-async function emExport() {
-  const btn = $("em-export-btn"), out = $("em-export-out"), st = $("em-export-state");
-  btn.disabled = true; st.textContent = "running..."; out.textContent = "";
-  try {
-    const j = await post("/api/enemies/export", {});
-    const part = (n, s) => `${n} (exit ${s.code === null ? "none" : s.code})\n${s.lines.join("\n")}\n`;
-    out.textContent = `target ${j.target}\n\n${part("Export", j.export)}\n${part("Checker", j.check)}`;
-    st.textContent = j.export.code === 0 && j.check.code === 0 ? "done" : "finished with errors, see below";
-  } catch (e) {
-    out.textContent = e.message; st.textContent = "not run";
-  }
-  btn.disabled = false;
-}
-$("em-export-btn").addEventListener("click", emExport);
 $("gl").addEventListener("pointermove", e => {
   if (!EM.open) return;
   const b = $("gl").getBoundingClientRect(), r = emPick((e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height);

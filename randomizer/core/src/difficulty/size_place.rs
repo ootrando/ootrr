@@ -3,12 +3,14 @@ use std::path::PathBuf as PB;
 
 use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
-use crate::difficulty::extras::{files, raw, EXT};
+use crate::difficulty::ambush::floats;
+use crate::difficulty::extras::{files, pos, raw, EXT};
 use crate::difficulty::size_clone::{self as sc, GlobalScale};
 use crate::difficulty::size_data::{sized_actor_name, SizeSpec, SizeTable, Tier};
-use crate::enemy_rando::data::{fits_at, Data, Kind, Source as Src, Spot};
-use crate::enemy_rando::plan::{present, Add, Pick};
+use crate::enemy_rando::data::{fits_at, sunk, Data, Kind, Source as Src, Spot};
+use crate::enemy_rando::plan::{names, present, Add, Pick};
 use crate::enemy_rando::swap_mix as mx;
+use crate::enemy_rando::swap_plando::Entry as En;
 use crate::enemy_rando::write::{Put, BANC};
 use crate::error::{Error as E, Res};
 use crate::modpack::Pack;
@@ -22,11 +24,12 @@ use crate::zs as zp;
 
 pub const STAGED: GlobalScale = GlobalScale { hp: 1.0, damage: 1.0, speed: 1.0 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Resize {
     pub id: String,
     pub base: String,
     pub tier: Tier,
+    pub sunk: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -76,7 +79,7 @@ pub fn kinds_placed(d: &Data, picks: &[Pick], gate: &[Pick], adds: &[Add]) -> Tr
     out
 }
 
-pub fn roll(seed: &str, d: &Data, t: &SizeTable, kinds: &Tree<String, String>) -> Vec<Resize> {
+pub fn roll(seed: &str, d: &Data, t: &SizeTable, kinds: &Tree<String, String>, plando: &[En]) -> Vec<Resize> {
     let mut out: Vec<Resize> = Vec::new();
     for (id, kind) in kinds {
         if !t.kinds.contains_key(kind) {
@@ -91,7 +94,9 @@ pub fn roll(seed: &str, d: &Data, t: &SizeTable, kinds: &Tree<String, String>) -
         }
         let tier: Tier = roll_tier(&tiers, &t.weights, &key(seed, id));
         if tier != Tier::M {
-            out.push(Resize { id: id.clone(), base: kind.clone(), tier });
+            let pointed: bool = plando.iter().any(|e| e.at.is_some() && Some(e.hash) == p.hash && names(e, p));
+            let down: Option<f64> = p.spot.as_ref().filter(|_| !pointed).zip(scale_of(t, kind, tier)).map(|(s, x)| sunk(k, s, x));
+            out.push(Resize { id: id.clone(), base: kind.clone(), tier, sunk: down.unwrap_or(0.0) as f32 });
         }
     }
     out
@@ -107,6 +112,9 @@ pub fn rename<'a>(acts: &mut [Nd], hs: &Map<u64, &'a Resize>, t: &mut Tally, hit
             continue;
         }
         a.set("Gyaml", Nd::Str(sized_actor_name(&r.base, r.tier)));
+        if let Some([x, y, z]) = pos(a).filter(|_| r.sunk > 0.0) {
+            a.set("Translate", floats([x, y - r.sunk, z]));
+        }
         *t.renamed.entry(r.tier).or_insert(0) += 1;
         t.clones.insert((r.base.clone(), r.tier));
         hit.insert(r.id.as_str());
@@ -258,6 +266,7 @@ mod tests {
             has_voids: None,
             offers_from: ed::OFFERS_FROM[2].to_string(),
             water_near: None,
+            measured: None,
         }
     }
 
@@ -307,9 +316,9 @@ mod tests {
         let (dd, t): (&Data, &SizeTable) = (d(), sizes());
         let kinds: Tree<String, String> = kinds_placed(dd, &[], &[], &[]);
         assert_eq!(kinds.len(), plan::present(dd).count());
-        let rs: Vec<Resize> = roll("standalone", dd, t, &kinds);
+        let rs: Vec<Resize> = roll("standalone", dd, t, &kinds, &[]);
         assert!(!rs.is_empty());
-        assert_eq!(rs, roll("standalone", dd, t, &kinds));
+        assert_eq!(rs, roll("standalone", dd, t, &kinds, &[]));
         for r in &rs {
             let p: &ed::Placement = dd.placement(&r.id).unwrap();
             assert_eq!(p.kind, r.base);
@@ -347,7 +356,7 @@ mod tests {
         for pk in &pl.picks {
             assert_eq!(kinds.get(&pk.id), Some(&pk.to));
         }
-        let rs: Vec<Resize> = roll("kinds-first", dd, t, &kinds);
+        let rs: Vec<Resize> = roll("kinds-first", dd, t, &kinds, &[]);
         let mut forced: usize = 0;
         for pk in &pl.picks {
             let p: &ed::Placement = dd.placement(&pk.id).unwrap();
@@ -406,6 +415,38 @@ mod tests {
     }
 
     #[test]
+    fn bug_a_giant_flier_is_refused_where_it_fits_lower_down() {
+        let (dd, t): (&Data, &SizeTable) = (d(), sizes());
+        let k: &Kind = dd.kind("Enemy_Poe").unwrap();
+        let xl: f64 = scale_of(t, &k.id, Tier::Xl).unwrap();
+        let free = |p: &&ed::Placement| p.source == Src::Vanilla && p.can_be_swapped && p.hash.is_some() && !p.id.contains('/') && p.kind != k.id && fits_at(k, p.spot.as_ref(), xl);
+        let low: Vec<&ed::Placement> = plan::present(dd).map(|(_, p)| p).filter(free).filter(|p| sunk(k, p.spot.as_ref().unwrap(), xl) > 0.05).collect();
+        println!("GIANT-LOWERED {} spots take a giant Poe only below the place of a medium one", low.len());
+        assert!(!low.is_empty(), "no spot lowers a giant Poe to make it fit");
+        let p: &ed::Placement = low.iter().find(|p| crate::enemy_rando::swap_plando::gates_of(dd, p).is_empty()).unwrap();
+        let kinds: Tree<String, String> = [(p.id.clone(), k.id.clone())].into_iter().collect();
+        let own: En = En { map: Some(p.map.clone()), hash: p.hash.unwrap(), kind: k.id.clone(), at: None, yaw: None };
+        let point: [f32; 3] = [p.pos[0] as f32, p.pos[1] as f32 + 0.25, p.pos[2] as f32];
+        let seed: String = (0..500).map(|i| i.to_string()).find(|s| roll(s, dd, t, &kinds, &[]).iter().any(|r| r.tier == Tier::Xl)).unwrap();
+        let Ok(root) = std::env::var("OOTRR_ROMFS") else {
+            eprintln!("OOTRR_ROMFS is not set: the written height is not checked");
+            return;
+        };
+        let mut rf: Rf = Rf::open(std::path::Path::new(&root)).unwrap();
+        let o: crate::difficulty::Opts = crate::difficulty::Opts { random_sizes: true, ..Default::default() };
+        let mut at = |e: En| -> [f32; 3] {
+            let outs: Vec<Ot> = crate::difficulty::stage_planned(&mut rf, &o, &|_: &str| None, &seed, &[e], &mut Vec::new(), &mut false, false).unwrap();
+            let acts: Vec<Nd> = outs.iter().filter(|o| o.path.starts_with(&format!("{BANC}{}/", p.map)) && o.path.ends_with(EXT)).flat_map(|o| By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap().root.get("Actors").unwrap().as_arr().unwrap().to_vec()).collect();
+            let a: Nd = acts.into_iter().find(|a| hof(a) == p.hash).unwrap();
+            assert_eq!(a.get("Gyaml").and_then(Nd::as_str), Some(sized_actor_name(&k.id, Tier::Xl).as_str()));
+            pos(&a).unwrap()
+        };
+        let want: f64 = dd.lifted_on(&k.id, p) - sunk(k, p.spot.as_ref().unwrap(), xl);
+        assert!((f64::from(at(own.clone())[1]) - want).abs() < 1e-3, "{}: the giant Poe is not written {want}", p.id);
+        assert_eq!(at(En { at: Some(point), ..own }), point, "{}: a hand-placed point moved", p.id);
+    }
+
+    #[test]
     fn staging_renames_only_the_rolled_actor_and_keeps_its_hash_and_links() {
         let mut y: By = By {
             root: Nd::Map(vec![(
@@ -419,8 +460,8 @@ mod tests {
             version: 7,
             big: false,
         };
-        let r: Resize = Resize { id: "x".to_string(), base: "Enemy_Stalfos".to_string(), tier: Tier::Xl };
-        let gone: Resize = Resize { id: "y".to_string(), base: "Enemy_Moblin".to_string(), tier: Tier::Xs };
+        let r: Resize = Resize { id: "x".to_string(), base: "Enemy_Stalfos".to_string(), tier: Tier::Xl, sunk: 0.0 };
+        let gone: Resize = Resize { id: "y".to_string(), base: "Enemy_Moblin".to_string(), tier: Tier::Xs, sunk: 0.0 };
         let hs: Map<u64, &Resize> = [(7, &r), (9, &gone)].into_iter().collect();
         let mut t: Tally = Tally::default();
         let mut hit: Set<&str> = Set::new();
@@ -446,7 +487,7 @@ mod tests {
                 let Some(small) = tiers.iter().copied().find(|x| *x != Tier::M) else {
                     continue;
                 };
-                let r: Resize = Resize { id: p.id.clone(), base: k.id.clone(), tier: small };
+                let r: Resize = Resize { id: p.id.clone(), base: k.id.clone(), tier: small, sunk: 0.0 };
                 if fits_at(k, p.spot.as_ref(), 1.0) {
                     roomy.get_or_insert(r);
                 } else {
@@ -468,7 +509,7 @@ mod tests {
         assert_eq!(missed(dd, std::slice::from_ref(&roomy), &hit).unwrap(), 1);
         hit.insert(forced.id.as_str());
         assert_eq!(missed(dd, &[forced.clone()], &hit).unwrap(), 0);
-        let gone: Resize = Resize { id: "no-such-placement".to_string(), base: "Enemy_Nobody".to_string(), tier: Tier::Xs };
+        let gone: Resize = Resize { id: "no-such-placement".to_string(), base: "Enemy_Nobody".to_string(), tier: Tier::Xs, sunk: 0.0 };
         assert!(missed(dd, &[gone], &hit).is_err());
     }
 

@@ -159,6 +159,11 @@ impl Ainb {
         self.force_val(i, S32, name, v.to_le_bytes())
     }
 
+    pub fn force_str(&mut self, i: usize, name: &str, v: &str) -> Res<bool> {
+        let off: u32 = self.pool.add(v);
+        self.force_val(i, STR, name, off.to_le_bytes())
+    }
+
     pub fn link_bool(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
         let g: usize = self.find_in(i, BOOL, name).ok_or(Error::Format("ainb: the element has no such input"))?;
         let x: super::Input = self.input(BOOL, g).ok_or(Error::Format("ainb: input out of range"))?;
@@ -219,6 +224,114 @@ impl Ainb {
                 self.els[i][0x26..0x28].copy_from_slice(&(want.len() as u16).to_le_bytes());
             }
         }
+        Ok(())
+    }
+
+    pub fn feed(&mut self, i: usize, k: usize, name: &str, src: usize, out: &str) -> Res<()> {
+        if k > 4 {
+            return Err(Error::Format("ainb: only number, bool, text and vector inputs are fed"));
+        }
+        let (g, x): (usize, super::Input) = self.input_at(i, k, name)?;
+        if x.src <= -100 {
+            return Err(Error::Format("ainb: the input is read from several places"));
+        }
+        let at: i16 = self.read_out(src, k, out)?;
+        let (on, to): (usize, usize) = if k == BOOL || k == F32 { (i, src) } else { (src, i) };
+        let mut pos: usize = self.params[on].group(0).len();
+        let mut extra: usize = self.params[on].group(0).first().map_or(if self.el_type(on) == 0 { 0 } else { 8 }, |p| p.extra.len());
+        let shared: bool = on != i && self.input_ids(i, k).into_iter().any(|h| h != g && self.input(k, h).is_some_and(|y| y.src == x.src && y.plug == x.plug));
+        let old: Vec<(usize, usize, String)> = match usize::try_from(x.src) {
+            Ok(s) => {
+                let o: Option<&str> = usize::try_from(x.plug).ok().filter(|&p| p < self.params[s].ioe[k][3] as usize).and_then(|p| self.out_word(s, k, p)).and_then(|w| self.pool.get(w & !LINKED));
+                let mut v: Vec<(usize, usize, String)> = vec![(i, s, name.to_string())];
+                if !shared {
+                    v.push((s, i, o.unwrap_or(name).to_string()));
+                }
+                v
+            }
+            Err(_) => Vec::new(),
+        };
+        for (n, m, nm) in old {
+            if let Some(j) = self.params[n].group(0).iter().position(|q| q.a as usize == m && self.pool.get(q.b) == Some(nm.as_str())) {
+                let p: super::Plug = self.params[n].remove_plug(0, j)?;
+                if n == on {
+                    (pos, extra) = (j, p.extra.len());
+                }
+            }
+        }
+        let nm: &str = if on == i { name } else { out };
+        if !self.params[on].group(0).iter().any(|q| q.a as usize == to && self.pool.get(q.b) == Some(nm)) {
+            let b: u32 = self.pool.add(nm);
+            self.params[on].add_plug(0, pos, super::Plug { a: to as u32, b, extra: vec![0; extra] })?;
+        }
+        let o: usize = g * INSZ[k];
+        let rec: &mut [u8] = self.ins[k].get_mut(o..o + INSZ[k]).ok_or(Error::Format("ainb: input out of range"))?;
+        rec[4..6].copy_from_slice(&(src as i16).to_le_bytes());
+        rec[6..8].copy_from_slice(&at.to_le_bytes());
+        rec[8..12].copy_from_slice(&0u32.to_le_bytes());
+        self.sync_queries(i)
+    }
+
+    pub fn queries_read(&self, i: usize) -> Vec<u16> {
+        let mut want: Vec<u16> = Vec::new();
+        for k in 0..6 {
+            for gid in self.input_ids(i, k) {
+                let Some(inp) = self.input(k, gid) else {
+                    continue;
+                };
+                let srcs: Vec<usize> = if inp.src >= 0 {
+                    vec![inp.src as usize]
+                } else if inp.src <= -100 && inp.plug > 0 {
+                    let first: usize = (-100 - i32::from(inp.src)) as usize;
+                    (first..first + inp.plug as usize).filter_map(|m| self.multi.get(m * 8..m * 8 + 2)).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize).collect()
+                } else {
+                    Vec::new()
+                };
+                want.extend(srcs.into_iter().filter_map(|s| self.query_pos(s)).map(|p| p as u16));
+            }
+        }
+        want
+    }
+
+    pub fn queries_listed(&self, i: usize) -> Vec<u16> {
+        let qs: usize = u16::from_le_bytes([self.els[i][0x24], self.els[i][0x25]]) as usize;
+        let qn: usize = u16::from_le_bytes([self.els[i][0x26], self.els[i][0x27]]) as usize;
+        (qs..qs + qn).filter_map(|s| self.qids.get(s * 4..s * 4 + 2)).map(|b| u16::from_le_bytes([b[0], b[1]])).collect()
+    }
+
+    pub fn sync_queries(&mut self, i: usize) -> Res<()> {
+        let mut want: Vec<u16> = self.queries_read(i);
+        let qs: usize = u16::from_le_bytes([self.els[i][0x24], self.els[i][0x25]]) as usize;
+        let qn: usize = u16::from_le_bytes([self.els[i][0x26], self.els[i][0x27]]) as usize;
+        let mut keep: Vec<[u8; 4]> = Vec::new();
+        for s in qs..qs + qn {
+            let rec: [u8; 4] = self.qids.get(s * 4..s * 4 + 4).and_then(|b| <[u8; 4]>::try_from(b).ok()).ok_or(Error::Format("ainb: qids out of range"))?;
+            if let Some(at) = want.iter().position(|&w| w == u16::from_le_bytes([rec[0], rec[1]])) {
+                want.remove(at);
+                keep.push(rec);
+            }
+        }
+        keep.extend(want.iter().map(|w| {
+            let b: [u8; 2] = w.to_le_bytes();
+            [b[0], b[1], 0, 0]
+        }));
+        if keep.len() <= qn {
+            for (idx, rec) in keep.iter().enumerate() {
+                let qoff: usize = (qs + idx) * 4;
+                let slot: &mut [u8] = self.qids.get_mut(qoff..qoff + 4).ok_or(Error::Format("ainb: qids out of range"))?;
+                slot.copy_from_slice(rec);
+            }
+        } else {
+            let base: usize = self.qids.len() / 4;
+            if base > 0xffff {
+                return Err(Error::Format("ainb: query list too long"));
+            }
+            for rec in &keep {
+                self.qids.extend_from_slice(rec);
+            }
+            self.els[i][0x24..0x26].copy_from_slice(&(base as u16).to_le_bytes());
+        }
+        self.els[i][0x26..0x28].copy_from_slice(&(keep.len() as u16).to_le_bytes());
         Ok(())
     }
 }

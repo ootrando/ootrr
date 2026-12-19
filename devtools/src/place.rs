@@ -83,7 +83,7 @@ pub fn placeable(modkit: &P, kind: &str) -> Hr<()> {
     let all: Json = ootrr_core::json::parse(&text)?;
     match all.get(kind) {
         None => Err(Fail::bad(&format!("{kind} is not a kind in the kinds file"))),
-        Some(r) if r.get("can_be_hand_placed").and_then(Json::as_bool) == Some(true) => Ok(()),
+        Some(r) if crate::enemies::hand_placed(r) => Ok(()),
         Some(_) => Err(Fail::bad(&format!("{kind} is not marked placeable in the kinds file"))),
     }
 }

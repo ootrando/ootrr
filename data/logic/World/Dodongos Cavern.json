@@ -55,6 +55,8 @@
             # The remake pot of this name is the fairy pot in the Lower Lizalfos room.
             "Dodongos Cavern Lower Lizalfos Cave Pot 1": "True",
             "Fairy Pot": "has_bottle",
+            # The wall needs an explosion. The Baby Dodongos beside it could open it, but the
+            # enemy randomizer can replace them, so the logic does not count on them.
             "Dodongos Cavern GS Bombable Wall Baby Dodongos Room": "
                 can_blast_or_smash or has_bombchus",
             "Dodongos Cavern GS Scarecrow": "can_use(Scarecrow)"

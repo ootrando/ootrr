@@ -747,6 +747,11 @@ fn floors_at(land: &mut Land, lib: &mut Library, x: f64, z: f64) -> Vec<f64> {
     hits.iter().map(|h| h.at[1]).collect()
 }
 
+pub fn floor_heights(lib: &mut Library, map: &str, x: f64, z: f64) -> Res<Vec<f64>> {
+    let mut land: Land = Land::of(lib, map)?;
+    Ok(floors_at(&mut land, lib, x, z))
+}
+
 pub fn floor_under(lib: &mut Library, map: &str, p: [f64; 3], facing_deg: Option<f64>, is_wall: bool) -> Res<Option<f64>> {
     let mut land: Land = Land::of(lib, map)?;
     if is_wall && let Some(f) = facing_deg {

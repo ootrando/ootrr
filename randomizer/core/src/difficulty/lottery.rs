@@ -21,6 +21,11 @@ pub const BUG_ACTOR: &str = "Work/Actor/Animal_Insect.engine__actor__ActorParam.
 /// and the two swaps to a green rupee (conditions `Unlock` and the unnamed 857670252).
 pub const BUG_ROWS: [(&str, &str, usize); 2] = [(UNLOCKS, UNLOCK_ACTOR, 1), (SWAPS, SWAP_TARGET, 2)];
 
+const SHARED: &str = "SharePreLoadActorList";
+const SHARED_ACTOR: &str = "ActorName";
+const SHARED_COUNT: &str = "Num";
+const SHARED_MOST: u32 = 26;
+
 const STR: u8 = 0xA0;
 const ARR: u8 = 0xC0;
 const MAP: u8 = 0xC1;
@@ -195,6 +200,52 @@ pub fn stage_free_bugs(rf: &mut Romfs, more: &mut Vec<Out>, work: &std::path::Pa
     crate::staging::edit_staged(rf, more, work, FILE, false, free_bugs)
 }
 
+pub(crate) fn share(raw: &[u8], actors: &[&str]) -> Res<Vec<u8>> {
+    let d: Doc = Doc::open(raw)?;
+    let top: Vec<(String, Slot)> = d.map(d.root()?)?;
+    let list: Slot = find(&top, SHARED).filter(|s| s.ty == ARR).ok_or(Error::Format("shared drops: the drop lottery file has no shared list"))?;
+    let mut rows: Vec<Slot> = d.arr(list)?;
+    let mut total: u32 = actors.len() as u32;
+    let mut spare: Option<Slot> = None;
+    for r in &rows {
+        let m: Vec<(String, Slot)> = d.map(*r)?;
+        let n: Slot = find(&m, SHARED_COUNT).filter(|s| s.ty == INT).ok_or(Error::Format("shared drops: a row has no count"))?;
+        total += n.val;
+        if find(&m, SHARED_ACTOR).and_then(|s| d.text(s)) == Some(FILLER) {
+            spare = Some(n);
+        }
+    }
+    let mut out: Vec<u8> = raw.to_vec();
+    let over: u32 = total.saturating_sub(SHARED_MOST);
+    if over > 0 {
+        let s: Slot = spare.filter(|s| s.val > over).ok_or(Error::Format("shared drops: no room for another shared drop"))?;
+        out.get_mut(s.at..s.at + 4).ok_or_else(cut)?.copy_from_slice(&(s.val - over).to_le_bytes());
+    }
+    let key = |k: &str| -> Res<u32> { d.keys.iter().position(|x| x == k).map(|i| i as u32).ok_or_else(cut) };
+    let mut fields: Vec<(u32, u8, u32)> = vec![(key(SHARED_ACTOR)?, STR, 0), (key(SHARED_COUNT)?, INT, 1)];
+    fields.sort();
+    let mut strs: Vec<String> = d.strs.clone();
+    for a in actors {
+        out.resize(out.len().next_multiple_of(4), 0);
+        let at: u32 = out.len() as u32;
+        out.extend((u32::from(MAP) | 2 << 8).to_le_bytes());
+        for (k, ty, v) in &fields {
+            out.extend((k | u32::from(*ty) << 24).to_le_bytes());
+            out.extend(if *ty == STR { strs.len() as u32 } else { *v }.to_le_bytes());
+        }
+        strs.push(format!("Work/Actor/{a}.engine__actor__ActorParam.gyml"));
+        rows.push(Slot { ty: MAP, val: at, at: 0 });
+    }
+    let at: usize = out.len();
+    out.resize(((at + 4 + rows.len() + 3) & !3) + 4 * rows.len(), 0);
+    pack_arr(&mut out, at, &rows)?;
+    out.get_mut(list.at..list.at + 4).ok_or_else(cut)?.copy_from_slice(&(at as u32).to_le_bytes());
+    let table: usize = out.len();
+    crate::pickup_pack::tag::names(&mut out, &strs)?;
+    out.get_mut(8..12).ok_or_else(cut)?.copy_from_slice(&(table as u32).to_le_bytes());
+    Ok(out)
+}
+
 pub fn edit(raw: &[u8], c: Cut) -> Res<Option<Vec<u8>>> {
     if !c.any() {
         return Ok(None);
@@ -346,6 +397,48 @@ mod tests {
         let hearts: Vec<u8> = edit(&out, Cut { hearts: true, ammo: false }).unwrap().unwrap();
         assert_eq!(actor_of(&hearts, "HpActor").unwrap().as_deref(), Some(FILLER));
         assert_eq!(rows(&hearts, UNLOCKS, UNLOCK_ACTOR), rows(&out, UNLOCKS, UNLOCK_ACTOR), "the heart cut applies on top");
+    }
+
+    fn shared(raw: &[u8]) -> Vec<(String, u32)> {
+        let d: Doc = Doc::open(raw).unwrap();
+        let list: Slot = find(&d.map(d.root().unwrap()).unwrap(), SHARED).unwrap();
+        let mut out: Vec<(String, u32)> = Vec::new();
+        for r in d.arr(list).unwrap() {
+            let m: Vec<(String, Slot)> = d.map(r).unwrap();
+            out.push((d.text(find(&m, SHARED_ACTOR).unwrap()).unwrap().to_string(), find(&m, SHARED_COUNT).unwrap().val));
+        }
+        out
+    }
+
+    #[test]
+    fn bug_grass_enemies_use_up_every_drop() {
+        use super::super::surprises::{stage, GRASS_SURPRISES, POT_SURPRISES, SHARED_SURPRISES};
+        let Some(raw) = game() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        for a in GRASS_SURPRISES.iter().chain(&POT_SURPRISES) {
+            assert!(SHARED_SURPRISES.contains(a), "{a} would be loaded again for every tuft or pot");
+        }
+        let was: Vec<(String, u32)> = shared(&raw);
+        let mut rf: Romfs = Romfs::open(&std::path::PathBuf::from(ootrr_game::test_romfs::env_os().unwrap())).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &|_| None, "drops").unwrap();
+        let out: Vec<u8> = outs.into_iter().find(|o| o.path == FILE).expect("the grass and pot enemies are staged without the shared list").z;
+        let now: Vec<(String, u32)> = shared(&out);
+        assert!(now.iter().map(|x| x.1).sum::<u32>() <= SHARED_MOST);
+        for (a, b) in was.iter().zip(&now) {
+            assert_eq!(a.0, b.0);
+            assert!(b.1 == a.1 || (a.0 == FILLER && b.1 > 0), "{} went from {} to {}", a.0, a.1, b.1);
+        }
+        let more: Vec<(String, u32)> = SHARED_SURPRISES.iter().map(|a| (format!("Work/Actor/{a}.engine__actor__ActorParam.gyml"), 1)).collect();
+        assert_eq!(now[was.len()..], more[..]);
+        assert_eq!(boosts(&out).unwrap(), boosts(&raw).unwrap());
+        let rest = |b: &[u8]| -> crate::byml::Node {
+            let mut y: crate::byml::Node = crate::byml::Byml::view(b).unwrap();
+            assert!(y.remove(SHARED));
+            y
+        };
+        assert_eq!(rest(&out), rest(&raw), "something besides the shared list changed");
     }
 
     #[test]

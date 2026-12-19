@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::iter::Enumerate as En;
 use std::slice::ChunksMut;
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -9,12 +10,15 @@ use crate::tex::astc::recolor::{Done, Tables, recolor_sized};
 use crate::tex::astc::{self, MAX_TEXELS};
 use crate::tex::bc7;
 use crate::tex::bcn;
-use crate::tex::bntx::{self, Tex};
+use crate::tex::bntx::{self, Level, Tex};
 use crate::tex::fit::Px;
 use crate::tex::surface::{self, Kind};
+use crate::tex::swizzle;
 
 /// A colour map: what each colour of the game's picture becomes.
 pub type Map<'a> = &'a (dyn Fn([u8; 3]) -> [u8; 3] + Sync);
+pub type Zone<'a> = &'a (dyn Fn(f32, f32) -> u8 + Sync);
+pub type ZoneMap<'a> = &'a (dyn Fn([u8; 3], u8) -> [u8; 3] + Sync);
 
 /// Blocks handed to a worker at a time. Hard blocks sit together, so the runs are short.
 const SHARE: usize = 512;
@@ -31,21 +35,21 @@ pub struct Count {
 /// Remembers what recent colours became: a texture asks for the same few over and over, and
 /// the map turns each through OKLab.
 struct Memo<'a> {
-    f: Map<'a>,
+    f: ZoneMap<'a>,
     slots: Vec<Cell<u64>>,
 }
 
 impl Memo<'_> {
-    fn get(&self, c: [u8; 3]) -> [u8; 3] {
-        let key: u64 = u32::from_le_bytes([c[0], c[1], c[2], 0]) as u64;
+    fn get(&self, c: [u8; 3], z: u8) -> [u8; 3] {
+        let key: u64 = u32::from_le_bytes([c[0], c[1], c[2], z]) as u64;
         let slot: &Cell<u64> = &self.slots[(key.wrapping_mul(0x9e37_79b1) >> 12) as usize % SLOTS];
         let held: u64 = slot.get();
-        if held & (FILLED | 0xff_ffff) == FILLED | key {
-            let [r, g, b, ..]: [u8; 8] = (held >> 24).to_le_bytes();
+        if held & (FILLED | 0xffff_ffff) == FILLED | key {
+            let [r, g, b, ..]: [u8; 8] = (held >> 32).to_le_bytes();
             return [r, g, b];
         }
-        let n: [u8; 3] = (self.f)(c);
-        slot.set(FILLED | key | (u32::from_le_bytes([n[0], n[1], n[2], 0]) as u64) << 24);
+        let n: [u8; 3] = (self.f)(c, z);
+        slot.set(FILLED | key | (u32::from_le_bytes([n[0], n[1], n[2], 0]) as u64) << 32);
         n
     }
 }
@@ -112,16 +116,17 @@ impl Job<'_> {
     }
 
     /// Recolours runs of blocks until none are left.
-    fn run(&self, runs: &Mutex<ChunksMut<u8>>, f: Map) -> Count {
+    fn run(&self, runs: &Mutex<En<ChunksMut<u8>>>, f: ZoneMap, zones: Option<&[u8]>) -> Count {
         let memo: Memo = Memo { f, slots: vec![Cell::new(0); SLOTS] };
-        let map = |c: [u8; 3]| memo.get(c);
         let mut n: Count = Count::default();
         loop {
-            let next: Option<&mut [u8]> = runs.lock().unwrap_or_else(PoisonError::into_inner).next();
-            let Some(data) = next else {
+            let next: Option<(usize, &mut [u8])> = runs.lock().unwrap_or_else(PoisonError::into_inner).next();
+            let Some((r, data)) = next else {
                 return n;
             };
-            for blk in data.chunks_exact_mut(self.kind.bytes()) {
+            for (k, blk) in data.chunks_exact_mut(self.kind.bytes()).enumerate() {
+                let z: u8 = zones.and_then(|zs| zs.get(r * SHARE + k)).copied().unwrap_or(0);
+                let map = |c: [u8; 3]| memo.get(c, z);
                 n.blocks += 1;
                 match self.block(blk, &map) {
                     Done::Changed => n.changed += 1,
@@ -134,16 +139,16 @@ impl Job<'_> {
 
     /// Runs over a texture's blocks, shared out between the machine's cores (the website's
     /// builder has only one). Each block stands alone, so the bytes do not depend on that.
-    fn spread(&self, data: &mut [u8], f: Map) -> Count {
+    fn spread(&self, data: &mut [u8], f: ZoneMap, zones: Option<&[u8]>) -> Count {
         let blocks: usize = data.len() / self.kind.bytes();
         let cores: usize = thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
         let workers: usize = cores.min(blocks / SHARE);
-        let runs: Mutex<ChunksMut<u8>> = Mutex::new(data.chunks_mut(SHARE * self.kind.bytes()));
+        let runs: Mutex<En<ChunksMut<u8>>> = Mutex::new(data.chunks_mut(SHARE * self.kind.bytes()).enumerate());
         if workers < 2 {
-            return self.run(&runs, f);
+            return self.run(&runs, f, zones);
         }
         thread::scope(|s| {
-            let hs: Vec<thread::ScopedJoinHandle<Count>> = (0..workers).map(|_| s.spawn(|| self.run(&runs, f))).collect();
+            let hs: Vec<thread::ScopedJoinHandle<Count>> = (0..workers).map(|_| s.spawn(|| self.run(&runs, f, zones))).collect();
             let mut n: Count = Count::default();
             for h in hs {
                 match h.join() {
@@ -166,10 +171,18 @@ impl Count {
 
 /// Recolours every texel of every texture in the file, mips included, in place.
 pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
+    paint(b, None, &|c, _| f(c))
+}
+
+pub(crate) fn repaint_in(b: &mut [u8], zone: Zone, f: ZoneMap) -> Res<Count> {
+    paint(b, Some(zone), f)
+}
+
+fn paint(b: &mut [u8], zone: Option<Zone>, f: ZoneMap) -> Res<Count> {
     let ts: Vec<Tex> = bntx::parse(b)?;
     let tb: Tables = Tables::new();
     let mut n: Count = Count::default();
-    for t in &ts {
+    for (i, t) in ts.iter().enumerate() {
         let Some(k) = surface::kind(t.fmt) else {
             return Err(Error::Msg(format!("texture {} has format {:#x}, which cannot be recoloured", t.name, t.fmt)));
         };
@@ -178,16 +191,49 @@ pub fn repaint(b: &mut [u8], f: Map) -> Res<Count> {
             Kind::Astc(w, h) => Some(Shape::new(w, h)),
             _ => None,
         };
+        let zs: Option<Vec<u8>> = match zone {
+            Some(z) => Some(zones(b, i, k, z)?),
+            None => None,
+        };
         let job: Job = Job { kind: k, srgb: t.fmt & 0xff == 6, shape, tb: &tb };
-        n.add(job.spread(&mut b[t.off..end], f));
+        n.add(job.spread(&mut b[t.off..end], f, zs.as_deref()));
     }
     Ok(n)
+}
+
+pub(crate) fn mid(i: usize, cell: usize, side: usize) -> f32 {
+    (i * cell + ((i + 1) * cell).min(side)) as f32 / 2.0 / side as f32
+}
+
+fn zones(b: &[u8], i: usize, k: Kind, zone: Zone) -> Res<Vec<u8>> {
+    let (t, ls): (Tex, Vec<Level>) = bntx::levels(b, i)?;
+    let n: usize = bntx::layers(b, i)?;
+    if n != 1 {
+        return Err(Error::Msg(format!("{} holds {n} pictures in one, so an area cannot be placed on it", t.name)));
+    }
+    let ((cw, ch), bytes): ((usize, usize), usize) = (k.cell(), k.bytes());
+    let per: usize = swizzle::BLOCK / bytes;
+    let mut out: Vec<u8> = vec![0; t.size / bytes];
+    for l in &ls {
+        let (wb, hb): (usize, usize) = (l.w.div_ceil(cw), l.h.div_ceil(ch));
+        let wide: usize = wb.div_ceil(per);
+        for by in 0..hb {
+            let y: f32 = mid(by, ch, l.h);
+            for bx in 0..wb {
+                let x: f32 = mid(bx, cw, l.w);
+                let a: usize = l.off - t.off + swizzle::addr(bx / per, by, wide, l.gobs) + (bx % per) * bytes;
+                *out.get_mut(a / bytes).ok_or_else(|| Error::Msg(format!("a block of {} lies outside its data", t.name)))? = zone(x, y);
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tex::bntx::fixture::{Fake, build};
+    use crate::tex::bntx::fixture::{Fake, build, chain};
+    use crate::tex::bntx::game::{read, skins};
     use crate::tex::image::Img;
 
     fn paint(bx: usize, by: usize) -> [u8; 4] {
@@ -229,5 +275,143 @@ mod tests {
     fn unknown_formats_are_refused() {
         let mut b: Vec<u8> = build(&[Fake { name: "A", fmt: 0x1d01, w: 8, h: 8, layout: 0, comp: [2, 3, 4, 5], rgba: paint }]);
         assert!(repaint(&mut b, &|c| c).is_err());
+    }
+
+    const AREA: [f32; 4] = [0.25, 0.3, 0.6, 0.7];
+
+    fn inside(x: f32, y: f32) -> bool {
+        x >= AREA[0] && x < AREA[2] && y >= AREA[1] && y < AREA[3]
+    }
+
+    fn turn(c: [u8; 3]) -> [u8; 3] {
+        if c[0] as u16 > c[1] as u16 + 20 { [c[1], c[0], c[2]] } else { c }
+    }
+
+    fn invert(c: [u8; 3], z: u8) -> [u8; 3] {
+        if z == 1 { [255 - c[0], 255 - c[1], 255 - c[2]] } else { c }
+    }
+
+    fn scatter(x: f32, y: f32) -> u8 {
+        (x * 8.0) as u8 + (y * 8.0) as u8 * 9
+    }
+
+    fn centre(i: usize, cell: usize, side: usize) -> f32 {
+        let b: usize = i / cell;
+        (b * cell + ((b + 1) * cell).min(side)) as f32 / 2.0 / side as f32
+    }
+
+    fn changed_by_level(old: &[u8], new: &[u8], i: usize, name: &str) -> Vec<usize> {
+        let (t, ls): (Tex, Vec<Level>) = bntx::levels(new, i).unwrap();
+        assert_eq!(t, bntx::parse(new).unwrap()[i], "{name}");
+        let (cw, ch): (usize, usize) = surface::kind(t.fmt).unwrap().cell();
+        let mut out: Vec<usize> = Vec::new();
+        for (k, l) in ls.iter().enumerate() {
+            let (was, now): (Img, Img) = (read(old, &t, l), read(new, &t, l));
+            let mut n: usize = 0;
+            for y in 0..l.h {
+                for x in 0..l.w {
+                    if was.at(x, y) == now.at(x, y) {
+                        continue;
+                    }
+                    n += 1;
+                    let (cx, cy): (f32, f32) = (centre(x, cw, l.w), centre(y, ch, l.h));
+                    assert!(inside(cx, cy), "{name} level {k}: texel ({x}, {y}) changed, its block's centre ({cx}, {cy}) is outside the area");
+                }
+            }
+            out.push(n);
+        }
+        out
+    }
+
+    #[test]
+    fn feat_a_map_that_ignores_its_zone_gives_the_bytes_of_repaint_on_every_level() {
+        let old: Vec<u8> = chain(&[Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 40, h: 24, layout: 1, comp: [2, 3, 4, 5], rgba: paint }], 4);
+        let (mut a, mut b): (Vec<u8>, Vec<u8>) = (old.clone(), old.clone());
+        let n: Count = repaint(&mut a, &|c| [c[2], c[0], c[1]]).unwrap();
+        let m: Count = repaint_in(&mut b, &scatter, &|c, _| [c[2], c[0], c[1]]).unwrap();
+        assert_eq!((n, &a), (m, &b));
+        assert_ne!(a, old);
+    }
+
+    #[test]
+    fn feat_an_area_changes_only_the_blocks_inside_it_on_every_level_of_a_chain() {
+        let a: Fake = Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 48, layout: 1, comp: [2, 3, 4, 5], rgba: paint };
+        let small: Fake = Fake { name: "B", w: 40, h: 24, ..a };
+        let old: Vec<u8> = chain(&[a, small], 4);
+        let mut b: Vec<u8> = old.clone();
+        repaint_in(&mut b, &|x, y| inside(x, y) as u8, &invert).unwrap();
+        for (i, name) in ["A", "B"].into_iter().enumerate() {
+            let n: Vec<usize> = changed_by_level(&old, &b, i, name);
+            assert!(n[0] > 0 && n[1] > 0, "{name} {n:?}");
+        }
+    }
+
+    #[test]
+    fn feat_an_area_holds_its_blocks_past_the_first_run_of_blocks() {
+        let old: Vec<u8> = chain(&[Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 160, h: 120, layout: 0, comp: [2, 3, 4, 5], rgba: paint }], 1);
+        let mut b: Vec<u8> = old.clone();
+        repaint_in(&mut b, &|x, y| inside(x, y) as u8, &invert).unwrap();
+        let n: Vec<usize> = changed_by_level(&old, &b, 0, "fixture");
+        assert!(n[0] > 0, "{n:?}");
+    }
+
+    #[test]
+    fn feat_the_memo_keeps_one_colour_apart_by_zone() {
+        let memo: Memo = Memo { f: &invert, slots: vec![Cell::new(0); SLOTS] };
+        assert_eq!(memo.get([10, 20, 30], 0), [10, 20, 30]);
+        assert_eq!(memo.get([10, 20, 30], 1), [245, 235, 225]);
+        assert_eq!(memo.get([10, 20, 30], 0), [10, 20, 30]);
+    }
+
+    #[test]
+    fn feat_an_area_on_a_texture_of_several_pictures_or_with_misplaced_levels_is_refused() {
+        let old: Vec<u8> = chain(&[Fake { name: "A", fmt: bntx::ASTC_4X4_SRGB, w: 64, h: 48, layout: 1, comp: [2, 3, 4, 5], rgba: paint }], 3);
+        let o: usize = 0x48;
+        let mut many: Vec<u8> = old.clone();
+        many[o + 0x30..o + 0x34].copy_from_slice(&3u32.to_le_bytes());
+        let why: String = repaint_in(&mut many, &|x, y| inside(x, y) as u8, &invert).unwrap_err().to_string();
+        assert!(why.contains("holds 3 pictures"), "{why}");
+        let mut moved: Vec<u8> = old.clone();
+        let t: Tex = bntx::parse(&old).unwrap().remove(0);
+        moved[o + 0xf8..o + 0x100].copy_from_slice(&((t.off + 16) as u64).to_le_bytes());
+        let before: Vec<u8> = moved.clone();
+        assert!(repaint_in(&mut moved, &|x, y| inside(x, y) as u8, &invert).is_err());
+        assert_eq!(moved, before);
+        assert!(repaint(&mut moved, &|c| [c[2], c[0], c[1]]).is_ok());
+    }
+
+    #[test]
+    fn feat_repaint_in_with_no_area_gives_the_bytes_of_repaint_on_the_game_skins() {
+        let Some(all) = skins() else {
+            return;
+        };
+        for (name, raw) in all {
+            let (mut a, mut b): (Vec<u8>, Vec<u8>) = (raw.clone(), raw.clone());
+            let n: Count = repaint(&mut a, &turn).unwrap();
+            let m: Count = repaint_in(&mut b, &scatter, &|c, _| turn(c)).unwrap();
+            eprintln!("{name}: {} blocks, {} changed", n.blocks, n.changed);
+            assert_eq!(n, m, "{name}");
+            assert!(a == b, "{name}");
+        }
+    }
+
+    #[test]
+    fn feat_with_an_area_only_blocks_whose_centre_is_inside_change_on_every_mip_of_the_game_skins() {
+        let Some(all) = skins() else {
+            return;
+        };
+        let mut chains: usize = 0;
+        for (name, raw) in all {
+            let mut b: Vec<u8> = raw.clone();
+            repaint_in(&mut b, &|x, y| inside(x, y) as u8, &invert).unwrap();
+            let n: Vec<usize> = changed_by_level(raw, &b, 0, name);
+            eprintln!("{name}: texels changed by level {n:?}");
+            assert!(n[0] > 0, "{name}");
+            if n.len() > 1 {
+                assert!(n[1] > 0, "{name} {n:?}");
+                chains += 1;
+            }
+        }
+        assert!(chains >= 10, "{chains}");
     }
 }

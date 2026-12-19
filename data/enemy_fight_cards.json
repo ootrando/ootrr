@@ -1,0 +1,333 @@
+{
+  "format": 1,
+  "note": "The cards of the Fight Editor, read by fight::cards: the nine the page offers, and face_home, which a recipe may add and the page never offers (offered false). Names, GUIDs, our own values and, in seen and expect, single numbers and names read from the game, never game bytes. A GUID is only found together with its graph, its class and (for a composite node) its element type: GUIDs repeat inside 77 of the 1,844 graphs. Verb numbers: 1 Walk, 2 WalkBackwards (guess), 3 Strafe, 4 Run, 22 Turn, 40 Wait, 73 Search (guess), 112 BasicAttack; Run is verb 4 and Walk is verb 1, found 16 Dec by matching the variation names the fight nodes pass against each enemy's action list (the game has no name table). The Club Moblin's action root answers Run, Walk, Strafe and WalkBackwards, but his animation file has no clip of those names: a card that needs one is kept and the page decides how to show it. A clip is never substituted. Turn needs no clip check by name: his Turn plays whatever ASCommand says. A value is stored as the game stores it, with its unit and the unit to show. tested is false on every card and tried is false on every field unless a game run is cited in tried_source. Where research.md and the first cards.json disagree, research.md wins (the Range constant of the in-front question is radians).",
+  "verbs": {
+    "1": { "name": "Walk", "sure": "read", "proof": "18 invoke nodes pass variations that each equal an action row Walk:<variation>; no other action name fits all 18" },
+    "2": { "name": "WalkBackwards", "sure": "guess", "proof": "the only user is the Gohma back-walk graph node 0; a rail move of the big Poe" },
+    "3": { "name": "Strafe", "sure": "read", "proof": "8 nodes with the variations Coop, Chase, ForceTarget and Keep fit Strafe:<variation>" },
+    "4": { "name": "Run", "sure": "read", "proof": "8 nodes with the variations Escape, Home, Return, Straight and Switch fit Run:<variation>" },
+    "22": { "name": "Turn", "sure": "read", "proof": "Quick fits Turn:Quick in 8 kinds; played in the Club Moblin build 00d46221" },
+    "40": { "name": "Wait", "sure": "read", "proof": "19 nodes fit Wait:<variation>; constants in stalchild.rs and leevers.rs" },
+    "73": { "name": "Search", "sure": "guess", "proof": "the only name its 6 users share that is not on nearly every list" },
+    "112": { "name": "BasicAttack", "sure": "read", "proof": "15 nodes fit BasicAttack:<variation>; 85 action rows" }
+  },
+  "cards": {
+    "turn_to_link": {
+      "name": "Turn to Link",
+      "group": "action",
+      "verb": 22,
+      "command": "Turn",
+      "clips": [],
+      "clips_note": "No clip is named: his Turn module plays whatever ASCommand says, so the Club Moblin needs no check by name.",
+      "tested": true,
+      "nodes": [
+        { "id": "call", "class": "ExecuteBSAInvokeActionVerbWithArgs", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 22, "DesiredDistanceFromTarget": -1.0 } },
+        { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
+        { "id": "module", "class": "Bokoblin.action.turn.module", "graph": "action_root", "row": "Turn", "note": "compiled, 0 nodes: only its settings are data" }
+      ],
+      "links": [
+        { "from": "target", "output": "LastUpdatedPos", "to": "call", "input": "TargetPos" }
+      ],
+      "exits": [],
+      "fields": {
+        "speed": { "node": "module", "slot": "property", "name": "RotateAngularSpeedRad", "type": "f32", "unit": "rad/s", "shown_unit": "deg/s", "default": 3.0, "tried": "no effect", "tried_source": "agents/enemy-rando-v3/tickets/M01-club-moblin-turns-in-swing.md, Facts: the module turned up to 265 deg/s with its setting at 72 deg/s, so its setting is not a limit" },
+        "lerp": { "node": "module", "slot": "property", "name": "RotateLerpRatio", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.16, "seen": { "min": 0.16, "max": 0.7, "count": 119, "unit": "ratio", "note": "0.16 for Turn, 0.7 for Turn:Quick" }, "tried": false, "title": "Turn blend ratio", "note": "A played build set 0.04 here along with other changes, so what this value changes alone has not been seen. His quick turn uses 0.7.", "source": "00d46221 set 0.04 in the played build, but what it did on its own was not isolated" },
+        "clip": { "node": "module", "slot": "property", "name": "ASCommand", "type": "str", "unit": "text", "shown_unit": "text", "default": "Turn", "tried": true, "tried_source": "00d46221 set DictionaryPose in the Club Moblin's Turn and the build was played (research.md section 10, rechecked by the lead)" },
+        "variation": { "node": "call", "slot": "input", "name": "ActionVerbVariation", "type": "str", "unit": "text", "shown_unit": "text", "default": "", "choices": ["", "Quick"], "tried": false, "note": "Quick plays his quick turn, which has a turn blend ratio of 0.7.", "source": "Quick runs his own Turn:Quick row (lerp 0.7)" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "fa6db2c60c9bf443aa76e2eb9a355fd8", "expect": { "in.s32:ActionVerb": 112 }, "note": "his own node 0: copy it and change ActionVerb 112 to 22" },
+        { "role": "example", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle_LandBattle.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "487f9bf9218c3f4caab441fbf8ba3692", "expect": { "in.s32:ActionVerb": 22 } },
+        { "role": "example_quick", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle_LandBattle.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "858d360a102e7d419005b117e840cb38", "expect": { "in.s32:ActionVerb": 22, "in.str:ActionVerbVariation": "Quick" } },
+        { "role": "example", "pack": "Actor/Enemy_Moblin", "graph": "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "c5257eefcf01ed4e8db6bbb9cba717cf", "expect": { "in.s32:ActionVerb": 22 } },
+        { "role": "module", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "Bokoblin.action.turn.module", "guid": "2f947aedcaaedcffb20850a68818aba2", "expect": { "prop.f32:RotateAngularSpeedRad": 3.0, "prop.f32:RotateLerpRatio": 0.16 } },
+        { "role": "module_quick", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "Bokoblin.action.turn.module", "guid": "fabcca9fc0eb998adbc64963afa6e88b", "expect": { "prop.f32:RotateAngularSpeedRad": 3.0, "prop.f32:RotateLerpRatio": 0.7 } }
+      ]
+    },
+    "run_to_link": {
+      "name": "Run to Link",
+      "group": "action",
+      "verb": 4,
+      "command": "Run",
+      "clips": ["Run"],
+      "clips_note": "The Club Moblin's action root answers Run, but his animation file has no clip named Run. What the game does with the missing clip was not tested.",
+      "tested": false,
+      "nodes": [
+        { "id": "call", "class": "ExecuteBSAInvokeActionVerbWithArgs", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 4, "DesiredDistanceFromTarget": -1.0 } },
+        { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
+        { "id": "module", "class": "Bokoblin.action.run.module", "graph": "action_root", "row": "Run", "note": "compiled, 0 nodes: only its settings are data" }
+      ],
+      "links": [
+        { "from": "target", "output": "LastUpdatedPos", "to": "call", "input": "TargetPos" }
+      ],
+      "exits": [],
+      "fields": {
+        "speed": { "node": "module", "slot": "property", "name": "SpeedMps", "type": "f32", "unit": "m/s", "shown_unit": "m/s", "default": 3.0, "seen": { "min": 3.0, "max": 3.0, "count": 55, "unit": "m/s" }, "tried": false },
+        "stop_distance": { "node": "module", "slot": "property", "name": "DistanceSuccess", "type": "f32", "unit": "m", "shown_unit": "m", "default": 1.0, "seen": { "min": 0.0, "max": 1.0, "count": 55, "unit": "m" }, "tried": false },
+        "turn_rate": { "node": "module", "slot": "property", "name": "RotSpeed", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.14, "tried": false }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle_LandBattle.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "6369f813f285b744ba2199f2af596bea", "expect": { "in.s32:ActionVerb": 4 } },
+        { "role": "own_copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "fa6db2c60c9bf443aa76e2eb9a355fd8", "expect": { "in.s32:ActionVerb": 112 }, "note": "his own node 0: copy it and change ActionVerb 112 to 4" },
+        { "role": "module", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "Bokoblin.action.run.module", "guid": "831b1b4354e31c59aac06824b2ce270d", "expect": { "prop.f32:SpeedMps": 3.0, "prop.f32:DistanceSuccess": 1.0, "prop.f32:RotSpeed": 0.14 } }
+      ]
+    },
+    "walk_to_link": {
+      "name": "Walk to Link",
+      "group": "action",
+      "verb": 1,
+      "command": "Walk",
+      "clips": ["Walk"],
+      "clips_note": "The Club Moblin's action root answers Walk, but his animation file has no clip named Walk. What the game does with the missing clip was not tested.",
+      "tested": false,
+      "nodes": [
+        { "id": "call", "class": "ExecuteBSAInvokeActionVerbWithArgs", "props": { "ActionSlot": 0, "ResultPolicy": 0 }, "inputs": { "ActionVerb": 1, "DesiredDistanceFromTarget": -1.0 } },
+        { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
+        { "id": "module", "class": "Bokoblin.action.walk.module", "graph": "action_root", "row": "Walk", "note": "compiled, 0 nodes: only its settings are data" }
+      ],
+      "links": [
+        { "from": "target", "output": "LastUpdatedPos", "to": "call", "input": "TargetPos" }
+      ],
+      "exits": [],
+      "fields": {
+        "speed": { "node": "module", "slot": "property", "name": "SpeedMps", "type": "f32", "unit": "m/s", "shown_unit": "m/s", "default": 3.0, "seen": { "min": 3.0, "max": 10.0, "count": 54, "unit": "m/s" }, "tried": false },
+        "stop_distance": { "node": "module", "slot": "property", "name": "DistanceSuccess", "type": "f32", "unit": "m", "shown_unit": "m", "default": 1.0, "seen": { "min": 0.0, "max": 1.0, "count": 54, "unit": "m" }, "tried": false },
+        "turn_rate": { "node": "module", "slot": "property", "name": "RotSpeed", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.14, "tried": false }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle_LandBattle.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "acf3a8176d3dbf49964ba4384cb54629", "expect": { "in.s32:ActionVerb": 1 } },
+        { "role": "example", "pack": "Actor/Enemy_Moblin", "graph": "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb", "class": "ExecuteBSAInvokeActionVerbWithArgs", "guid": "8d94df9998364145a852a8d6f960429d", "expect": { "in.s32:ActionVerb": 1 } },
+        { "role": "module", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "Bokoblin.action.walk.module", "guid": "339323c6d9d3f06331cae40c6c9bc395", "expect": { "prop.f32:SpeedMps": 3.0, "prop.f32:DistanceSuccess": 1.0, "prop.f32:RotSpeed": 0.14 } }
+      ]
+    },
+    "stand_still": {
+      "name": "Stand still",
+      "group": "action",
+      "verb": 40,
+      "command": "Wait",
+      "clips": ["Wait"],
+      "clips_note": "The Club Moblin has a Wait clip.",
+      "tested": true,
+      "nodes": [
+        { "id": "call", "class": "ExecuteBSASetActionVerb", "props": { "ActionSlot": 0, "ResultPolicy": 2 }, "inputs": { "ActionVerb": 40 } }
+      ],
+      "links": [],
+      "exits": [],
+      "fields": {},
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "ExecuteBSASetActionVerb", "guid": "fa3ed7171dbd7644b82f3df93a120998", "expect": { "in.s32:ActionVerb": 40 } },
+        { "role": "module", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club.action.root.ainb", "class": "MoblinClub.action.wait.module", "guid": "35cd30512b7e6e49a6318bac83f60f7d" }
+      ]
+    },
+    "wait_frames": {
+      "name": "Wait",
+      "group": "wait",
+      "verb": 40,
+      "command": "Wait",
+      "clips": ["Wait"],
+      "clips_note": "The Club Moblin has a Wait clip.",
+      "tested": true,
+      "nodes": [
+        { "id": "both", "class": "Simultaneous", "el_type": 3, "props": { "EndPolicy": 0, "ResultPolicy": 1 } },
+        { "id": "count", "class": "ExecuteGenericCounter", "props": { "ResultBeforeFinish": 0, "ResultOnFinish": 2, "BaseFrameTime": 30.0, "RandomTimeMax": 0.0 } },
+        { "id": "wait", "class": "ExecuteBSASetActionVerb", "props": { "ActionSlot": 0, "ResultPolicy": 2 }, "inputs": { "ActionVerb": 40 } }
+      ],
+      "links": [
+        { "from": "both", "to": "count", "kind": "child" },
+        { "from": "both", "to": "wait", "kind": "child" }
+      ],
+      "exits": [],
+      "fields": {
+        "frames": { "node": "count", "slot": "property", "name": "BaseFrameTime", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 30.0, "seen": { "min": 0.0, "max": 1200.0, "count": 142, "unit": "frames", "note": "in fight graphs: 0 to 1800 over all 786 graphs" }, "tried": false },
+        "extra_random": { "node": "count", "slot": "property", "name": "RandomTimeMax", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 0.0, "seen": { "min": 0.0, "max": 360.0, "count": 786, "unit": "frames" }, "tried": false }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "Simultaneous", "el_type": 3, "guid": "aa12ff8bfff9ef428bdfd21dce990d53", "note": "the group; its children are the counter and the Wait verb below" },
+        { "role": "counter", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "ExecuteGenericCounter", "guid": "53f2036eb213474ba0a64a4e4b7cd578", "expect": { "prop.f32:BaseFrameTime": 30.0 } },
+        { "role": "wait_verb", "pack": "Actor/Enemy_Scrub_Mad", "graph": "AI/Enemy_Scrub_Mad_Wait.actionseq.root.ainb", "class": "ExecuteBSASetActionVerb", "guid": "59065a8bbc2ff84c819a22668b05b557", "expect": { "in.s32:ActionVerb": 40 } },
+        { "role": "example", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Stalfos_LandBattle.actionseq.root.ainb", "class": "Simultaneous", "el_type": 3, "guid": "368edb159fbf0e4d9b13a460a3c746a6" },
+        { "role": "example_counter", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Stalfos_LandBattle.actionseq.root.ainb", "class": "ExecuteGenericCounter", "guid": "266e4c6ba0d53946a2f16ef1c7aaee60", "expect": { "prop.f32:BaseFrameTime": 47.0 } }
+      ]
+    },
+    "turn_while": {
+      "name": "Turn while doing this",
+      "group": "modifier",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "It plays no clip of its own: it turns him while the clip of the action it sits beside plays.",
+      "tested": true,
+      "nodes": [
+        { "id": "args", "class": "QueryBSAGetActionVerbArgs", "shared": true },
+        { "id": "frame", "class": "QueryASGetSklAnmCurrentFrame", "note": "Slot keeps the donor's value 0 and its flags, as add_turn wrote it; a value here would be written with the plain constant flag" },
+        { "id": "from", "class": "QueryMathLessOrEqualF32", "note": "from <= frame" },
+        { "id": "to", "class": "QueryMathLessOrEqualF32", "note": "frame <= to" },
+        { "id": "both", "class": "QueryLogicalConjunction" },
+        { "id": "rot", "class": "QueryPhysicsCctCalcDirRotateToTarget", "note": "MinRotateRate 0.1 and ReachingThreshold 0.0875 keep the Iron Knuckle's values and flags, as add_turn wrote them; a value here would be written with the plain constant flag" },
+        { "id": "set", "class": "ExecutePhysicsSetForwardDir", "props": { "IsDirZeroWhenLeave": false } },
+        { "id": "idle", "class": "ExecuteGenericDummyAction" },
+        { "id": "switch", "class": "BoolSelector", "el_type": 7 }
+      ],
+      "links": [
+        { "from": "frame", "output": "Frame", "to": "from", "input": "F32Base" },
+        { "from": "frame", "output": "Frame", "to": "to", "input": "F32" },
+        { "from": "from", "output": "Bool", "to": "both", "input": "ValueA" },
+        { "from": "to", "output": "Bool", "to": "both", "input": "ValueB" },
+        { "from": "both", "output": "Result", "to": "switch", "input": "Input" },
+        { "from": "args", "output": "TargetPos", "to": "rot", "input": "TargetPos" },
+        { "from": "rot", "output": "RotateDirToTarget", "to": "set", "input": "Vector" },
+        { "from": "switch", "to": "set", "kind": "child", "exit": "True" },
+        { "from": "switch", "to": "idle", "kind": "child", "exit": "False" }
+      ],
+      "exits": [],
+      "fields": {
+        "from": { "node": "from", "slot": "input", "name": "F32", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 21.0, "tried": false, "note": "His swing is 75 frames at 60 a second, and the club is up from about frame 20 to 48. 21, not 20: Enemy Feints holds the swing at frames 16.5 to 20.2. Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen.", "source": "the clip is 75 frames at 60 per second; the club is up about 20 to 48. 21, not 20: Enemy Feints holds the clip at 16.5 to 20.2. Built in 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "to": { "node": "to", "slot": "input", "name": "F32Base", "type": "f32", "unit": "frames", "shown_unit": "frames", "default": 48.0, "tried": false, "note": "Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen.", "source": "built in 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "speed": { "node": "rot", "slot": "input", "name": "RotateAngularSpeed", "type": "f32", "unit": "rad/s", "shown_unit": "deg/s", "default": 2.0, "seen": { "min": 12.57, "max": 12.57, "count": 1, "unit": "rad/s", "note": "the Iron Knuckle's value, 4 pi: the unit is inferred from that" }, "tried": false, "note": "Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen. The Iron Knuckle's is set to 720°/s.", "source": "our value from 5081b4b2, played by the user 16 Dec in f216afe1" },
+        "lerp": { "node": "rot", "slot": "input", "name": "RotateBaseLerpRate", "type": "f32", "unit": "ratio", "shown_unit": "ratio", "default": 0.15, "seen": { "min": 0.25, "max": 0.25, "count": 1, "unit": "ratio", "note": "the Iron Knuckle's value" }, "tried": false, "title": "Turn blend ratio", "note": "Played on 16 Dec as From 21, To 48, Speed 115°/s and Turn blend ratio 0.15, all together: what this value changes alone has not been seen. The Iron Knuckle uses 0.25.", "source": "our value from f216afe1, played by the user 16 Dec in f216afe1" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", "class": "ExecutePhysicsSetForwardDir", "guid": "3218691eca16ec45acefb98956606312", "note": "the Iron Knuckle pattern: his Hold event gates it where ours gates by frame" },
+        { "role": "rotate", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", "class": "QueryPhysicsCctCalcDirRotateToTarget", "guid": "a4e56434a88d93448364687091fe9ce2", "expect": { "in.f32:RotateAngularSpeed": 12.57, "in.f32:RotateBaseLerpRate": 0.25 } },
+        { "role": "args", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", "class": "QueryBSAGetActionVerbArgs", "guid": "48f850c402091240b831a090247881dc" },
+        { "role": "gate", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", "class": "BoolSelector", "el_type": 7, "guid": "7a7795fb9a19a24cb3e56adac81888c8" },
+        { "role": "hold_event", "pack": "Actor/Enemy_IronKnuckle_Black", "graph": "AI/Enemy_IronKnuckle.action.BasicAttack.module.ainb", "class": "QueryASGetHoldEvent", "guid": "1e358cde0596bc498d29c170caa9c337" },
+        { "role": "frame", "pack": "Actor/Enemy_DungeonBoss_Volvagia", "graph": "AI/DungeonBossVolvagia.action.airdive.module.ainb", "class": "QueryASGetSklAnmCurrentFrame", "guid": "dc3dd48575e02242acc4bff17dffcad0", "note": "the clip frame read, as in 5081b4b2" },
+        { "role": "frame_compare", "pack": "Actor/Enemy_DungeonBoss_Volvagia", "graph": "AI/DungeonBossVolvagia.action.airdive.module.ainb", "class": "QueryMathLessOrEqualF32", "guid": "1dee5b62c917e84f9a87822313ccf453", "expect": { "in.f32:F32Base": 100.0 } },
+        { "role": "frame_gate", "pack": "Actor/Enemy_DungeonBoss_Volvagia", "graph": "AI/DungeonBossVolvagia.action.airdive.module.ainb", "class": "BoolSelector", "el_type": 7, "guid": "629d5fd75f89c74ca0fa8630aa44c221" }
+      ],
+      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "f216afe1", "function": "add_turn", "note": "our own working copy of the Iron Knuckle pattern with a frame window; its constants are the defaults above" }
+    },
+    "in_front": {
+      "name": "Is Link in front?",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
+        { "id": "forward", "class": "QueryPhysicsCctGetForwardDir" },
+        { "id": "self", "class": "QueryActorGetPosition", "note": "his own position, where the direction is measured from" },
+        { "id": "dir", "class": "QueryMathCalcDirAndDistToTarget", "props": { "CalcOnXZPlane": true } },
+        { "id": "angle", "class": "QueryCalcSubsTwoVecAngleXZ" },
+        { "id": "sel", "class": "SelectorRangeAntiChattering", "props": { "NoChangeWhenChildIsBusy": true, "SelectChildOnEnterOnly": false, "AntiChatteringRatioIn2Out": 0.05, "AntiChatteringRatioOut2In": 0.05 }, "inputs": { "WeaponRangeType": 1, "ConsiderWeaponRange": true } }
+      ],
+      "links": [
+        { "from": "self", "output": "Position", "to": "dir", "input": "StartPosition" },
+        { "from": "target", "output": "LastUpdatedPos", "to": "dir", "input": "TargetPosition" },
+        { "from": "dir", "output": "TargetDirection", "to": "angle", "input": "FromVector" },
+        { "from": "forward", "output": "Vector", "to": "angle", "input": "ToVector" },
+        { "from": "angle", "output": "SubsAngle", "to": "sel", "input": "Distance" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "InsideRange", "means": "yes" },
+        { "node": "sel", "name": "OutsideRange", "means": "no" }
+      ],
+      "fields": {
+        "angle": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "rad", "shown_unit": "deg", "default": 0.17453292, "seen": { "min": 5.0, "max": 10.0, "count": 3, "unit": "deg", "note": "the three selectors fed by SubsAngle read it from a parameter in degrees (the Club Moblin's file holds 10.0 with the parameter flag); only a constant is radians" }, "tried": true, "tried_source": "00d46221 wrote 10 degrees as a constant (10.0_f32.to_radians()) and the build was played, the user's h66 verdict (research.md sections 1 and 10, lead)" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "SelectorRangeAntiChattering", "guid": "861914ef90aeb64ebc33c28e279fe2f9", "expect": { "in.f32:Range": 10.0 }, "note": "his own node 5" },
+        { "role": "angle", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryCalcSubsTwoVecAngleXZ", "guid": "9f9890628dd88643b7343b4bad09fa0a" },
+        { "role": "direction", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryMathCalcDirAndDistToTarget", "guid": "efc65df898af504284437fd386cadfb6" },
+        { "role": "forward", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryPhysicsCctGetForwardDir", "guid": "cc25c6fe9d102a488a7597931ce6b553" },
+        { "role": "target", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryTargetGetTargetInfoActor", "guid": "d01bb6b9dc820f4394766ee2a91b029b" },
+        { "role": "self", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "QueryActorGetPosition", "guid": "e5bbdc75858cd14ca982492caa420d59", "note": "his own swing reads his position with this node; the game's copy of the direction node reads StartPosition from a blackboard entry instead" }
+      ]
+    },
+    "close": {
+      "name": "Is Link close?",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "target", "class": "QueryTargetGetTargetInfoActor", "shared": true },
+        { "id": "self", "class": "QueryActorGetPosition", "note": "his own position, where the distance is measured from" },
+        { "id": "dist", "class": "QueryMathCalcDirAndDistToTarget", "props": { "CalcOnXZPlane": true } },
+        { "id": "sel", "class": "SelectorRangeAntiChattering" }
+      ],
+      "links": [
+        { "from": "self", "output": "Position", "to": "dist", "input": "StartPosition" },
+        { "from": "target", "output": "LastUpdatedPos", "to": "dist", "input": "TargetPosition" },
+        { "from": "dist", "output": "TargetDistance", "to": "sel", "input": "Distance" }
+      ],
+      "needs_linked": [
+        { "node": "dist", "output": "TargetDistance", "why": "the Club Moblin's own copy of this node reads only TargetDirection, so a build must set the read bit of TargetDistance" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "InsideRange", "means": "yes" },
+        { "node": "sel", "name": "OutsideRange", "means": "no" }
+      ],
+      "fields": {
+        "distance": { "node": "sel", "slot": "input", "name": "Range", "type": "f32", "unit": "m", "shown_unit": "m", "default": 5.0, "seen": { "min": 0.1, "max": 15.0, "count": 33, "unit": "m", "note": "constants on selectors fed by TargetDistance" }, "tried": false }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Guay", "graph": "AI/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ainb", "class": "SelectorRangeAntiChattering", "guid": "c19bc3ee3b73023a790e1b76222b5c9b", "expect": { "in.f32:Range": 5.0 } },
+        { "role": "distance", "pack": "Actor/Enemy_Guay", "graph": "AI/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ainb", "class": "QueryMathCalcDirAndDistToTarget", "guid": "c1b43533d5a3112cc2c916225d5514b4" },
+        { "role": "example", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Dodongo_LandBattle_AttackAfterDown.actionseq.root.ainb", "class": "SelectorRangeAntiChattering", "guid": "98a6d52e2e14a6498245e1fecaf5791a", "expect": { "in.f32:Range": 10.0 } },
+        { "role": "own_distance", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryMathCalcDirAndDistToTarget", "guid": "efc65df898af504284437fd386cadfb6" },
+        { "role": "self", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "QueryActorGetPosition", "guid": "e5bbdc75858cd14ca982492caa420d59", "note": "his own swing reads his position with this node; the Guay's copy of the distance node reads StartPosition from a blackboard entry instead" }
+      ]
+    },
+    "at_random": {
+      "name": "At random",
+      "group": "question",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "",
+      "tested": true,
+      "nodes": [
+        { "id": "sel", "class": "SelectorMathLessOrEqualF32", "props": { "NoChangeWhenChildIsBusy": false, "SelectChildOnEnterOnly": true } },
+        { "id": "rnd", "class": "QueryMathRandomF32", "inputs": { "Max": 100.0 } }
+      ],
+      "links": [
+        { "from": "rnd", "output": "Output", "to": "sel", "input": "F32" }
+      ],
+      "exits": [
+        { "node": "sel", "name": "if_true", "means": "yes" },
+        { "node": "sel", "name": "if_false", "means": "no" }
+      ],
+      "fields": {
+        "chance": { "node": "sel", "slot": "input", "name": "F32Base", "type": "f32", "unit": "percent", "shown_unit": "percent", "default": 50.0, "seen": { "min": 0.0, "max": 100.0, "count": 3, "unit": "percent", "note": "yes when the random number is at most this; the Moblin's own use reads it from a parameter (25), so the card writes a constant instead" }, "tried": false, "note": "our default, not a game value" }
+      },
+      "sources": [
+        { "role": "copy", "pack": "Actor/Enemy_Moblin", "graph": "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb", "class": "SelectorMathLessOrEqualF32", "guid": "15dc696c0811fe4fb8ba5de2058278d1" },
+        { "role": "random", "pack": "Actor/Enemy_Moblin", "graph": "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb", "class": "QueryMathRandomF32", "guid": "c38c544e85f9aa438ae9c79b3ddb9036", "expect": { "in.f32:Max": 100.0 } },
+        { "role": "second", "pack": "Actor/Enemy_Moblin", "graph": "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb", "class": "SelectorMathLessOrEqualF32", "guid": "a14ed4faf505cb48973ccbedc25c5a2c" },
+        { "role": "second_random", "pack": "Actor/Enemy_Moblin", "graph": "AI/Enemy_Moblin_Patrol_Turn.actionseq.root.ainb", "class": "QueryMathRandomF32", "guid": "e55c3d6a3b41564d8021ab0926cbd66a", "expect": { "in.f32:Max": 100.0 } },
+        { "role": "example", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Lizalfos_LandBattle.actionseq.root.ainb", "class": "SelectorMathLessOrEqualF32", "guid": "0b0b63e933a6af41bfab09d2ea4c4029" },
+        { "role": "example_random", "pack": "AI.Global.Product.111", "graph": "AI/Enemy_Lizalfos_LandBattle.actionseq.root.ainb", "class": "QueryMathRandomInRangeF32", "guid": "67c165fc84c7ba4eae3dd344bae624a4", "expect": { "in.f32:ValueA": 0.0, "in.f32:ValueB": 100.0 } }
+      ]
+    },
+    "face_home": {
+      "name": "Shockwave follows his facing",
+      "group": "modifier",
+      "verb": null,
+      "command": null,
+      "clips": [],
+      "clips_note": "It plays no clip of its own: it writes the way he faces into HomeForwardDir each frame of the action it sits beside, and the shockwave flies along HomeForwardDir.",
+      "tested": true,
+      "offered": false,
+      "nodes": [
+        { "id": "forward", "class": "QueryPhysicsCctGetForwardDir", "shared": true },
+        { "id": "set", "class": "ExecuteBlackboardSetVec3fToBlackBoard", "props": { "BlackboardType": 0, "ExecuteOnce": false, "IsIgnoreNotExistsError": false, "BlackboardKey": "HomeForwardDir" } }
+      ],
+      "links": [
+        { "from": "forward", "output": "Vector", "to": "set", "input": "Vector" }
+      ],
+      "exits": [],
+      "fields": {},
+      "sources": [
+        { "role": "forward", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb", "class": "QueryPhysicsCctGetForwardDir", "guid": "cc25c6fe9d102a488a7597931ce6b553" },
+        { "role": "copy", "pack": "Actor/Enemy_Moblin_Club", "graph": "AI/MoblinClub.action.basicattack.module.ainb", "class": "ExecuteBlackboardSetVec3fToBlackBoard", "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4", "note": "his own HomeForwardDir setter, which writes once when the swing starts" }
+      ],
+      "own_copy": { "file": "randomizer/core/src/custom_enemies/moblin_club.rs", "commit": "f216afe1", "function": "add_follow", "note": "the step that the user played on 16 Dec in f216afe1; the page does not offer this card" }
+    }
+  }
+}

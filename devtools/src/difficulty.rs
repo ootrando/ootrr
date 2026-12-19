@@ -276,15 +276,15 @@ fn excluded_counts(placements: &[Json], goal_rules: Option<&Json>) -> Json {
 #[cfg(test)]
 pub fn load(modkit: Option<&P>) -> Res<Json> {
     let data: Option<PB> = modkit.map(|mk| mk.join("data"));
-    load_dir(data.as_deref(), true, "modkit")
+    load_dir(data.as_deref(), "modkit")
 }
 
 #[cfg(test)]
-pub fn load_dir(data_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
-    load_dir_with_goal(data_dir, data_dir, can_export, data_source)
+pub fn load_dir(data_dir: Option<&P>, data_source: &str) -> Res<Json> {
+    load_dir_with_goal(data_dir, data_dir, data_source)
 }
 
-pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, can_export: bool, data_source: &str) -> Res<Json> {
+pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, data_source: &str) -> Res<Json> {
     let data: &P = data_dir.ok_or(Error::Format("no data folder is open for enemy difficulty"))?;
     let (weights, weights_from_file, weights_error): ([[u64; 10]; 4], bool, Option<String>) =
         match read_opt_json(&data.join(WEIGHTS_FILE)) {
@@ -350,7 +350,6 @@ pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, can_export
         .with("defaults", weights_to_json(&DEFAULT_WEIGHTS))
         .with("weights_from_file", Json::Bool(weights_from_file))
         .with("weights_error", weights_error.map_or(Json::Null, Json::from))
-        .with("can_export", Json::Bool(can_export))
         .with("data_source", data_source.into())
         .with("kinds", Json::Arr(kinds_arr))
         .with("all_kind_ranks", all_kind_ranks)
@@ -699,7 +698,7 @@ mod tests {
     fn load_and_save_require_longshot_mod() {
         let err_load: Error = load(None).unwrap_err();
         assert!(matches!(err_load, Error::Format("no data folder is open for enemy difficulty")), "{err_load}");
-        let err_dir_load: Error = load_dir(None, false, "data_dir").unwrap_err();
+        let err_dir_load: Error = load_dir(None, "data_dir").unwrap_err();
         assert!(matches!(err_dir_load, Error::Format("no data folder is open for enemy difficulty")), "{err_dir_load}");
         let body: Json = Json::obj().with("weights", weights_to_json(&DEFAULT_WEIGHTS));
         let err_save: Fail = save(None, &body).unwrap_err();
@@ -756,8 +755,7 @@ mod tests {
         fs::write(dd.join(KINDS_FILE), kinds_text).unwrap();
         fs::write(dd.join(PLACEMENTS_FILE), places_text).unwrap();
 
-        let loaded: Json = load_dir(Some(&dd), false, "data_dir").unwrap();
-        assert_eq!(loaded.get("can_export"), Some(&Json::Bool(false)));
+        let loaded: Json = load_dir(Some(&dd), "data_dir").unwrap();
         assert_eq!(loaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
         assert_eq!(loaded.get("weights_from_file"), Some(&Json::Bool(false)));
         let loaded_kinds: &[Json] = loaded.get("kinds").and_then(Json::as_arr).unwrap();
@@ -783,8 +781,7 @@ mod tests {
         assert!(!dd.join("data").exists());
         assert!(dd.join(WEIGHTS_FILE).is_file());
 
-        let reloaded: Json = load_dir(Some(&dd), false, "data_dir").unwrap();
-        assert_eq!(reloaded.get("can_export"), Some(&Json::Bool(false)));
+        let reloaded: Json = load_dir(Some(&dd), "data_dir").unwrap();
         assert_eq!(reloaded.get("data_source").and_then(Json::as_str), Some("data_dir"));
         assert_eq!(reloaded.get("weights_from_file"), Some(&Json::Bool(true)));
         assert_eq!(reloaded.get("weights").and_then(|x| x.get("very_easy")).and_then(|r| r.get("1")).and_then(Json::as_i64), Some(55));
@@ -878,7 +875,6 @@ mod tests {
         .to_string();
         seed_fixture(&mk, kinds_text, placements_text, Some(&gr_text));
         let res: Json = load(Some(&mk)).unwrap();
-        assert_eq!(res.get("can_export"), Some(&Json::Bool(true)));
         assert_eq!(res.get("data_source").and_then(Json::as_str), Some("modkit"));
         assert_eq!(res.get("weights_from_file"), Some(&Json::Bool(false)));
         assert_eq!(res.get("weights"), Some(&weights_to_json(&DEFAULT_WEIGHTS)));

@@ -1,7 +1,8 @@
 "use strict";
 const LOCAL = "http://127.0.0.1:47822";
-const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null, games: [], targetPid: null, gamesLoaded: false, pidRow: null, pidSel: null, pidKey: "", liveTop: null, liveRest: null };
+const L = { on: false, off: false, drawn: "", follow: (() => { try { return localStorage.getItem("follow") === "1"; } catch { return false; } })(), autoCut: (() => { try { return localStorage.getItem("follow_autocut") !== "0"; } catch { return true; } })(), now: null, why: "", seed: null, save: null, map: "", refused: false, seedWhy: "", busy: false, cut: null, games: [], targetPid: null, gamesLoaded: false, pidRow: null, pidSel: null, pidKey: "", liveTop: null, liveRest: null };
 const FLOOR = 4;
+const linkIs = n => n.link || (n.moving ? "placed" : "waiting");
 const heading = n => ((n.yaw % 360) + 360) % 360;
 
 async function liveGet(path) {
@@ -9,7 +10,7 @@ async function liveGet(path) {
   if (!r.ok) throw await said(r);
   return r.json();
 }
-const liveKey = () => JSON.stringify([L.on, L.off, L.refused, L.now, L.why, L.seedWhy, L.save, L.targetPid, L.games, S.foundChecks ? S.foundChecks.size : -1]);
+const liveKey = () => JSON.stringify([L.on, L.off, L.refused, L.now, L.why, L.seedWhy, L.save, L.targetPid, L.games, L.follow, L.autoCut, S.foundChecks ? S.foundChecks.size : -1]);
 async function refreshGames() {
   if (HOSTED || L.off) return;
   try {
@@ -76,7 +77,7 @@ function showLive() {
     out.push(para("This program was started with --no-live, so it doesn't look for a running game.", "soft"));
     liveBox.replaceChildren(...out);
   } else {
-    const statusEl = para(L.now ? `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft");
+    const statusEl = para(L.now ? linkIs(L.now) === "loading" ? `Loading ${L.now.map}...` : `${L.now.map}${L.now.child === null ? "" : L.now.child ? ", child" : ", adult"}${L.now.moving ? " at " + two(L.now.pos) : ""}` : L.why || "looking for the game...", L.now ? "" : "soft");
     if (L.now && L.now.warp && L.now.warp.ok === false && L.now.pid && !HOSTED) {
       out.push(para(L.now.warp.why || "this game cannot be controlled automatically", "warn"));
       out.push(el("div", { className: "row" }, button(`Control pid ${L.now.pid}`, async () => {
@@ -90,8 +91,10 @@ function showLive() {
       })));
     }
     out.push(check("follow", "Follow Link", L.follow, v => { L.follow = v; L.map = ""; try { localStorage.setItem("follow", v ? "1" : "0"); } catch {} }));
+    out.push(check("follow-autocut", "Auto-cut elevation to Link", L.autoCut, v => { setFollowAutoCut(v); }));
     if (L.now && L.now.moving && L.now.yaw !== null) out.push(para(`Facing ${Math.round(heading(L.now)) % 360} degrees (0 is +z, 90 is +x)`, "soft"));
-    if (L.now && !L.now.moving) out.push(para("Link's position hasn't been seen to move on this map, so it may be old. Until it does, he isn't marked and the height isn't cut at his floor.", "warn"));
+    if (L.now && L.now.stopped) out.push(para(`The game has stopped responding.${L.now.moving ? " Link is shown where he was last seen." : ""}`, "warn"));
+    else if (L.now && linkIs(L.now) === "waiting") out.push(para("Waiting for Link's position on this map. He appears when it changes.", "soft"));
     if (S.foundChecks) out.push(para(`${S.foundChecks.size} checks collected`, "soft"));
     if (L.save) out.push(para(`Save ${L.save.slot}`, "soft"));
     if (L.seedWhy) out.push(para(L.seedWhy, "soft"));
@@ -120,6 +123,19 @@ async function newSave(sig) {
   L.save = sig ? await liveGet("/api/live/save") : null;
   L.saveSig = sig;
 }
+function setFollowAutoCut(v) {
+  L.autoCut = !!v;
+  try { localStorage.setItem("follow_autocut", L.autoCut ? "1" : "0"); } catch {}
+  if (!L.autoCut) {
+    if (L.cut !== null && S.cutOn && S.cut === L.cut) { S.cutOn = false; cutShow(); rebuild(); }
+    L.cut = null;
+  } else {
+    follow();
+  }
+  const c1 = $("follow-autocut"); if (c1) c1.checked = L.autoCut;
+  const c2 = $("v_autocut"); if (c2) c2.checked = L.autoCut;
+}
+window.liveAutoCut = { get: () => L.autoCut, set: setFollowAutoCut };
 function follow() {
   const n = L.now;
   if (!L.follow) { L.cut = null; return; }
@@ -134,17 +150,21 @@ function follow() {
   }
   if (!S.map || S.map.name !== n.map || !n.moving) return;
   if (S.t.some((x, i) => x !== n.pos[i])) { S.t = n.pos.slice(); touch(); }
-  L.cut = n.pos[1] + FLOOR;
-  if (!S.cutOn || S.cut !== L.cut) { S.cutOn = true; S.cut = L.cut; cutShow(); rebuild(); }
+  if (L.autoCut) {
+    L.cut = n.pos[1] + FLOOR;
+    if (!S.cutOn || S.cut !== L.cut) { S.cutOn = true; S.cut = L.cut; cutShow(); rebuild(); }
+  }
 }
 async function poll(first = false) {
   if (!L.on || L.busy) return;
   L.busy = true;
   try {
-    const wantProbe = window.LONGSHOT_MOD && !HOSTED && ((typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings") || (S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
+    const actorTab = window.LONGSHOT_MOD && !HOSTED && typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "actor_mod";
+    const wantProbe = actorTab || window.LONGSHOT_MOD && !HOSTED && ((typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings") || (S.map && L.now) || ($("warpbox") && $("card").style.display !== "none"));
     const j = await liveGet(wantProbe ? "/api/live?probe=1" : "/api/live");
     L.now = j.live ? j : null; L.why = j.why || "";
     if ("target_pid" in j) L.targetPid = j.target_pid;
+    if (actorTab && window.RecolorStudio) window.RecolorStudio.setLive(j);
     if (!HOSTED && !L.off && (first || (!L.gamesLoaded && typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "settings"))) {
       refreshGames();
     }

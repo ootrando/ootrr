@@ -149,6 +149,69 @@ test("rcApiJson serializes /api/recolor/game calls and retries 409 already runni
   assert.deepEqual(seen, ["set", "set", "diff"]);
 });
 
+test("bug: a newly loaded actor is shown in the Skin card, a refresh of the same one is not", () => {
+  const followed = [];
+  const ctx = loadRecolor({
+    document: { getElementById: () => null },
+    window: { SkinCard: { follow: k => followed.push(k) } }
+  });
+  followed.length = 0;
+  ctx.rcApplyActorDoc({ key: "41.23", file: "Enemy_Amos" });
+  ctx.rcApplyActorDoc({ key: "41.23", file: "Enemy_Amos" });
+  assert.deepEqual(followed, ["Enemy_Amos"]);
+  ctx.rcApplyActorDoc({ key: "42.1", file: "Enemy_Gibdo" });
+  assert.deepEqual(followed, ["Enemy_Amos", "Enemy_Gibdo"]);
+});
+
+test("feat: a link that names an enemy shows it in the Skin card too", () => {
+  const followed = [];
+  const ctx = loadRecolor({
+    document: { getElementById: () => null },
+    window: { LONGSHOT_MOD: false, SkinCard: { follow: k => followed.push(k) } }
+  });
+  ctx.rcOpen({ kind: "Enemy_Gibdo" });
+  ctx.rcOpen({});
+  assert.deepEqual(followed, ["Enemy_Gibdo"]);
+});
+
+test("feat: Spawn & Freeze spawns the Skin card's enemy, also one the spawn list lacks or over a typed name", async () => {
+  const node = () => ({
+    kids: [],
+    value: "",
+    style: {},
+    on: {},
+    get firstChild() { return this.kids[0]; },
+    get options() { return this.kids.flatMap(g => g.kids); },
+    appendChild(c) { this.kids.push(c); },
+    removeChild(c) { this.kids = this.kids.filter(k => k !== c); },
+    setAttribute(k, v) { this[k] = v; },
+    addEventListener(ev, fn) { this.on[ev] = fn; }
+  });
+  const list = node();
+  const typed = node();
+  const button = node();
+  const els = { "rc-enemy-sel": list, "rc-custom-kind": typed, "rc-spawn-btn": button };
+  const spawned = [];
+  const ctx = loadRecolor({
+    document: { getElementById: id => els[id] || null, createElement: node },
+    window: {},
+    fetch: async (url, opts) => {
+      if (url === "/api/recolor/game") spawned.push(JSON.parse(opts.body).kind);
+      const body = url === "/api/enemies/kinds" ? { kinds: [{ kind: "Enemy_Amos", name: "Armos" }, { kind: "Enemy_Gibdo", name: "Gibdo" }] } : { ok: false };
+      return { ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) };
+    }
+  });
+  await ctx.rcLoadKinds();
+  typed.value = "Enemy_Amos";
+  for (const kind of ["Enemy_Gibdo", "Enemy_IronKnuckle_Silver", "Enemy_Gibdo"]) {
+    ctx.window.RecolorStudio.pickKind(kind);
+    await button.on.click();
+    assert.equal(list.value, kind);
+  }
+  assert.deepEqual(spawned, ["Enemy_Gibdo", "Enemy_IronKnuckle_Silver", "Enemy_Gibdo"]);
+  assert.deepEqual(list.options.map(o => o.value), ["Enemy_Amos", "Enemy_Gibdo"]);
+});
+
 test("rcUpdateConnBadge toggles #rc-control-btn and Control button posts /api/live/control", async () => {
   const els = new Map();
   const mk = id => {
@@ -191,6 +254,12 @@ test("rcUpdateConnBadge toggles #rc-control-btn and Control button posts /api/li
       throw new Error("unexpected " + url);
     }
   });
+
+  ctx.rcSetLive({ live: false, why: "game not running" });
+  assert.equal(els.get("rc-conn").textContent, "game not running");
+  assert.equal(els.get("rc-control-btn").style.display, "none");
+  ctx.rcSetLive({ live: true, pid: 4242, map: "KokiriForest", warp: { ok: false, why: "not user's own" } });
+  assert.equal(els.get("rc-control-btn").style.display, "");
 
   await ctx.rcPollLive();
   assert.equal(els.get("rc-dot").className, "rc-dot warn");

@@ -175,6 +175,10 @@ pub fn controller_set(es: &[Entry], base: &str, path: &str) -> Res<Byml> {
 }
 
 pub fn physics_entries(es: &[Entry], base: &str, class: &str, physics: &str, scale: f32) -> Res<Vec<Entry>> {
+    physics_entries_skip(es, base, class, physics, scale, &|_| false)
+}
+
+pub fn physics_entries_skip(es: &[Entry], base: &str, class: &str, physics: &str, scale: f32, skip: &dyn Fn(&str) -> bool) -> Res<Vec<Entry>> {
     let s: f32 = checked(scale)?;
     let phys_bytes: &Entry = entry(es, physics).ok_or_else(|| E::Msg(format!("enemy sizes: {base} has no physics file in its pack")))?;
     let mut phys: Byml = named(physics, &phys_bytes.data)?;
@@ -186,6 +190,9 @@ pub fn physics_entries(es: &[Entry], base: &str, class: &str, physics: &str, sca
     };
     for sh in shapes.iter_mut() {
         let at: String = sh.get("FilePath").and_then(|v| v.as_str()).and_then(unwork).ok_or_else(|| E::Msg(format!("enemy sizes: a shape path of {base} is not a file path")))?;
+        if skip(&at) {
+            continue;
+        }
         let to: String = shape_name(class, base, &at).ok_or_else(|| E::Msg(format!("enemy sizes: {at} is not a shape file")))?;
         if !out.iter().any(|e| e.name == to) {
             let src: &Entry = entry(es, &at).ok_or_else(|| E::Msg(format!("enemy sizes: the shape {at} of {base} is not in its pack")))?;

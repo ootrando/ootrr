@@ -1,3 +1,4 @@
+use std::collections::BTreeMap as BM;
 use std::fs;
 use std::path::Path as P;
 
@@ -70,20 +71,31 @@ pub fn kinds(modkit: Option<&P>) -> Res<Json> {
     kinds_with_local(modkit, modkit)
 }
 
+pub fn hand_placed(r: &Json) -> bool {
+    r.get("can_be_hand_placed").or_else(|| r.get("can_be_placed")).and_then(Json::as_bool) == Some(true)
+}
+
+fn kind_rows(rk: &P) -> Res<Vec<(String, Json)>> {
+    let text: String = fs::read_to_string(rk.join("data").join("enemy_kinds.json"))?;
+    match ootrr_core::json::parse(&text)? {
+        Json::Obj(rows) => Ok(rows),
+        _ => Err(Error::Format("enemy_kinds.json is not an object")),
+    }
+}
+
+pub fn names(rk: &P) -> Res<BM<String, String>> {
+    Ok(kind_rows(rk)?.into_iter().filter_map(|(k, r)| Some((k, r.get("name")?.as_str()?.to_string()))).collect())
+}
 pub fn kinds_with_local(repo: Option<&P>, modkit: Option<&P>) -> Res<Json> {
     let rk: &P = repo.ok_or(Error::Format("the viewer was not started with --longshot-mod, so it has no enemy kinds"))?;
-    let text: String = fs::read_to_string(rk.join("data").join("enemy_kinds.json"))?;
-    let all: Json = ootrr_core::json::parse(&text)?;
-    let Json::Obj(rows) = &all else {
-        return Err(Error::Format("enemy_kinds.json is not an object"));
-    };
+    let rows: Vec<(String, Json)> = kind_rows(rk)?;
     let locals: Option<Json> = modkit
         .and_then(|mk| fs::read_to_string(mk.join("data").join("kinds_local.json")).ok())
         .and_then(|t| ootrr_core::json::parse(&t).ok());
     let local_kinds: Option<&Json> = locals.as_ref().and_then(|j| j.get("kinds"));
     let mut out: Vec<Json> = Vec::new();
-    for (k, r) in rows {
-        if r.get("can_be_hand_placed").and_then(Json::as_bool) != Some(true) {
+    for (k, r) in &rows {
+        if !hand_placed(r) {
             continue;
         }
         let body: Option<&Json> = r.get("body");
@@ -139,6 +151,33 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feat_every_enemy_kind_with_a_name_lends_it_to_its_actor_pack() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-kind-names-{}", std::process::id()));
+        fs::create_dir_all(d.join("data")).unwrap();
+        fs::write(d.join("data").join("enemy_kinds.json"), r#"{"A":{"name":"Armos","can_be_hand_placed":true},"B":{"name":"Boss","can_be_hand_placed":false},"C":{}}"#).unwrap();
+        let n: BM<String, String> = names(&d).unwrap();
+        assert_eq!(n, BM::from([("A".to_string(), "Armos".to_string()), ("B".to_string(), "Boss".to_string())]));
+        fs::write(d.join("data").join("enemy_kinds.json"), "[]").unwrap();
+        assert!(names(&d).is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn fix_an_enemy_file_with_the_old_field_name_still_lists_its_enemies() {
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-kinds-old-name-{}", std::process::id()));
+        fs::create_dir_all(d.join("data")).unwrap();
+        fs::write(
+            d.join("data").join("enemy_kinds.json"),
+            r#"{"A":{"can_be_placed":true},"B":{"can_be_placed":false},"C":{"can_be_placed":true,"can_be_hand_placed":false},"D":{"can_be_hand_placed":true}}"#,
+        )
+        .unwrap();
+        let j: Json = kinds(Some(&d)).unwrap();
+        let got: Vec<&str> = j.get("kinds").and_then(Json::as_arr).unwrap().iter().filter_map(|k| k.get("kind")?.as_str()).collect();
+        assert_eq!(got, ["A", "D"]);
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn only_the_custom_gates_of_the_asked_map_come_back() {

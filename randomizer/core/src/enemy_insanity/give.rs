@@ -12,6 +12,7 @@ use crate::difficulty::surprises::DROP_TABLE_KEY;
 use crate::enemy_insanity::apply::kept;
 use crate::enemy_insanity::check::flag;
 use crate::enemy_insanity::credit::Item;
+use crate::enemy_insanity::scene::{self, Reveal};
 use crate::error::{Error as E, Res};
 use crate::pickup_persist::Extra;
 use crate::placement::hash_of;
@@ -79,6 +80,7 @@ pub struct Spot {
     pub owned: bool,
     pub moved: bool,
     pub tell: bool,
+    pub scene: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,6 +88,7 @@ pub struct Copy {
     pub from: String,
     pub path: String,
     pub adds: Vec<Member>,
+    pub reveals: Vec<Option<Reveal>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -97,7 +100,7 @@ pub struct Plan {
 
 impl Plan {
     pub fn picks(&self) -> Vec<u64> {
-        let v: BS<u64> = self.spots.iter().map(|s| s.pick).collect();
+        let v: BS<u64> = self.spots.iter().filter(|s| s.pick != 0).map(|s| s.pick).collect();
         v.into_iter().collect()
     }
 
@@ -125,10 +128,12 @@ impl Plan {
         let owned: usize = self.spots.iter().filter(|s| s.owned).count();
         let moved: usize = self.spots.iter().filter(|s| s.moved).count();
         let tells: usize = self.spots.iter().filter(|s| s.tell).count();
+        let scenes: usize = self.spots.iter().filter(|s| s.scene).count();
         Some(format!(
-            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die, in place of their own drop ({} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a visual tell while their item is not taken.",
+            "Enemy items: {} enemies in {} map files hold an item that appears at their spot when they die, in place of their own drop ({} with a camera reveal scene, {} through a copy of their room's own logic in {} graphs, {} through {} new logic groups, {} of those moved from the map's dynamic file to its static one). {} carry a visual tell while their item is not taken.",
             self.spots.len(),
             self.maps().len(),
+            scenes,
             owned,
             self.copies.len(),
             self.spots.len() - owned,
@@ -341,6 +346,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let at: [f32; 3] = [spot[0] as f32, spot[1] as f32 + LIFT + lift, spot[2] as f32];
         let tell_at: [f32; 3] = [at[0], spot[1] as f32 + TELL_LIFT, at[2]];
         let tell: bool = true;
+        let use_scene: bool = scene::needs_cutscene(&kind, j.p.pos, spot);
         {
             let (y, raw): &mut (Byml, Vec<u8>) = fs.get(rf, &stat)?;
             for n in [ph, tell_hash(j.h)] {
@@ -348,12 +354,20 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                     return Err(E::Msg(format!("enemy items: the hash {n:016x} made for {} is already used in {stat}", j.p.id)));
                 }
             }
+            if use_scene {
+                scene::check_free(y, raw, j.h, &stat, &j.p.id)?;
+            }
             let l: &mut Vec<Node> = list(y)?;
             l.push(pickup(&j.item.actor, ph, at, room.clone(), &fl));
-            l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room, &fl));
+            l.push(tell_actor(TELL, tell_hash(j.h), tell_at, room.clone(), &fl));
+            if use_scene {
+                let (req, anc, _, _): (Node, Node, u64, u64) = scene::actors(j.h, ph, at, room);
+                l.push(req);
+                l.push(anc);
+            }
         }
         fs.dirty.insert(stat.clone());
-        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell };
+        let s: Spot = Spot { loc: j.item.loc.clone(), hash: j.h, pick: ph, file: stat.clone(), actor: j.item.actor.clone(), at, flag: fl, owned, moved, tell, scene: use_scene };
         if owned {
             let c: Claim = claim(&fs.get(rf, &stat)?.0, j.h).ok_or_else(|| E::Msg(format!("enemy items: {} is steered by more than one logic group, or not by its own id", j.p.id)))?;
             steered.entry((stat.clone(), c.group)).or_insert_with(|| (c.module.clone(), in_room, Vec::new())).2.push((c.id, s));
@@ -367,11 +381,17 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
         let mut taken: Vec<String> = ids(y, g);
         let mut refs: Vec<(String, u64)> = Vec::new();
         let mut adds: Vec<Member> = Vec::new();
+        let mut reveals: Vec<Option<Reveal>> = Vec::new();
         for (id, s) in &spots {
             let pick: String = id_for(&s.actor, &format!("{SEED} {stat} {} pick", s.hash), &taken);
             taken.push(pick.clone());
             refs.push((pick.clone(), s.pick));
             adds.push(Member { id: id.clone(), pick, flag: s.flag.clone() });
+            if s.scene {
+                reveals.push(Some(scene::ids(&stat, s.hash, &mut taken, &mut refs)));
+            } else {
+                reveals.push(None);
+            }
         }
         let file: String = file_of(&from).ok_or_else(|| E::Msg(format!("enemy items: {from} is not a graph")))?;
         if in_room {
@@ -386,7 +406,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             names(tag_of(&format!("{SEED} {stat} steered {g}"), &mut tagged))
         };
         extend(y, g, &from, &module, &refs)?;
-        out.copies.push(Copy { from: file, path, adds });
+        out.copies.push(Copy { from: file, path, adds, reveals });
         out.spots.extend(spots.into_iter().map(|s| s.1));
     }
     let mut seen_copies: BS<&str> = BS::new();
@@ -402,6 +422,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
             let mut taken: Vec<String> = Vec::new();
             let mut refs: Vec<(String, u64)> = Vec::new();
             let mut ms: Vec<Member> = Vec::new();
+            let mut reveals: Vec<Option<Reveal>> = Vec::new();
             for (kind, s) in chunk {
                 let id: String = id_for(kind, &format!("{SEED} {stat} {} enemy", s.hash), &taken);
                 taken.push(id.clone());
@@ -410,6 +431,11 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 refs.push((id.clone(), s.hash));
                 refs.push((pick.clone(), s.pick));
                 ms.push(Member { id, pick, flag: s.flag.clone() });
+                if s.scene {
+                    reveals.push(Some(scene::ids(&stat, s.hash, &mut taken, &mut refs)));
+                } else {
+                    reveals.push(None);
+                }
             }
             let (module, path): (String, String) = names(tag_of(&format!("{SEED} {stat} {ci}"), &mut tagged));
             let gh: u64 = fresh(&[raw.as_slice()], &format!("{SEED} {stat} group {ci}"));
@@ -418,7 +444,7 @@ pub fn apply_with(rf: &mut Romfs, ed: &Ed, items: &[Item], edits: &mut Vec<Edite
                 template = Some(rf.read(logic::GRAPH)?);
             }
             let t: &[u8] = template.as_deref().ok_or(E::Format("enemy items: no template graph"))?;
-            let bytes: Vec<u8> = build_for(t, &ms, &path)?;
+            let bytes: Vec<u8> = build_with_reveals(t, &ms, &reveals, Some(&path))?;
             out.graphs.push((path, bytes));
             out.spots.extend(chunk.iter().map(|s| s.1.clone()));
         }
@@ -465,13 +491,46 @@ pub fn build_for(template: &[u8], ms: &[Member], path: &str) -> Res<Vec<u8>> {
 }
 
 fn build_with(template: &[u8], ms: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
+    let none: Vec<Option<Reveal>> = vec![None; ms.len()];
+    build_with_reveals(template, ms, &none, path)
+}
+
+fn wire_pickup(a: &mut Ainb, create: (usize, i16), m: &Member) -> Res<()> {
+    logic::unused(a, &m.pick)?;
+    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
+    let name: Vec<u8> = a.pool.add(&m.pick).to_le_bytes().to_vec();
+    let seed: String = format!("{SEED} {}", m.pick);
+    let mut s: Spec = Spec::node(ACTOR, &seed).prop(STR, NAME, name).linked(BOOL, CREATE, create.0, create.1);
+    s = s.idle(BOOL, "Logic_Delete", zero.clone()).idle(BOOL, "RespawnTrigger", zero).out(BOOL, DEAD).spare(BOOL, "Logic_Alive");
+    s.role = QUERY;
+    let taken: usize = a.add_node(&s)?;
+    let fl: Vec<u8> = a.pool.add(&m.flag).to_le_bytes().to_vec();
+    let seed2: String = format!("{SEED} {} set", m.pick);
+    let mut t: Spec = Spec::node(SET, &seed2).idle(0, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, DRIVE, taken, 0).constant(STR, FLAG, fl);
+    t.role = QUERY;
+    a.add_node(&t)?;
+    Ok(())
+}
+
+fn build_with_reveals(template: &[u8], ms: &[Member], reveals: &[Option<Reveal>], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(template)?;
     if let Some(p) = path {
         retitle(&mut a, p);
     }
-    for m in ms {
+    let q: Option<usize> = if reveals.iter().any(|r| r.is_some()) {
+        Some(scene::quiet(&mut a, path.unwrap_or(SEED))?)
+    } else {
+        None
+    };
+    for (m, rev) in ms.iter().zip(reveals.iter()) {
         let at: usize = enemy_node(&mut a, &m.id)?;
-        logic::reveal(&mut a, at, m)?;
+        match (rev, q) {
+            (Some(r), Some(qn)) => {
+                let create: (usize, i16) = scene::wire(&mut a, r, (at, 0), &m.flag, qn)?;
+                wire_pickup(&mut a, create, m)?;
+            }
+            _ => logic::reveal(&mut a, at, m)?,
+        }
     }
     checked(&a, "a new logic graph")
 }
@@ -489,7 +548,7 @@ pub fn node_named(a: &Ainb, id: &str) -> Res<usize> {
     }
 }
 
-fn adopt_one(a: &mut Ainb, m: &Member) -> Res<()> {
+fn adopt_one(a: &mut Ainb, m: &Member, rev: Option<&Reveal>, q: Option<usize>) -> Res<()> {
     logic::unused(a, &m.pick)?;
     let at: usize = node_named(a, &m.id)?;
     if a.role(at) != QUERY {
@@ -497,19 +556,11 @@ fn adopt_one(a: &mut Ainb, m: &Member) -> Res<()> {
     }
     let dead: i16 = dead_of(a, at).ok_or_else(|| E::Msg(format!("enemy items: the node {} ({}) has no Dead output", m.id, a.el_name(at))))?;
     mark_read(a, at, dead)?;
-    let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
-    let name: Vec<u8> = a.pool.add(&m.pick).to_le_bytes().to_vec();
-    let seed: String = format!("{SEED} {}", m.pick);
-    let mut s: Spec = Spec::node(ACTOR, &seed).prop(STR, NAME, name).linked(BOOL, CREATE, at, dead);
-    s = s.idle(BOOL, "Logic_Delete", zero.clone()).idle(BOOL, "RespawnTrigger", zero).out(BOOL, DEAD).spare(BOOL, "Logic_Alive");
-    s.role = QUERY;
-    let taken: usize = a.add_node(&s)?;
-    let fl: Vec<u8> = a.pool.add(&m.flag).to_le_bytes().to_vec();
-    let seed2: String = format!("{SEED} {} set", m.pick);
-    let mut t: Spec = Spec::node(SET, &seed2).idle(0, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, DRIVE, taken, 0).constant(STR, FLAG, fl);
-    t.role = QUERY;
-    a.add_node(&t)?;
-    Ok(())
+    let create: (usize, i16) = match (rev, q) {
+        (Some(r), Some(qn)) => scene::wire(a, r, (at, dead), &m.flag, qn)?,
+        _ => (at, dead),
+    };
+    wire_pickup(a, create, m)
 }
 
 pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
@@ -517,14 +568,51 @@ pub fn adopt(owner: &[u8], adds: &[Member]) -> Res<Vec<u8>> {
 }
 
 pub fn adopt_as(owner: &[u8], adds: &[Member], path: Option<&str>) -> Res<Vec<u8>> {
+    let none: Vec<Option<Reveal>> = vec![None; adds.len()];
+    adopt_with_reveals(owner, adds, &none, path)
+}
+
+fn adopt_with_reveals(owner: &[u8], adds: &[Member], reveals: &[Option<Reveal>], path: Option<&str>) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(owner)?;
     if let Some(p) = path {
         retitle(&mut a, p);
     }
-    for m in adds {
-        adopt_one(&mut a, m)?;
+    let q: Option<usize> = if reveals.iter().any(|r| r.is_some()) {
+        Some(scene::quiet(&mut a, path.unwrap_or(SEED))?)
+    } else {
+        None
+    };
+    for (m, rev) in adds.iter().zip(reveals.iter()) {
+        adopt_one(&mut a, m, rev.as_ref(), q)?;
     }
     checked(&a, "a copied room graph")
+}
+
+fn enemy_of_create(a: &Ainb, p: usize) -> Option<String> {
+    let y: crate::ainb::Input = a.find_in(p, BOOL, CREATE).and_then(|g| a.input(BOOL, g))?;
+    let src: usize = usize::try_from(y.src).ok()?;
+    if let Some(id) = a.prop_str(src, NAME) {
+        return Some(id.to_string());
+    }
+    if a.el_name(src) != scene::LATCH {
+        return None;
+    }
+    let l: crate::ainb::Input = a.find_in(src, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g))?;
+    let either: usize = usize::try_from(l.src).ok()?;
+    let m: crate::ainb::Input = a.find_in(either, BOOL, "BoolMulti").and_then(|g| a.input(BOOL, g))?;
+    if m.src > -100 {
+        return None;
+    }
+    let start: usize = (-100 - i32::from(m.src)) as usize;
+    for k in 0..m.plug as usize {
+        let o: usize = (start + k) * 8;
+        let node: usize = u16::from_le_bytes([a.multi[o], a.multi[o + 1]]) as usize;
+        if a.el_name(node) == scene::DELAY {
+            let d: crate::ainb::Input = a.find_in(node, BOOL, "Bool").and_then(|g| a.input(BOOL, g))?;
+            return usize::try_from(d.src).ok().and_then(|e| a.prop_str(e, NAME)).map(str::to_string);
+        }
+    }
+    None
 }
 
 pub fn wired(a: &Ainb) -> Vec<Member> {
@@ -534,9 +622,8 @@ pub fn wired(a: &Ainb) -> Vec<Member> {
         let Some(x) = a.find_in(i, BOOL, DRIVE).and_then(|g| a.input(BOOL, g)) else { continue };
         let Ok(p) = usize::try_from(x.src) else { continue };
         let Some(pick) = a.prop_str(p, NAME) else { continue };
-        let Some(y) = a.find_in(p, BOOL, CREATE).and_then(|g| a.input(BOOL, g)) else { continue };
-        let Some(id) = usize::try_from(y.src).ok().and_then(|e| a.prop_str(e, NAME)) else { continue };
-        out.push(Member { id: id.to_string(), pick: pick.to_string(), flag: f.to_string() });
+        let Some(id) = enemy_of_create(a, p) else { continue };
+        out.push(Member { id, pick: pick.to_string(), flag: f.to_string() });
     }
     out
 }
@@ -578,7 +665,7 @@ pub fn stage(rf: &mut Romfs, work: &P, outs: &mut Vec<Out>, plan: &Plan) -> Res<
     for c in &plan.copies {
         let raw: Vec<u8> = source(rf, work, outs, &c.from)?;
         let renamed: Option<&str> = (c.path != c.from).then_some(c.path.as_str());
-        let z: Vec<u8> = adopt_as(&raw, &c.adds, renamed)?;
+        let z: Vec<u8> = adopt_with_reveals(&raw, &c.adds, &c.reveals, renamed)?;
         let old: usize = if c.path == c.from { raw.len() } else { 0 };
         put_out(outs, c.path.clone(), old, z);
     }

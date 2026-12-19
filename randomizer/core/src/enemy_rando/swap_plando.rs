@@ -146,6 +146,10 @@ fn point(e: &Entry, p: &Pl) -> String {
     format!("enemy plando: {} {:016x} ({} -> {}): {POINT}", e.map(), e.hash, p.kind, e.kind)
 }
 
+pub(crate) fn stays(e: &Entry, from: &str) -> String {
+    format!("enemy plando: {} {:016x} ({from} -> {}): the original {from} stays, because there is no free place in front of its wall for {}", e.map(), e.hash, e.kind, e.kind)
+}
+
 pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     let Some(k) = d.kind(&e.kind) else {
         return Vec::new();
@@ -163,6 +167,8 @@ pub fn checks(d: &Ed, e: &Entry, p: &Pl) -> Vec<String> {
     }
     if e.at.is_some() {
         out.push(point(e, p));
+    } else if p.spot.as_ref().is_some_and(|s| ed::walled(k, s)) {
+        out.push(stays(e, &p.kind));
     } else if let Err(w) = ed::fit_why(k, p.spot.as_ref(), 1.0) {
         ws.push(w);
     } else if !plan::holds(d, k, p) {
@@ -364,7 +370,7 @@ mod tests {
             let k: &ed::Kind = d.kind("Enemy_Octorok").unwrap();
             let w: Vec<String> = checks(d, &entry(p, "Enemy_Octorok"), p);
             let misfit: bool = !ed::fits(k, p);
-            assert_eq!(w.iter().any(|l| l.contains("is forced past fit_")), misfit, "{}: {w:?}", p.id);
+            assert_eq!(w.iter().any(|l| l.contains("is forced past fit_") || *l == stays(&entry(p, "Enemy_Octorok"), &p.kind)), misfit, "{}: {w:?}", p.id);
             if misfit {
                 bad += 1;
             }

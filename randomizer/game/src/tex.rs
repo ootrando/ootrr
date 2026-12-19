@@ -4,6 +4,7 @@ pub mod bcn;
 pub mod bntx;
 pub mod fit;
 pub mod image;
+pub mod parts;
 pub mod png;
 pub mod repaint;
 pub mod shift;

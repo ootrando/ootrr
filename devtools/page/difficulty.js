@@ -422,10 +422,8 @@
     draggingRank: null,
     dragYMax: 100,
     saving: false,
-    exporting: false,
     actionMsg: "",
     actionKind: "",
-    exportOut: "",
     jsonMsg: "✓ Synced",
     jsonOk: true
   };
@@ -516,8 +514,6 @@
     runtime.ui.saveBtn.title = saveTitle(runtime.data);
     runtime.ui.saveBtn.classList.toggle("on", nChanges > 0);
     runtime.ui.saveBtn.disabled = runtime.saving;
-    runtime.ui.exportBtn.hidden = Boolean(runtime.data && runtime.data.can_export === false);
-    runtime.ui.exportBtn.disabled = runtime.exporting;
     runtime.ui.resetBtn.disabled = runtime.saving || nChanges === 0;
     runtime.ui.reloadBtn.disabled = runtime.saving || runtime.loading;
   }
@@ -988,47 +984,6 @@
     }
   }
 
-  async function exportData() {
-    if (runtime.exporting) return null;
-    runtime.exporting = true;
-    runtime.exportOut = "";
-    updateHeader();
-    if (runtime.ui) {
-      runtime.ui.exportOut.textContent = "";
-      runtime.ui.exportOut.hidden = true;
-    }
-    setActionStatus("Running export & checker...", "warn");
-    try {
-      const j = await apiPostJson("/api/enemies/export", {});
-      const part = (name, s) => {
-        if (!s) return "";
-        const code = s.code === null || s.code === undefined ? "none" : s.code;
-        const lines = Array.isArray(s.lines) ? s.lines.join("\n") : "";
-        return `${name} (exit ${code})\n${lines}\n`;
-      };
-      runtime.exportOut = `target ${j.target || ""}\n\n${part("Export", j.export)}\n${part("Checker", j.check)}`.trim();
-      if (runtime.ui) {
-        runtime.ui.exportOut.textContent = runtime.exportOut;
-        runtime.ui.exportOut.hidden = !runtime.exportOut;
-      }
-      const ok = !!(j.export && j.export.code === 0 && j.check && j.check.code === 0);
-      const dirty = runtime.st
-        ? countChanges(runtime.st.kinds, runtime.st.savedRanks, runtime.st.ranks, runtime.st.savedWeights, runtime.st.weights)
-        : 0;
-      const dirtyNote = dirty > 0 ? ` (note: ${dirty} unsaved UI change${dirty === 1 ? "" : "s"} not saved before export)` : "";
-      const msg = ok ? `Exported & checked cleanly${dirtyNote}` : `Export finished with errors, see details below${dirtyNote}`;
-      setActionStatus(msg, ok ? "ok" : "err");
-      if (typeof toast === "function") toast(msg);
-      return j;
-    } catch (e) {
-      setActionStatus(`Export failed: ${e && e.message ? e.message : String(e)}`, "err");
-      return null;
-    } finally {
-      runtime.exporting = false;
-      updateHeader();
-    }
-  }
-
   function buildUI() {
     const st = runtime.st;
     const inGoalSpots = runtime.data && runtime.data.vanilla && runtime.data.vanilla.in_goal ? runtime.data.vanilla.in_goal.spots : 0;
@@ -1036,14 +991,11 @@
 
     const subtitle = mk("span", { className: "eq-subtitle", id: "eq-subtitle" });
     const saveBtn = mk("button", { id: "eq-save-btn", textContent: "Save", title: saveTitle(runtime.data) });
-    const exportBtn = mk("button", { id: "eq-export-btn", textContent: "Export", title: "Run enemy_data.py export and check_enemy_data.py against the target worktree" });
-    exportBtn.hidden = Boolean(runtime.data && runtime.data.can_export === false);
     const resetBtn = mk("button", { id: "eq-reset-btn", textContent: "Revert", title: "Discard unsaved edits and revert to loaded values" });
     const reloadBtn = mk("button", { id: "eq-reload-btn", textContent: "Reload", title: "Reload weights and ranks from disk" });
     const shotBtn = mk("button", { id: "eq-shot-btn", textContent: "Compact", title: "Hide JSON editor and presets for a compact view" });
 
     const actionMsg = mk("span", { id: "eq-action-msg", className: "eq-status-msg", textContent: runtime.actionMsg });
-    const exportOut = mk("pre", { id: "eq-export-out", className: "eq-export-out", hidden: !runtime.exportOut, textContent: runtime.exportOut });
 
     const poolSelect = mk(
       "select",
@@ -1211,9 +1163,9 @@
       "div",
       { className: "eq-header" },
       mk("div", { className: "eq-title-wrap" }, mk("strong", { textContent: "Enemy Rando Difficulty Equalizer" }), " ", subtitle),
-      mk("div", { className: "eq-controls" }, saveBtn, exportBtn, resetBtn, reloadBtn, shotBtn)
+      mk("div", { className: "eq-controls" }, saveBtn, resetBtn, reloadBtn, shotBtn)
     );
-    const actionBar = mk("div", { className: "eq-action-bar" }, actionMsg, exportOut);
+    const actionBar = mk("div", { className: "eq-action-bar" }, actionMsg);
 
     const root = mk(
       "div",
@@ -1278,7 +1230,6 @@
     copyJsonBtn.addEventListener("click", () => copyText(jsonBox.value, "✓ Copied JSON!"));
     copyMdBtn.addEventListener("click", () => copyText(buildHandoverMarkdown(), "✓ Copied Handover Markdown!"));
     saveBtn.addEventListener("click", saveChanges);
-    exportBtn.addEventListener("click", exportData);
     resetBtn.addEventListener("click", () => {
       st.ranks = Object.assign({}, st.savedRanks);
       st.weights = cloneWeights(st.savedWeights);
@@ -1296,12 +1247,10 @@
       root,
       subtitle,
       saveBtn,
-      exportBtn,
       resetBtn,
       reloadBtn,
       shotBtn,
       actionMsg,
-      exportOut,
       poolSelect,
       yScaleSelect,
       modeBar,
@@ -1456,7 +1405,6 @@
     applyJsonText,
     filterAndSortKinds,
     saveChanges,
-    exportData,
     _runtime: runtime
   };
 

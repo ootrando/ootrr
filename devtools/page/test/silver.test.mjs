@@ -820,9 +820,6 @@ function createStudioDom() {
     mkEl("div", { id: "em-info" }),
     mkEl("select", { id: "em-fill" }),
     mkEl("span", { id: "em-fill-note" }),
-    mkEl("button", { id: "em-export-btn" }),
-    mkEl("pre", { id: "em-export-out" }),
-    mkEl("span", { id: "em-export-state" }),
   );
   const gsBtn = mkEl("button", { id: "gs-btn" });
   const svBtn = mkEl("button", { id: "sv-btn" });

@@ -6,12 +6,13 @@ use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 use ootrr_core::sarc;
 
+use crate::byml_json;
 use crate::diff::{KINDS, hash_of};
 use crate::graph_live::{Group, Groups};
 use crate::library::Library;
 use crate::maps::{Def, vec3};
+use crate::romfs_tree::changes::{self, Change};
 
-const MAX_BYML_FIELDS: usize = 100;
 const MAX_DEPTH: usize = 10;
 
 pub(crate) fn ainb_type_name(ty: u16) -> Option<&'static str> {
@@ -943,48 +944,6 @@ fn classify_member(p: &str) -> &'static str {
     "other"
 }
 
-fn flatten_node(n: &Node, prefix: &str, out: &mut BM<String, Json>) {
-    if out.len() >= MAX_BYML_FIELDS {
-        return;
-    }
-    match n {
-        Node::Map(m) => {
-            for (k, v) in m {
-                let p: String = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
-                flatten_node(v, &p, out);
-            }
-        }
-        Node::Arr(a) => {
-            if a.len() <= 4 && a.iter().all(|x| !matches!(x, Node::Map(_) | Node::Arr(_))) {
-                let arr: Vec<Json> = a.iter().map(node_to_json).collect();
-                out.insert(if prefix.is_empty() { "$".into() } else { prefix.into() }, Json::Arr(arr));
-            } else {
-                for (i, v) in a.iter().take(20).enumerate() {
-                    flatten_node(v, &format!("{prefix}[{i}]"), out);
-                }
-            }
-        }
-        _ => {
-            out.insert(if prefix.is_empty() { "$".into() } else { prefix.into() }, node_to_json(n));
-        }
-    }
-}
-
-fn node_to_json(n: &Node) -> Json {
-    match n {
-        Node::Null => Json::Null,
-        Node::Bool(b) => Json::Bool(*b),
-        Node::I32(v) => Json::Int(*v as i64),
-        Node::U32(v) => Json::Int(*v as i64),
-        Node::I64(v) => Json::Int(*v),
-        Node::U64(v) => Json::from(v.to_string()),
-        Node::F32(v) => Json::Num(((*v as f64) * 10000.0).round() / 10000.0),
-        Node::F64(v) => Json::Num((v * 10000.0).round() / 10000.0),
-        Node::Str(s) => Json::from(s.as_str()),
-        _ => Json::from("..."),
-    }
-}
-
 fn actor_category(stem: &str) -> &'static str {
     if stem.starts_with("Enemy_") { return "Enemy"; }
     if stem.starts_with("Npc_") { return "Npc"; }
@@ -1056,28 +1015,21 @@ fn list_standalone_ainb(lib: &Library) -> Vec<(String, &'static str)> {
     found.into_iter().collect()
 }
 
-fn read_pack_members(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> Res<(BM<String, Vec<u8>>, usize, bool)> {
+fn read_pack_members(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> Res<(Vec<sarc::Entry>, usize, bool)> {
     let rel: String = format!("Pack/Actor/{kind}.pack.zs");
-    if let Some(mi) = mod_idx
-        && let Some(m) = lib.mods.get(mi).cloned()
-        && let Some(raw) = m.read(&rel)?
-    {
-        let sz: usize = raw.len();
-        let data: Vec<u8> = lib.fs.unpack(&raw)?;
-        let mut out: BM<String, Vec<u8>> = BM::new();
-        for e in sarc::parse(&data)? {
-            out.insert(e.name, e.data);
-        }
-        return Ok((out, sz, true));
-    }
-    let raw: Vec<u8> = lib.fs.read(&rel)?;
-    let sz: usize = raw.len();
+    let modded: Option<Vec<u8>> = match mod_idx.and_then(|mi| lib.mods.get(mi).cloned()) {
+        Some(m) => m.read(&rel)?,
+        None => None,
+    };
+    let from_mod: bool = modded.is_some();
+    let raw: Vec<u8> = match modded {
+        Some(b) => b,
+        None => lib.fs.read(&rel)?,
+    };
     let data: Vec<u8> = lib.fs.unpack(&raw)?;
-    let mut out: BM<String, Vec<u8>> = BM::new();
-    for e in sarc::parse(&data)? {
-        out.insert(e.name, e.data);
-    }
-    Ok((out, sz, false))
+    let mut out: Vec<sarc::Entry> = sarc::parse(&data)?;
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok((out, raw.len(), from_mod))
 }
 
 pub fn standalone_ainb(lib: &mut Library, rel: &str, mod_idx: Option<usize>) -> Res<Json> {
@@ -1109,7 +1061,7 @@ pub fn ai_graphs(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> Res<J
     };
     let (members, _, _) = read_pack_members(lib, kind, eff_mod)?;
     let mut graphs: Json = Json::obj();
-    for (name, data) in &members {
+    for sarc::Entry { name, data } in &members {
         if !name.ends_with(".ainb") {
             continue;
         }
@@ -1132,42 +1084,43 @@ fn build_pack_record(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> R
     let rel: String = format!("Pack/Actor/{kind}.pack.zs");
     let has_vanilla: bool = lib.fs.read_opt(&rel).ok().flatten().is_some();
     let custom: bool = mod_idx.is_some() && !has_vanilla;
-    let (members, sz, from_mod): (BM<String, Vec<u8>>, usize, bool) = read_pack_members(lib, kind, mod_idx)?;
-    let vanilla_members: Option<BM<String, Vec<u8>>> = if from_mod && has_vanilla {
+    let (members, sz, from_mod): (Vec<sarc::Entry>, usize, bool) = read_pack_members(lib, kind, mod_idx)?;
+    let vanilla_members: Option<Vec<sarc::Entry>> = if from_mod && has_vanilla {
         read_pack_members(lib, kind, None).ok().map(|(m, _, _)| m)
     } else {
         None
+    };
+    let diff: BM<String, Change> = match &vanilla_members {
+        Some(vm) => changes::members(vm, &members).into_iter().collect(),
+        None => BM::new(),
     };
     let mut mems: Vec<Json> = Vec::with_capacity(members.len());
     let mut d_changed: i64 = 0;
     let mut d_added: i64 = 0;
     let mut d_removed: i64 = 0;
-    for (nm, data) in &members {
+    for sarc::Entry { name: nm, data } in &members {
         let mut m: Json = Json::obj()
             .with("name", nm.as_str().into())
             .with("type", classify_member(nm).into())
             .with("size", Json::Int(data.len() as i64))
             .with("hash", format!("{:08x}", data.len()).into());
-        if let Some(vm) = &vanilla_members {
-            match vm.get(nm) {
-                None => {
-                    m.put("differ", "added".into());
-                    d_added += 1;
-                }
-                Some(old) if old != data => {
-                    m.put("differ", "changed".into());
-                    d_changed += 1;
-                }
-                _ => {}
+        match diff.get(nm) {
+            Some(Change::Added) => {
+                m.put("differ", "added".into());
+                d_added += 1;
             }
+            Some(Change::Changed) => {
+                m.put("differ", "changed".into());
+                d_changed += 1;
+            }
+            _ => {}
         }
         if nm.ends_with(".ainb") {
             m.put("graph", format!("ai:{kind}:{nm}").into());
         } else if nm.ends_with(".bgyml") && from_mod
             && let Ok(parsed) = Byml::view(data)
         {
-            let mut flat: BM<String, Json> = BM::new();
-            flatten_node(&parsed, "", &mut flat);
+            let flat: BM<String, Json> = byml_json::flatten(&parsed);
             if !flat.is_empty() {
                 let mut fo: Json = Json::obj();
                 for (fk, fv) in flat {
@@ -1178,19 +1131,17 @@ fn build_pack_record(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> R
         }
         mems.push(m);
     }
-    if let Some(vm) = &vanilla_members {
-        for (nm, old) in vm {
-            if !members.contains_key(nm) {
-                d_removed += 1;
-                mems.push(
-                    Json::obj()
-                        .with("name", nm.as_str().into())
-                        .with("type", classify_member(nm).into())
-                        .with("size", Json::Int(old.len() as i64))
-                        .with("hash", format!("{:08x}", old.len()).into())
-                        .with("differ", "removed".into()),
-                );
-            }
+    for sarc::Entry { name: nm, data: old } in vanilla_members.iter().flatten() {
+        if diff.get(nm) == Some(&Change::Removed) {
+            d_removed += 1;
+            mems.push(
+                Json::obj()
+                    .with("name", nm.as_str().into())
+                    .with("type", classify_member(nm).into())
+                    .with("size", Json::Int(old.len() as i64))
+                    .with("hash", format!("{:08x}", old.len()).into())
+                    .with("differ", "removed".into()),
+            );
         }
     }
     let differs: Json = if d_changed + d_added + d_removed > 0 {
@@ -1377,6 +1328,42 @@ mod tests {
         let defs: Vec<Def> = vec![d("GoronCity_Adult", "GoronCity_Adult"), d("GoronCity_Child", "GoronCity_Child"), d("GoronCity_Child_V2", "GoronCity_Child")];
         assert_eq!(maps_with(&defs, "GoronCity_Child"), vec!["GoronCity_Child".to_string(), "GoronCity_Child_V2".to_string()]);
         assert_eq!(maps_with(&defs, "GoronCity"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn feat_a_mod_pack_marks_its_added_changed_and_removed_members() {
+        let Some(root): Option<String> = std::env::var("OOTRR_ROMFS").ok().filter(|r| !r.is_empty()) else {
+            println!("SKIPPED: OOTRR_ROMFS is not set");
+            return;
+        };
+        let rel: &str = "Pack/Actor/Enemy_Tektite_Red.pack.zs";
+        let mut game: crate::files::Files = crate::files::Files::folder(&std::path::PathBuf::from(root)).unwrap();
+        let raw: Vec<u8> = game.read(rel).unwrap();
+        let mut es: Vec<sarc::Entry> = sarc::parse(&game.unpack(&raw).unwrap()).unwrap();
+        es.sort_by(|a, b| a.name.cmp(&b.name));
+        let gone: String = es.remove(0).name;
+        let hit: String = es[0].name.clone();
+        es[0].data.push(0);
+        es.push(sarc::Entry { name: "Test/added.bgyml".into(), data: vec![1, 2, 3] });
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-devtools-pack-diff-{}", std::process::id()));
+        fs::create_dir_all(d.join("Pack/Actor")).unwrap();
+        fs::write(d.join(rel), ootrr_core::zs::compress_raw(&sarc::write(&es).unwrap(), None).unwrap()).unwrap();
+        let m: crate::mods::Mod = crate::mods::Mod { name: "t".into(), root: d.clone() };
+        let mut lib: Library = Library { fs: game, defs: Vec::new(), mods: vec![m], actors: crate::actors::Actors::default() };
+        let rec: Json = build_pack_record(&mut lib, "Enemy_Tektite_Red", Some(0)).unwrap();
+        fs::remove_dir_all(&d).unwrap();
+        let want: Json = Json::obj().with("changed", Json::Int(1)).with("added", Json::Int(1)).with("removed", Json::Int(1));
+        assert_eq!(rec.get("differs"), Some(&want));
+        let marks: Vec<(String, String)> = rec
+            .get("members")
+            .and_then(|j| j.as_arr())
+            .unwrap()
+            .iter()
+            .filter_map(|j| Some((j.get("name")?.as_str()?.to_string(), j.get("differ")?.as_str()?.to_string())))
+            .collect();
+        let want_marks: Vec<(String, String)> =
+            vec![(hit, "changed".into()), ("Test/added.bgyml".into(), "added".into()), (gone, "removed".into())];
+        assert_eq!(marks, want_marks);
     }
 
     #[test]

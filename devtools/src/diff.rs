@@ -232,6 +232,12 @@ fn text(h: Option<u64>) -> String {
 
 fn row(a: &Act) -> Json {
     let mut j: Json = Json::obj().with("h", text(a.hash).into()).with("n", name(a.node).into()).with("p", nums(&place(a.node), 4)).with("f", a.kind.into());
+    if let Some(bn) = crate::actor_index::banc_name_of(a.node) {
+        j.put("bn", bn.into());
+    }
+    if let Some(inst) = crate::actor_index::instance_name_of(a.node) {
+        j.put("in", inst.into());
+    }
     if a.node.get("Translate").is_none() {
         j.put("nopos", Json::Int(1));
     }

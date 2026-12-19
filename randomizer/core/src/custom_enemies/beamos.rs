@@ -207,14 +207,14 @@ pub fn model_info(base: &[u8]) -> Res<Vec<u8>> {
 
 pub fn rename_bfres_str(d: &mut [u8], old: &str, new: &str) -> Res<()> {
     if old.len() != new.len() {
-        return Err(E::Msg(format!("temple beamos: {new} must match {old} length")));
+        return Err(E::Msg(format!("custom enemies: the copy name {new} must be as long as {old}")));
     }
     let mut want: Vec<u8> = (old.len() as u16).to_le_bytes().to_vec();
     want.extend_from_slice(old.as_bytes());
     want.push(0);
     let hits: Vec<usize> = d.windows(want.len()).enumerate().filter(|(_, w)| *w == want.as_slice()).map(|(i, _)| i).collect();
     if hits.is_empty() {
-        return Err(E::Msg(format!("temple beamos: model lacks name {old}")));
+        return Err(E::Msg(format!("custom enemies: the file to copy holds no name {old}")));
     }
     for at in hits {
         d[at + 2..at + 2 + new.len()].copy_from_slice(new.as_bytes());
@@ -584,16 +584,16 @@ fn parent_path(data: &[u8]) -> Option<String> {
     unwork(p)
 }
 
-fn entry_size(rst: &Rst, near: &[(String, usize)], path: &str, data: &[u8], src_path: &str, src_len: usize) -> Res<u32> {
+pub(crate) fn entry_size(rst: &Rst, near: &[(String, usize)], path: &str, data: &[u8], src_path: &str, src_len: usize) -> Res<u32> {
     let own_sz: u32 = file_size(rst, near, path, data.len())?;
-    let src_rst: u32 = rst.get(src_path).ok_or_else(|| E::Msg(format!("temple beamos: {src_path} has no size table entry")))?;
+    let src_rst: u32 = rst.get(src_path).ok_or_else(|| E::Msg(format!("custom enemies: {src_path} has no size table entry")))?;
     let grow: usize = data.len().saturating_sub(src_len);
     let pad_grow: u32 = if grow == 0 { 0 } else { ((grow + 63) & !63) as u32 };
     let from_src: u32 = src_rst.saturating_add(pad_grow);
     let base_sz: u32 = own_sz.max(from_src);
     match parent_path(data) {
         Some(par) => {
-            let par_rst: u32 = rst.get(&par).ok_or_else(|| E::Msg(format!("temple beamos: parent {par} has no size table entry")))?;
+            let par_rst: u32 = rst.get(&par).ok_or_else(|| E::Msg(format!("custom enemies: the parent {par} has no size table entry")))?;
             Ok(own_sz.saturating_add(par_rst).max(base_sz))
         }
         None => Ok(base_sz),

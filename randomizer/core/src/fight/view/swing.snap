@@ -1,0 +1,32 @@
+swing "Swing the club" start The swing begins->pickL
+  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields:
+  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, done->afterL fields:
+  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT
+  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields:
+  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields:
+  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
+  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT
+  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
+  folded "Guard: Link is down" x4
+  folded "Guard: the game forbids attacking" x2
+  folded "Hit box of the club" x5
+  folded "Swing again and again" x3
+  folded "Set-up of the swing" x7
+  folded "QueryAIScheduleGetVectorDegree180" x1 NO NAME
+  folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
+  folded "QueryActorGetHomeRotation" x1 NO NAME
+  folded "QueryBSAGetActionVerbArgs" x1 NO NAME
+  folded "QueryIsTargetHaveActionVerbAttribute" x1 NO NAME
+  folded "QueryLogicalConjunction" x1 NO NAME
+  folded "QueryMathCalcDirAndDistToTarget" x1 NO NAME
+  folded "QueryMathCosF32" x1 NO NAME
+  folded "QueryMathDeg2Rad" x1 NO NAME
+  folded "QueryMathLessOrEqualF32" x1 NO NAME
+  folded "QueryMathMat33fGetElements" x1 NO NAME
+  folded "QueryMathMulF32" x1 NO NAME
+  folded "QueryMathNormalizeVector" x1 NO NAME
+  folded "QueryMathSubF32" x1 NO NAME
+  folded "QueryMathSubVector3f" x1 NO NAME
+  folded "Until the shockwave ends" x1
+  folded "QueryShooterHasAnySleepShootable" x1 NO NAME
+  folded "QueryTargetGetTargetInfoActor" x1 NO NAME

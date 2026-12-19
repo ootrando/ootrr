@@ -73,7 +73,8 @@ impl Files for Folder {
             for e in fs::read_dir(&d)? {
                 let e: fs::DirEntry = e?;
                 let p: PB = e.path();
-                if e.file_type()?.is_dir() || p.is_dir() {
+                let t: fs::FileType = e.file_type()?;
+                if t.is_dir() || (t.is_symlink() && p.is_dir()) {
                     stack.push(p);
                 } else {
                     let r: &P = p.strip_prefix(&self.root).map_err(|_| Error::BadPath(p.display().to_string()))?;
@@ -180,6 +181,23 @@ mod tests {
         assert_eq!(f.list("Pack").unwrap().unwrap(), ["Pack/Actor/A.bin", "Pack/B.bin"]);
         assert!(f.list("Nope").unwrap().is_none());
         assert_eq!(f.tops().unwrap(), ["Pack"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn feat_a_folder_walk_follows_a_linked_folder() {
+        let d: PB = dir("linked");
+        let to: PB = d.join("Pack").join("Actor");
+        #[cfg(windows)]
+        let made: std::io::Result<()> = std::os::windows::fs::symlink_dir(&to, d.join("Pack").join("Linked"));
+        #[cfg(unix)]
+        let made: std::io::Result<()> = std::os::unix::fs::symlink(&to, d.join("Pack").join("Linked"));
+        if let Err(e) = made {
+            println!("SKIPPED: this machine cannot make a folder link: {e}");
+            let _ = fs::remove_dir_all(&d);
+            return;
+        }
+        assert_eq!(Folder::new(&d).list("Pack").unwrap().unwrap(), ["Pack/Actor/A.bin", "Pack/B.bin", "Pack/Linked/A.bin"]);
         let _ = fs::remove_dir_all(&d);
     }
 

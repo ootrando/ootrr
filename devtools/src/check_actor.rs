@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
 use ootrr_core::byml::{Byml, Node};
+use ootrr_core::custom_enemies::skin;
+use ootrr_core::pickup_pack::closure::Pool;
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::json::Json;
 use ootrr_core::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO};
@@ -266,7 +268,17 @@ fn merge_byml_chain(pack: &BM<String, Vec<u8>>, start: &str) -> BM<String, Node>
     out
 }
 
-pub fn model_file(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<String, String>> {
+fn anim_projects(pack: &BM<String, Vec<u8>>, comps: &BM<String, String>) -> Vec<String> {
+    let Some(ar) = comps.get("AnimationRef").and_then(|v| norm_ref(v)) else {
+        return Vec::new();
+    };
+    let merged: BM<String, Node> = merge_byml_chain(pack, &ar);
+    merged.get("AnimationResources").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|i| i.get("ModelProjectName").and_then(Node::as_str)).map(str::to_string).collect()
+}
+
+type Actor = (BM<String, Vec<u8>>, BM<String, String>, Vec<String>);
+
+fn actor(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<Actor, String>> {
     let pack_path: String = format!("Pack/Actor/{kind}.pack.zs");
     let Some(raw) = read_dec(lib, &pack_path, mi)? else {
         return Ok(Err(format!("no pack {pack_path}")));
@@ -274,6 +286,23 @@ pub fn model_file(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Resul
     let pack: BM<String, Vec<u8>> = sarc::parse(&raw)?.into_iter().map(|e| (e.name, e.data)).collect();
     let mut errors: Vec<String> = Vec::new();
     let comps: BM<String, String> = resolve_actor_components(&pack, kind, &mut errors);
+    Ok(Ok((pack, comps, errors)))
+}
+
+pub(crate) fn anim_files(lib: &mut Library, kind: &str) -> Res<Vec<String>> {
+    let Some(raw) = read_dec(lib, &format!("Pack/Actor/{kind}.pack.zs"), None)? else {
+        return Ok(Vec::new());
+    };
+    let mut p: Pool = Pool::default();
+    p.add_pack(&sarc::parse(&raw)?)?;
+    skin::anim_files(&p, kind)
+}
+
+pub fn model_file(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Result<String, String>> {
+    let (pack, comps, errors): Actor = match actor(lib, kind, mi)? {
+        Ok(a) => a,
+        Err(why) => return Ok(Err(why)),
+    };
     let Some(mr) = comps.get("ModelInfoRef").and_then(|v| norm_ref(v)) else {
         return Ok(Err(format!("no ModelInfoRef in its components{}", errors.first().map(|e| format!(" ({e})")).unwrap_or_default())));
     };
@@ -335,17 +364,7 @@ pub fn check(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Json> {
         fmdb_name = merged.get("FmdbName").and_then(Node::as_str).unwrap_or("").to_string();
     }
 
-    let mut anim_projects: Vec<String> = Vec::new();
-    if let Some(ar) = comps.get("AnimationRef").and_then(|v| norm_ref(v)) {
-        let merged: BM<String, Node> = merge_byml_chain(&pack, &ar);
-        if let Some(arr) = merged.get("AnimationResources").and_then(Node::as_arr) {
-            for item in arr {
-                if let Some(s) = item.get("ModelProjectName").and_then(Node::as_str) {
-                    anim_projects.push(s.to_string());
-                }
-            }
-        }
-    }
+    let anim_projects: Vec<String> = anim_projects(&pack, &comps);
 
     let mut model_summary: ModelSummary = ModelSummary::default();
     if !model_project.is_empty() && !fmdb_name.is_empty() {
@@ -363,7 +382,7 @@ pub fn check(lib: &mut Library, kind: &str, mi: Option<usize>) -> Res<Json> {
 
     let mut anim_clips: BM<String, Vec<String>> = BM::new();
     for proj in &anim_projects {
-        let apath: String = format!("Model/{proj}.anim.bfres.zs");
+        let apath: String = skin::anim_path(proj);
         match read_dec(lib, &apath, mi)? {
             Some(ab) => {
                 anim_clips.insert(proj.clone(), parse_bfres_anims(&ab));

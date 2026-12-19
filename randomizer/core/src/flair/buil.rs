@@ -14,6 +14,9 @@ const V300: usize = 0x300;
 const PANE_SZ: usize = 0x44;
 const TB_SZ: usize = 0xa8;
 const PIC_SZ: usize = 0x88;
+const MARGIN_SZ: usize = 0x10;
+const HAS_MARGIN: u8 = 0x80;
+const VIS_EFFECT: usize = 0x38;
 const VIS_MIN: usize = 0x68;
 const MAT_MIN: usize = 0xa0;
 const NONE_IDX: u16 = 0xffff;
@@ -584,6 +587,8 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     let mut head: Vec<u8> = p.head(delta)?;
 
     let mut pane: Vec<u8> = clone_obj(&head, d0.obj(p_idx)?, PANE_SZ, pane_at)?;
+    wr(&mut pane, 0x00, &[0; MARGIN_SZ])?;
+    pane[0x3a] &= !HAS_MARGIN;
     wr_u32(&mut pane, 0x24, 0)?;
     pane_common(&mut pane, cfg.pos, cfg.parent, cfg.wh, c0, c1)?;
     wr_u16(&mut pane, 0x3e, NONE_IDX)?;
@@ -596,6 +601,7 @@ pub fn append_picture(raw: &[u8], cfg: &PictureSpec) -> Res<Vec<u8>> {
     wr_u32(&mut vis, 0x14, to32(m_cnt)?)?;
     wr_u32(&mut vis, 0x28, 1)?;
     wr_u32(&mut vis, 0x2c, 0)?;
+    wr_u64(&mut vis, VIS_EFFECT, 0)?;
     wr_f32(&mut vis, 0x58, 1.0)?;
     wr_f32(&mut vis, 0x5c, 1.0)?;
     wr_f32(&mut vis, 0x60, 0.0)?;
@@ -1276,6 +1282,17 @@ mod tests {
     }
 
     #[test]
+    fn real_romfs_the_hud_animations_have_the_hashes_the_game_gives_their_names() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        for ((name, hash), file) in [(crate::flair::hud::HUD_OWN_ANIM, "PaItemMenu_00.buil"), (crate::flair::hud::HUD_TOGGLE_ANIM, "SystemLoadList_00.buil")] {
+            let d: &[u8] = by_name(&es, file);
+            let da: Dict = read_dict(d, ANIM).unwrap();
+            assert_eq!(da.hashes[need(d, &da, name, "animation").unwrap()], hash, "{name}");
+        }
+    }
+
+    #[test]
     fn real_romfs_null_pane_and_visibility_anim_append_cleanly() {
         let Some(mut rf) = romfs() else { return };
         let raw: Vec<u8> = rf.read_zs(BLARC).unwrap();
@@ -1344,6 +1361,53 @@ mod tests {
             assert!(append_anim_target(src, anim, "N_ScaleR_00", MOVE_Y_TARGET, agony).is_err());
             assert!(append_anim_target(src, anim, like, MOVE_Y_TARGET, 0x1ff).is_err());
         }
+    }
+
+    fn drawing(d: &[u8], name: &str) -> (Vec<u8>, Vec<u8>) {
+        let view: PaneView = pane_view(d, name).unwrap();
+        let at: usize = read_dict(d, D0).unwrap().obj(view.idx).unwrap();
+        let mut pane: Vec<u8> = d[at..at + PANE_SZ].to_vec();
+        for index in [0x34..0x38, 0x3c..0x3e, 0x42..0x44] {
+            pane[index].fill(0);
+        }
+        let at: usize = read_dict(d, D1).unwrap().obj(view.vis as usize).unwrap();
+        let mut vis: Vec<u8> = d[at..at + 0x78].to_vec();
+        for word in vis.chunks_exact_mut(8) {
+            let v: u64 = u64::from_le_bytes(word.try_into().unwrap());
+            if (at as u64..at as u64 + 0x78).contains(&v) {
+                word.copy_from_slice(&(v - at as u64).to_le_bytes());
+            }
+        }
+        vis[0x14..0x18].fill(0);
+        (pane, vis)
+    }
+
+    #[test]
+    fn feat_a_pause_icon_is_drawn_like_a_play_icon() {
+        let Some(mut rf) = romfs() else { return };
+        let es: Vec<Entry> = sarc::parse(&rf.read_zs(BLARC).unwrap()).unwrap();
+        let icon = |file: &str, template: &'static str| -> (Vec<u8>, Vec<u8>) {
+            let cfg: PictureSpec = PictureSpec {
+                template,
+                name: "P_Icon_01",
+                hash: 0x196ea1ef5d79f285,
+                parent: 0,
+                ancestors: &[0],
+                pos: (12.0, -34.0),
+                wh: (90.0, 90.0),
+                tex: "SelectItemBase_00",
+                uv_scale: (0.25, 0.25),
+                uv_offset: (0.5, 0.5),
+                color_mode: 0x001c4bb1,
+            };
+            let out: Vec<u8> = append_picture(by_name(&es, file), &cfg).unwrap();
+            let (new, old): (Vec<u8>, Vec<u8>) = (drawing(&out, "P_Icon_01").1, drawing(&out, template).1);
+            assert_eq!(new[0x40..0x48], old[0x40..0x48], "{file}: the visual's own pointer at +0x40 is not the template's");
+            drawing(&out, "P_Icon_01")
+        };
+        let (play, pause): ((Vec<u8>, Vec<u8>), (Vec<u8>, Vec<u8>)) = (icon("PlayerStatus_00.buil", "P_SubItemBg_00"), icon("MenuOverlay_00.buil", "P_Icon_00"));
+        assert_eq!(pause.0, play.0, "pane");
+        assert_eq!(pause.1, play.1, "visual");
     }
 
     #[test]

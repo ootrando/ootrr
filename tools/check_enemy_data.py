@@ -2,7 +2,7 @@
 
     python tools/check_enemy_data.py [--data DIR] [--insanity]
 
-Checks data/enemy_kinds.json, data/enemy_placements.json and data/gates.json (each only if it
+Checks data/enemy_kinds.json, enemy_placements.json, enemy_points.json and gates.json (each only if it
 exists) against data/schemas/<name>.schema.json, then the cross references: a placement's kind is
 a kind, a custom kind's base is a kind, placement ids are unique, a gate attachment names a gate,
 a gate watches placements that exist, a kind that can be placed (may be drawn by the randomizer) has the
@@ -19,7 +19,7 @@ import os
 import re
 import sys
 
-FILES = ["enemy_kinds", "enemy_placements", "gates"]
+FILES = ["enemy_kinds", "enemy_placements", "enemy_points", "gates"]
 
 
 def load(path):
@@ -39,7 +39,7 @@ def is_type(v, t):
 
 
 def validate(v, s, root, where, out):
-    """The part of JSON Schema 2020-12 the three schemas use, so the check needs no package.
+    """The part of JSON Schema 2020-12 the schemas use, so the check needs no package.
     An unknown keyword is an error, so a schema can never ask for more than this checks."""
     known = {"$schema", "$defs", "title", "description", "$ref", "type", "enum", "const", "required", "properties", "additionalProperties",
              "propertyNames", "items", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum",

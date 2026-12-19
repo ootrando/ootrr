@@ -214,7 +214,14 @@ impl Tables {
     }
 }
 
-pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], base_of: Base, build: Build) -> Res<Made> {
+pub fn stage_with(
+    rf: &mut Romfs,
+    have: &dyn Fn(&str) -> Option<Vec<u8>>,
+    rst: &Rst,
+    classes: &[&str],
+    base_of: impl Fn(&str) -> Option<&'static str>,
+    build: impl Fn(&[Entry], &str, &str) -> Res<Vec<Entry>>,
+) -> Res<Made> {
     let mut m: Made = Made::default();
     let mut t: Tables = Tables::load(rf, have)?;
     for class in classes {

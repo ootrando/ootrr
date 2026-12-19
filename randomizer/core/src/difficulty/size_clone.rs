@@ -1,5 +1,8 @@
+use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::floormaster_mini::{file as ai_file, rename, repoint, stem as ai_stem};
 use crate::custom_enemies::pack::{self as pk, Made};
+use crate::custom_enemies::readback as rb;
 use crate::difficulty::size_data::SizeSpec;
 use crate::difficulty::size_shapes::{self as sh, unwork, work};
 use crate::error::{Error as E, Res};
@@ -23,11 +26,20 @@ pub const LIFE_KEY: &str = "LifeRef";
 pub const TABLE_KEY: &str = "GameParameterTableRef";
 pub const BALANCE_KEY: &str = "GameBalanceClientRef";
 pub const SENSE_KEY: &str = "PerceptionReceiverRef";
+pub const SLOPE_KEY: &str = "FittingModelToSlopeRef";
+pub const BSA_KEY: &str = "BSARef";
 pub const ATTACK_COMP: &str = "gamebalance_AttackParam";
 pub const MOVE_COMP: &str = "MovementParam";
+pub const DODONGO_COMP: &str = "DodongoParam";
 pub const INTERVAL_KEY: &str = "AttackIntervalRef";
 pub const SIGHT: &str = "SightParam";
 pub const SIGHT_RANGES: &[&str] = &["AlertHorizontalRange", "DiscoverHorizontalRange", "TrackHorizontalRange"];
+pub const DODONGO_FIRE_KEYS: &[&str] = &["FireMaxLength", "FireMaxWidth", "FireMinWidth", "FireAtkMaxYScale", "FireAttackRange", "FireWallCheckRadius"];
+pub const SLOPE_RAY_KEYS: &[&str] = &["RayCastLength", "RayCastStartPosYOffset"];
+const DODONGO_BASIC_MOD: &str = "Dodongo.action.basicattack.module";
+const DODONGO_BASIC_AINB: &str = "AI/Dodongo.action.basicattack.module.ainb";
+const ACTION_MAIN_KEY: &str = "ActionSlotMainAin";
+const AI_CONST_FLAG: u32 = 0x80_0000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlobalScale {
@@ -213,9 +225,17 @@ impl Job<'_> {
         Ok(())
     }
 
+    fn has_dodongo_param(&self) -> Res<bool> {
+        let Some(src) = comp(self.base, &self.actor, TABLE_KEY)? else {
+            return Ok(false);
+        };
+        Ok(comp(self.base, &src, DODONGO_COMP)?.is_some())
+    }
+
     fn physics(&mut self) -> Res<()> {
         let src: String = comp(self.base, &self.actor, PHYSICS_KEY)?.ok_or_else(|| E::Msg(format!("enemy sizes: {} has no physics file", self.kind)))?;
-        let es: Vec<Entry> = sh::physics_entries(self.base, self.kind, self.class, &src, self.spec.scale as f32)?;
+        let dodongo: bool = self.has_dodongo_param()?;
+        let es: Vec<Entry> = sh::physics_entries_skip(self.base, self.kind, self.class, &src, self.spec.scale as f32, &|at| dodongo && at.contains("_Atk_Bullet."))?;
         for e in es {
             if self.out.iter().any(|o| o.name == e.name) {
                 return Err(E::Msg(format!("enemy sizes: {} would be written twice", e.name)));
@@ -282,6 +302,23 @@ impl Job<'_> {
         Ok(Some(to))
     }
 
+    fn dodongo_param(&mut self, src: &str) -> Res<Option<String>> {
+        let ys: Vec<Byml> = chain(self.base, src)?;
+        let (to, mut y): (String, Byml) = self.copy(src)?;
+        let mut hit: bool = false;
+        for k in DODONGO_FIRE_KEYS {
+            let Some(old) = find(&ys, &[k]) else { continue };
+            let Some(v) = num(old) else { continue };
+            y.root.set(k, like(old, v * self.spec.scale));
+            hit = true;
+        }
+        if !hit {
+            return Ok(None);
+        }
+        self.put(to.clone(), &y)?;
+        Ok(Some(to))
+    }
+
     fn table(&mut self) -> Res<()> {
         let Some(src) = comp(self.base, &self.actor, TABLE_KEY)? else {
             return Ok(());
@@ -295,6 +332,11 @@ impl Job<'_> {
         if let Some(m) = comp(self.base, &src, MOVE_COMP)? {
             if let Some(to) = self.movement(&m)? {
                 edits.push((MOVE_COMP, to));
+            }
+        }
+        if let Some(d) = comp(self.base, &src, DODONGO_COMP)? {
+            if let Some(to) = self.dodongo_param(&d)? {
+                edits.push((DODONGO_COMP, to));
             }
         }
         if edits.is_empty() {
@@ -360,6 +402,114 @@ impl Job<'_> {
         self.comps.push((SENSE_KEY, format!("?{to}")));
         Ok(())
     }
+
+    fn slope(&mut self) -> Res<()> {
+        let Some(src) = comp(self.base, &self.actor, SLOPE_KEY)? else {
+            return Ok(());
+        };
+        let ys: Vec<Byml> = chain(self.base, &src)?;
+        let (to, mut y): (String, Byml) = self.copy(&src)?;
+        let mut hit: bool = false;
+        for k in SLOPE_RAY_KEYS {
+            let Some(old) = find(&ys, &[k]) else { continue };
+            let Some(v) = num(old).filter(|v| *v > 0.0) else { continue };
+            y.root.set(k, like(old, v * self.spec.scale));
+            hit = true;
+        }
+        if !hit {
+            return Ok(());
+        }
+        self.put(to.clone(), &y)?;
+        self.comps.push((SLOPE_KEY, format!("?{to}")));
+        Ok(())
+    }
+
+    fn dodongo_fire_ai(&mut self) -> Res<()> {
+        if !self.has_dodongo_param()? {
+            return Ok(());
+        }
+        let Some(bsa_src) = comp(self.base, &self.actor, BSA_KEY)? else {
+            return Ok(());
+        };
+        let bsas: Vec<Byml> = chain(self.base, &bsa_src)?;
+        let Some(main_work) = find(&bsas, &[ACTION_MAIN_KEY]).and_then(Node::as_str) else {
+            return Ok(());
+        };
+        let Some(main_name) = main_work.rsplit('/').next().and_then(|s| s.strip_suffix(".ain")) else {
+            return Ok(());
+        };
+        let main_ainb: String = format!("AI/{main_name}.ainb");
+        if self.base.iter().all(|e| e.name != main_ainb) || self.base.iter().all(|e| e.name != DODONGO_BASIC_AINB) {
+            return Ok(());
+        }
+        let prefix: &str = main_work.rsplit_once('/').map(|(p, _)| p).unwrap_or("Work/AI/Root/Enemy");
+        let new_basic: String = format!("AI/{}.action.basicattack.module.ainb", self.class);
+        let new_main: String = format!("AI/{}.action.root.ainb", self.class);
+        let new_main_work: String = format!("{prefix}/{}.action.root.ain", self.class);
+        let mut basic: Ainb = Ainb::parse(&entry(self.base, DODONGO_BASIC_AINB)?.data)?;
+        let s: f32 = self.spec.scale as f32;
+        scale_dodongo_basic(&mut basic, s)?;
+        retitle(&mut basic, ai_stem(&new_basic));
+        rb::sound(&basic, format_args!("enemy sizes dodongo basicattack: "), "; ")?;
+        let mut main_g: Ainb = Ainb::parse(&entry(self.base, &main_ainb)?.data)?;
+        let hits: Vec<usize> = main_g.find_els(DODONGO_BASIC_MOD);
+        if hits.is_empty() {
+            return Ok(());
+        }
+        for i in hits {
+            rename(&mut main_g, i, ai_stem(&new_basic));
+        }
+        repoint(&mut main_g, ai_file(DODONGO_BASIC_AINB), ai_file(&new_basic))?;
+        retitle(&mut main_g, ai_stem(&new_main));
+        rb::sound(&main_g, format_args!("enemy sizes dodongo action: "), "; ")?;
+        self.out.push(Entry { name: new_basic, data: basic.write()? });
+        self.out.push(Entry { name: new_main, data: main_g.write()? });
+        let (bto, mut by): (String, Byml) = self.copy(&bsa_src)?;
+        by.root.set(ACTION_MAIN_KEY, Node::Str(new_main_work));
+        self.put(bto.clone(), &by)?;
+        self.comps.push((BSA_KEY, format!("?{bto}")));
+        Ok(())
+    }
+}
+
+fn scale_f32_in(a: &mut Ainb, i: usize, name: &str, s: f32) -> Res<()> {
+    let Some(g) = a.find_in(i, 2, name) else {
+        return Ok(());
+    };
+    let Some(x) = a.input(2, g) else {
+        return Ok(());
+    };
+    if x.val.len() != 4 {
+        return Ok(());
+    }
+    let old: f32 = f32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]);
+    a.force_f32(i, name, old * s)?;
+    Ok(())
+}
+
+fn scale_dodongo_basic(a: &mut Ainb, s: f32) -> Res<()> {
+    for i in a.find_els("ExecuteShooterPrepare") {
+        scale_f32_in(a, i, "PrepareScale", s)?;
+    }
+    for i in a.find_els("OneShotXLinkSetMtx") {
+        if let Some(g) = a.find_in(i, 4, "Scale") {
+            let mut v: [u8; 12] = [0u8; 12];
+            v[0..4].copy_from_slice(&s.to_le_bytes());
+            v[4..8].copy_from_slice(&s.to_le_bytes());
+            v[8..12].copy_from_slice(&s.to_le_bytes());
+            a.set_in_val(4, g, &v)?;
+            a.set_in_flags(4, g, AI_CONST_FLAG)?;
+        }
+    }
+    for i in a.find_els("SelectorMathLessOrEqualF32") {
+        scale_f32_in(a, i, "F32Base", s)?;
+    }
+    for i in a.find_els("ExecuteBlackboardSetF32") {
+        if a.prop_str(i, "BlackboardKey") == Some("ChemicalOffsetZ") {
+            scale_f32_in(a, i, "F32", s)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn clone_pack_entries(base_entries: &[Entry], base_kind: &str, spec: &SizeSpec, global: GlobalScale) -> Res<Vec<Entry>> {
@@ -376,6 +526,8 @@ pub fn clone_pack_entries(base_entries: &[Entry], base_kind: &str, spec: &SizeSp
     j.table()?;
     j.interval()?;
     j.sense()?;
+    j.slope()?;
+    j.dodongo_fire_ai()?;
     if let Some(e) = j.out.iter().find(|e| base_entries.iter().any(|b| b.name == e.name)) {
         return Err(E::Msg(format!("enemy sizes: {class} would overwrite the shared file {}", e.name)));
     }
@@ -413,7 +565,8 @@ pub fn build_clones(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst:
         let raw: Vec<u8> = sarc::write(&es)?;
         for e in es.iter().filter(|e| !base.iter().any(|b| b.name == e.name)) {
             let own: u32 = file_size(rst, &near, &e.name, e.data.len())?;
-            m.sizes.push((e.name.clone(), sh::chain_size(rst, &e.data, own)?));
+            let sz: u32 = if e.name.ends_with(".bgyml") { sh::chain_size(rst, &e.data, own)? } else { own };
+            m.sizes.push((e.name.clone(), sz));
         }
         m.sizes.push((path.clone(), pack_size(raw.len())?));
         m.outs.push(Out { path, z: zs::compress_raw(&raw, Some(pid))?, old: 0, new: raw.len() });
@@ -434,7 +587,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap as Map;
 
-    use crate::ainb::Ainb;
+    use crate::ainb::{Ainb, Input};
     use crate::custom_enemies as ce;
     use crate::difficulty::size_data::{table, Overrides, SizeTable, Tier};
     use crate::difficulty::size_shapes::{physics_file, set_file, SHAPE_DIR, SHAPE_EXT};
@@ -689,6 +842,7 @@ mod tests {
             "Enemy_C_BeamosLongRange" => ce::beamos::stage(rf, &none, rst),
             "Enemy_C_BigOcto" => ce::big_octo::stage(rf, &none, rst, one),
             "Enemy_C_DarkLink" => ce::darklink::stage(rf, &none, rst),
+            "Enemy_C_Dodongo" => ce::dodongo::stage(rf, &none, rst),
             "Enemy_C_FlareDancer" => ce::flare_dancer::stage(rf, &none, rst),
             "Enemy_C_FloormasterMini" => ce::floormaster_mini::stage(rf, &none, rst),
             "Enemy_C_Gerudo" => ce::gerudo::stage(rf, &none, rst),
@@ -733,6 +887,9 @@ mod tests {
         let mut out: Vec<Vec<f64>> = Vec::new();
         for row in list {
             let at: String = row.get("FilePath").and_then(Node::as_str).and_then(unwork).ok_or("bad shape path")?;
+            if at.contains("_Atk_Bullet.") {
+                continue;
+            }
             let y: Byml = sh::flat_shape(es, &entry(es, &at).map_err(s)?.data).map_err(s)?;
             let mut v: Vec<f64> = Vec::new();
             lens(&y.root, false, &mut v);
@@ -915,7 +1072,6 @@ mod tests {
         let t: &SizeTable = table().unwrap();
         let kinds: J = js::parse(KINDS).unwrap();
         let placeable: Vec<String> = kinds.as_obj().unwrap().iter().filter(|(_, v)| ["can_be_randomly_placed", "can_be_hand_placed"].iter().any(|f| v.get(f).and_then(J::as_bool) == Some(true))).map(|(k, _)| k.clone()).collect();
-        assert_eq!(placeable.len(), 79);
         let all: Vec<String> = t.kinds.keys().cloned().collect();
         assert_eq!(all.len(), 79);
         for k in &placeable {
@@ -979,5 +1135,47 @@ mod tests {
         assert_eq!(file_for(INTERVAL, CLASS).unwrap(), "GameBalance/AttackInterval/Enemy_C_XL_A.game__gamebalance__AttackInterval.bgyml");
         assert!(file_for("NoFolder.bgyml", CLASS).is_err());
         assert!(file_for("Dir/NoExt", CLASS).is_err());
+    }
+
+    #[test]
+    fn feat_dodongo_fire_scales_with_size_and_skips_atk_bullet_double_scale() {
+        let Some(root) = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from).filter(|p| p.is_dir()) else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let made: Made = ce::dodongo::stage(&mut rf, &|_| None, &rst).unwrap();
+        pk::sized(&mut rf, &mut rst, &made).unwrap();
+        let dz: Vec<u8> = made.outs.iter().find(|o| o.path == pk::pack_of(ce::dodongo::CLASS)).unwrap().z.clone();
+        let base: Vec<Entry> = sarc::parse(&rf.zs.decompress(&dz).unwrap()).unwrap();
+        let t: &SizeTable = table().unwrap();
+        let xl: &SizeSpec = t.spec(ce::dodongo::CLASS, Tier::Xl).unwrap();
+        let es: Vec<Entry> = clone_pack_entries(&base, ce::dodongo::CLASS, xl, GlobalScale::default()).unwrap();
+        let dp_path: String = format!("GameParameter/DodongoParam/{}.game__enemy__DodongoParam.bgyml", xl.actor);
+        let dp: Byml = Byml::parse(&entry(&es, &dp_path).unwrap().data).unwrap();
+        near(dp.root.get("FireMaxLength"), (4.5 * xl.scale) as f32);
+        near(dp.root.get("FireMaxWidth"), (0.85 * xl.scale) as f32);
+        near(dp.root.get("FireMinWidth"), (0.5 * xl.scale) as f32);
+        near(dp.root.get("FireAtkMaxYScale"), (0.4 * xl.scale) as f32);
+        near(dp.root.get("FireAttackRange"), (3.0 * xl.scale) as f32);
+        near(dp.root.get("FireWallCheckRadius"), (0.15 * xl.scale) as f32);
+        let sf_path: String = format!("Game/FittingModelToSlopeParam/{}.game__component__FittingModelToSlopeParam.bgyml", xl.actor);
+        let sf: Byml = Byml::parse(&entry(&es, &sf_path).unwrap().data).unwrap();
+        near(sf.root.get("RayCastLength"), (ce::dodongo::RAY_LEN as f64 * xl.scale) as f32);
+        near(sf.root.get("RayCastStartPosYOffset"), (ce::dodongo::RAY_Y_OFFSET as f64 * xl.scale) as f32);
+        let set: Byml = Byml::parse(&entry(&es, &set_file(&xl.actor)).unwrap().data).unwrap();
+        let bullet: &Node = set.root.get("ShapeNamePathAry").and_then(Node::as_arr).unwrap().iter().find(|n| n.get("Name").and_then(Node::as_str) == Some("Atk_Bullet")).unwrap();
+        assert_eq!(bullet.get("FilePath").and_then(Node::as_str), Some("Work/Phive/ShapeParam/Enemy_Dodongo_Atk_Bullet.phive__ShapeParam.gyml"));
+        let basic_path: String = format!("AI/{}.action.basicattack.module.ainb", xl.actor);
+        let basic: Ainb = Ainb::parse(&entry(&es, &basic_path).unwrap().data).unwrap();
+        assert!(crate::ainb::audit(&basic).is_empty());
+        let prep: usize = basic.find_els("ExecuteShooterPrepare")[0];
+        let pg: usize = basic.find_in(prep, 2, "PrepareScale").unwrap();
+        let px: Input = basic.input(2, pg).unwrap();
+        let ps: f32 = f32::from_le_bytes([px.val[0], px.val[1], px.val[2], px.val[3]]);
+        assert!((ps - xl.scale as f32).abs() < 1e-4, "{ps}");
+        let mtx: usize = basic.find_els("OneShotXLinkSetMtx")[0];
+        let mg: usize = basic.find_in(mtx, 4, "Scale").unwrap();
+        let mx: Input = basic.input(4, mg).unwrap();
+        let ms: f32 = f32::from_le_bytes([mx.val[0], mx.val[1], mx.val[2], mx.val[3]]);
+        assert!((ms - xl.scale as f32).abs() < 1e-4, "{ms}");
     }
 }

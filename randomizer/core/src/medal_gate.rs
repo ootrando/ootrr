@@ -51,7 +51,6 @@ pub const MEDALLION_ITEMS: [&str; 6] = [
 pub const STONE_ITEMS: [&str; 3] = ["IsGet.Item_Stone_Forest", "IsGet.Item_Stone_Fire", "IsGet.Item_Stone_Water"];
 pub const COUNTS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 pub const LACS_MEDALLIONS: &str = "lacs_medallions";
-pub const LACS_STONES: &str = "lacs_stones";
 pub const LACS_MEDALLIONS_VALUE: &str = "lacs_medallions";
 pub const LACS_MEDALLIONS_NUM: u16 = 160;
 
@@ -185,18 +184,18 @@ pub fn read_lacs(s: &crate::settings::Settings, ganon: crate::slice::support::Ke
 }
 
 /// Logic settings for the Light Arrows cutscene when it waits for n dungeon rewards.
-pub fn lacs_logic(n: u8) -> [(&'static str, &'static str); 2] {
+pub fn lacs_logic(n: u8) -> Res<[(&'static str, &'static str); 2]> {
     lacs_goal_logic(Goal::Rewards(n))
 }
 
-pub fn lacs_goal_logic(g: Goal) -> [(&'static str, &'static str); 2] {
+pub fn lacs_goal_logic(g: Goal) -> Res<[(&'static str, &'static str); 2]> {
     let key: &str = match g {
         Goal::Rewards(_) => LACS_REWARDS,
         Goal::Medallions(_) => LACS_MEDALLIONS,
-        Goal::Stones(_) => LACS_STONES,
         Goal::TriforceBridge(_) | Goal::TriforceLacs(_) => crate::triforce::LACS_COUNT,
+        Goal::Stones(_) => return Err(Error::Msg(format!("medal gate: the Light Arrows Cutscene has no {} goal", g.kind()))),
     };
-    [(LACS_SETTING, g.kind()), (key, g.count())]
+    Ok([(LACS_SETTING, g.kind()), (key, g.count())])
 }
 
 /// Postfix terms for "at least k of these flags". None stands for always true (k is 0).
@@ -772,10 +771,18 @@ mod tests {
     }
 
     #[test]
+    fn the_light_arrows_cutscene_refuses_a_spiritual_stones_goal() {
+        let e: String = lacs_goal_logic(Goal::Stones(2)).unwrap_err().to_string();
+        assert!(e.contains("Light Arrows Cutscene") && e.contains("stones"), "{e}");
+        assert!(lacs_goal_logic(Goal::Medallions(2)).is_ok());
+        assert!(lacs_goal_logic(Goal::Rewards(2)).is_ok());
+    }
+
+    #[test]
     fn with_the_count_the_logic_needs_that_many_rewards_and_not_shadow_and_spirit() {
         let d: Data = Data::load().unwrap();
-        let three: World = world_with(&d, &lacs_logic(3)).unwrap();
-        let nine: World = world_with(&d, &lacs_logic(9)).unwrap();
+        let three: World = world_with(&d, &lacs_logic(3).unwrap()).unwrap();
+        let nine: World = world_with(&d, &lacs_logic(9).unwrap()).unwrap();
         assert!(reach(&three, &without(&three, &["Shadow Medallion", "Spirit Medallion"]), &[], LACS));
         assert!(!reach(&nine, &without(&nine, &["Shadow Medallion"]), &[], LACS));
         assert!(reach(&nine, &without(&nine, &[]), &[], LACS));

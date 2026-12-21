@@ -352,7 +352,7 @@ impl Plan {
             out.push((crate::grotto_shuffle::LOGIC_KEY, "true"));
         }
         if let Some(n) = self.lacs {
-            out.extend(crate::medal_gate::lacs_goal_logic(n));
+            out.extend(crate::medal_gate::lacs_goal_logic(n).into_iter().flatten());
         }
         if let Some(n) = self.rainbow {
             out.extend(crate::rainbow_bridge::logic(n));
@@ -467,6 +467,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let silver: bool = crate::slice::silver::mode(s, chests, qol.navi, &mut bad);
     let souls: crate::boss_souls::Mode = crate::boss_souls::mode(s, qol.navi, &mut bad);
     let lacs: Option<crate::medal_gate::Goal> = crate::medal_gate::read_lacs(s, keys.ganon, &mut bad);
+    if let Some(g) = lacs {
+        crate::medal_gate::lacs_goal_logic(g)?;
+    }
     let rainbow: Option<crate::medal_gate::Goal> = crate::rainbow_bridge::read(s, &mut bad);
     let mut triforce: Option<crate::triforce::Hunt> = crate::triforce::read(s, &mut bad);
     match triforce.as_mut() {
@@ -645,8 +648,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     if let Some(h) = triforce {
         notes.push(h.note());
     }
-    if rainbow.is_some() {
-        notes.push(crate::rainbow_bridge::note(s).to_string());
+    if let Some(g) = rainbow {
+        notes.push(crate::rainbow_bridge::note(s, g));
     }
     notes.extend(door.notes());
     notes.push(crate::bombchu_open::NOTE.to_string());
@@ -851,12 +854,12 @@ mod tests {
         let mut s: Settings = Settings::default();
         s.set("shuffle_scrubs", Value::s("low")).unwrap();
         s.set("shuffle_smallkeys", Value::s("remove")).unwrap();
-        s.set("bridge", Value::s("stones")).unwrap();
+        s.set("bridge", Value::s("tokens")).unwrap();
         s.set("starting_hearts", Value::Int(5)).unwrap();
         let e: String = plan(&s).err().unwrap().to_string();
         assert!(e.contains("shuffle_scrubs is low"));
         assert!(e.contains("shuffle_smallkeys is remove"));
-        assert!(e.contains("bridge is stones"));
+        assert!(e.contains("bridge is tokens"));
         assert!(!e.contains("starting_hearts"));
     }
 
@@ -866,18 +869,21 @@ mod tests {
         s.set(crate::rainbow_bridge::SETTING, Value::s(crate::rainbow_bridge::OPEN)).unwrap();
         let p: Plan = plan(&s).unwrap();
         assert!(p.notes.iter().any(|n| n == crate::rainbow_bridge::OPEN_NOTE));
-        assert!(!p.notes.iter().any(|n| n == crate::rainbow_bridge::NOTE));
-        let cases: [(&str, &str, i64); 3] = [
+        assert!(!p.notes.iter().any(|n| *n == crate::rainbow_bridge::goal_note(crate::medal_gate::Goal::Rewards(0))));
+        let cases: [(&str, &str, i64); 5] = [
             (crate::rainbow_bridge::VALUE, crate::rainbow_bridge::REWARDS, 3),
             (crate::rainbow_bridge::VALUE, crate::rainbow_bridge::REWARDS, 0),
             (crate::rainbow_bridge::MEDALLIONS_VALUE, crate::rainbow_bridge::MEDALLIONS, 0),
+            (crate::rainbow_bridge::STONES_VALUE, crate::rainbow_bridge::STONES, 0),
+            (crate::rainbow_bridge::STONES_VALUE, crate::rainbow_bridge::STONES, 3),
         ];
         for (v, k, n) in cases {
             let mut t: Settings = Settings::default();
             t.set(crate::rainbow_bridge::SETTING, Value::s(v)).unwrap();
             t.set(k, Value::Int(n)).unwrap();
             let q: Plan = plan(&t).unwrap();
-            assert!(q.notes.iter().any(|x| x == crate::rainbow_bridge::NOTE), "{v} {n}");
+            let g: crate::medal_gate::Goal = q.rainbow.unwrap();
+            assert!(q.notes.iter().any(|x| *x == crate::rainbow_bridge::goal_note(g)), "{v} {n}");
             assert!(!q.notes.iter().any(|x| x == crate::rainbow_bridge::OPEN_NOTE), "{v} {n}");
         }
     }

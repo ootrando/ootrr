@@ -136,7 +136,7 @@ const RAINBOW_BRIDGE: View = View {
     opts: &[
         yes("Vanilla", "vanilla"),
         yes("Always open", "open"),
-        broken("Stones", "stones"),
+        yes("Spiritual Stones", "stones"),
         yes("Medallions", "medallions"),
         yes("Dungeon rewards", "dungeons"),
         missing("Dungeons"),
@@ -270,7 +270,7 @@ const WIN_CONDITION_PICK: View = View {
     ],
 };
 
-const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - Defeat Bongo Bongo and Twinrova.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult.\n\nStones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
+const RAINBOW_BRIDGE_TIP: &str = "What opens the Rainbow Bridge to Ganon's Castle.\n\nVanilla - Defeat Bongo Bongo and Twinrova.\n\nAlways open - Nothing. The bridge appears when you walk up to it as an adult.\n\nSpiritual Stones - The set number of Spiritual Stones.\n\nMedallions - The set number of Medallions.\n\nDungeon rewards - The set number of Stones and Medallions together.\n\nDungeons - The set number of cleared dungeons (step into the blue warp).\n\nTokens - The set number of Skulltula tokens.";
 
 
 const MAPS: View = View {
@@ -479,10 +479,10 @@ const GANONS_CASTLE: PortSection = port(
     "Ganon's Castle",
     &[
         Entry::View(&RAINBOW_BRIDGE),
+        Entry::Plain("bridge_stones"),
         Entry::Plain("bridge_rewards"),
         Entry::Plain("bridge_medallions"),
         Entry::Plain(crate::triforce::BRIDGE_COUNT),
-        Entry::Hidden("bridge_stones"),
         Entry::Hidden("bridge_tokens"),
         Entry::Hidden("bridge_hearts"),
         Entry::View(&TRIALS),
@@ -1142,13 +1142,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_rainbow_bridge_always_open_choice_is_live_and_stones_and_tokens_are_not() {
-        let o: &Opt = RAINBOW_BRIDGE.opts.iter().find(|o| o.label == "Always open").unwrap();
-        assert!(o.live);
-        assert_eq!(o.ours, "open");
-        for l in ["Stones", "Tokens"] {
-            assert!(!RAINBOW_BRIDGE.opts.iter().find(|o| o.label == l).unwrap().live, "{l}");
+    fn the_rainbow_bridge_always_open_and_stones_choices_are_live_and_tokens_is_not() {
+        for (l, v) in [("Always open", "open"), ("Spiritual Stones", "stones")] {
+            let o: &Opt = RAINBOW_BRIDGE.opts.iter().find(|o| o.label == l).unwrap();
+            assert!(o.live, "{l}");
+            assert_eq!(o.ours, v);
         }
+        assert!(!RAINBOW_BRIDGE.opts.iter().find(|o| o.label == "Tokens").unwrap().live);
     }
 
     #[test]

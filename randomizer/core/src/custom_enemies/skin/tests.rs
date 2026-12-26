@@ -331,7 +331,7 @@ fn feat_a_copy_already_made_in_this_run_is_taken_and_the_refusal_names_the_enemy
 
 #[test]
 fn feat_the_build_report_names_each_enemy_with_its_skins_painted_and_glow_strengths_changed() {
-    let c: Count = Count { blocks: 1000, changed: 0, skipped: 9 };
+    let c: Count = Count { blocks: 1000, changed: 0, skipped: 9, ..Count::default() };
     let cases: [(usize, usize, &str); 4] = [
         (1, 1, "Enemy_C_Anubis wears Test: 1 skin painted, 0.9% of its blocks could not be painted; 1 glow strength changed"),
         (2, 0, "Enemy_C_Anubis wears Test: 2 skins painted, 0.9% of its blocks could not be painted"),

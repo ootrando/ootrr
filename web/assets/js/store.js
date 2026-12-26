@@ -135,6 +135,10 @@ function old_picks(o) {
   return out;
 }
 
+export function color_locked(cos, part) {
+  return cos.locks?.[part.id] ?? !!part.default_locked;
+}
+
 export function restore_colors(o) {
   const cos = state.cosmetic;
   const known = new Set(((state.info && state.info.color_parts) || []).map((p) => p.id));
@@ -148,21 +152,29 @@ export function restore_colors(o) {
   cos.reroll = o.reroll;
   cos.style = o.style === "shared" ? "shared" : "random";
   if (o.parts && typeof o.parts === "object") {
-    for (const [k, v] of Object.entries(o.parts).slice(0, 64)) if (known.has(k) && typeof v === "string" && PICK.test(v)) cos.parts[k] = v;
+    for (const [k, v] of Object.entries(o.parts).slice(0, known.size)) if (known.has(k) && typeof v === "string" && PICK.test(v)) cos.parts[k] = v;
   }
   if (o.locks && typeof o.locks === "object") {
-    for (const [k, v] of Object.entries(o.locks).slice(0, 64)) if (known.has(k) && v === true) cos.locks[k] = true;
+    for (const [k, v] of Object.entries(o.locks).slice(0, known.size)) if (known.has(k) && typeof v === "boolean") cos.locks[k] = v;
   }
 }
 
 export function color_request(cos) {
   const parts = cos.parts || {};
   const out = {};
+  const available = (state.info && state.info.color_parts) || [];
   if (cos.reroll) {
-    for (const [k, v] of Object.entries(cos.locks || {})) if (v) out[k] = parts[k] || "original";
+    for (const p of available) {
+      if (color_locked(cos, p)) {
+        if (parts[p.id] || !p.default_locked) out[p.id] = parts[p.id] || "original";
+      } else if (p.default_locked) out[p.id] = "random";
+    }
     return { colors: cos.style === "shared" ? "shared" : "random", color_parts: out };
   }
-  for (const [k, v] of Object.entries(parts)) if (PICK.test(v)) out[k] = v;
+  for (const p of available) {
+    const pick = parts[p.id];
+    if (PICK.test(pick || "")) out[p.id] = pick;
+  }
   return { colors: Object.keys(out).length ? "custom" : "off", color_parts: out };
 }
 

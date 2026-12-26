@@ -100,7 +100,8 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
     if jobs.running() > 0 || ap_build::running() {
         return Err(Fail::new(409, "Another build is running. Wait for it to finish, then build again."));
     }
-    let cos: Cosmetics = api_build::cosmetics(b)?;
+    let mut cos: Cosmetics = api_build::cosmetics(b)?;
+    let container_picks: ootrr_core::colors::Picks = cos.container_picks();
     let s: Settings = Settings::decode(&p.settings).map_err(|e| refuse(&format!("Patch file: {e}")))?.settings;
     api_build::check_battle_music(&cos, &s)?;
     let title: bool = cos.title;
@@ -134,7 +135,7 @@ pub fn build(jobs: &Arc<Jobs>, b: &Json) -> Hr<Json> {
             }
         }
         c.begin("Check the world with OOTRR's logic and build the mod");
-        let (mut built, s) = match ap_build::build_with(&p, &romfs, &pl.load, &pl.name, pl.host, flair) {
+        let (mut built, s) = match ap_build::build_colored(&p, &romfs, &pl.load, &pl.name, pl.host, flair, &container_picks) {
             Ok(x) => x,
             Err(e) => return fail(c, &e.to_string()),
         };

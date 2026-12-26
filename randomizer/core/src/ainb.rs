@@ -8,6 +8,7 @@ mod node;
 mod param;
 mod pool;
 mod rd;
+pub mod scene;
 pub mod show;
 pub mod start;
 mod tab;

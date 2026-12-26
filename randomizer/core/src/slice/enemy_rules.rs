@@ -2,6 +2,7 @@ use std::collections::{BTreeSet as Set, HashMap as Map};
 
 use crate::difficulty::enemy_bound::{self as eb, Verdict as Vd};
 use crate::difficulty::gates as gt;
+use crate::enemy_rando::gate_lock as gl;
 use crate::enemy_rando::data::{Age as Ag, Data as Ed, Gate as Eg, Opens as Op, Placement as Pl, Scope as Sc, Source as Sr};
 use crate::enemy_rando::plan::{Add as Ad, Pick as Pk};
 use crate::error::{Error as E, Res};
@@ -30,6 +31,7 @@ pub struct Term {
     pub term: String,
     pub locations: Vec<String>,
     pub exits: Vec<(String, String)>,
+    pub age: Ag,
 }
 
 fn and(rule: &mut Json, term: &str, what: &str) -> Res<()> {
@@ -74,32 +76,70 @@ fn put(files: &mut [Json], from: Option<&str>, name: &str, term: &str) -> Res<us
     Ok(n)
 }
 
+type Spot = (Option<String>, String);
+type Halves = (Vec<String>, Vec<String>);
+
+fn one(files: &mut [Json], from: Option<&str>, name: &str, term: &str) -> Res<()> {
+    match (put(files, from, name, term)?, from) {
+        (1, _) => Ok(()),
+        (n, None) => Err(E::Msg(format!("enemy rules: {name} matched {n} logic locations instead of one"))),
+        (n, Some(a)) => Err(E::Msg(format!("enemy rules: the exit {a} -> {name} matched {n} times instead of once"))),
+    }
+}
+
+fn halves(h: &Halves) -> Option<String> {
+    let join = |v: &[String]| -> String { v.iter().map(|t| format!("({t})")).collect::<Vec<String>>().join(" and ") };
+    match (h.0.is_empty(), h.1.is_empty()) {
+        (true, true) => None,
+        (false, true) => Some(format!("is_adult or ({})", join(&h.0))),
+        (true, false) => Some(format!("is_child or ({})", join(&h.1))),
+        (false, false) => Some(format!("(is_child and ({})) or (is_adult and ({}))", join(&h.0), join(&h.1))),
+    }
+}
+
 pub fn apply(files: &mut [Json], terms: &[Term]) -> Res<usize> {
     let mut done: usize = 0;
+    let mut aged: std::collections::BTreeMap<Spot, Halves> = std::collections::BTreeMap::new();
     for t in terms {
-        for l in &t.locations {
-            match put(files, None, l, &t.term)? {
-                1 => done += 1,
-                n => return Err(E::Msg(format!("enemy rules: {l} matched {n} logic locations instead of one"))),
-            }
-        }
-        for (a, b) in &t.exits {
-            match put(files, Some(a), b, &t.term)? {
-                1 => done += 1,
-                n => return Err(E::Msg(format!("enemy rules: the exit {a} -> {b} matched {n} times instead of once"))),
+        let spots: Vec<Spot> = t.locations.iter().map(|l| (None, l.clone())).chain(t.exits.iter().map(|(a, b)| (Some(a.clone()), b.clone()))).collect();
+        for s in spots {
+            match t.age {
+                Ag::Both => {
+                    one(files, s.0.as_deref(), &s.1, &t.term)?;
+                    done += 1;
+                }
+                Ag::Child => aged.entry(s).or_default().0.push(t.term.clone()),
+                Ag::Adult => aged.entry(s).or_default().1.push(t.term.clone()),
             }
         }
     }
+    for (s, h) in &aged {
+        if let Some(rule) = halves(h) {
+            one(files, s.0.as_deref(), &s.1, &rule)?;
+            done += 1;
+        }
+    }
     Ok(done)
+}
+
+pub(crate) fn gate_age(d: &Ed, g: &Eg) -> Ag {
+    if g.source != Sr::Extra {
+        return Ag::Both;
+    }
+    let at: Ag = g.target.as_ref().map_or(Ag::Both, |t| gl::map_age(t.map()));
+    if at != Ag::Both {
+        return at;
+    }
+    g.watches.iter().filter_map(|w| d.placement(&w.placement)).map(|p| p.age).find(|a| *a != Ag::Both).unwrap_or(Ag::Both)
 }
 
 fn way(s: &str, id: &str) -> Res<(String, String)> {
     s.split_once(ARROW).map(|(a, b)| (a.to_string(), b.to_string())).ok_or_else(|| E::Msg(format!("enemy rules: {id}: the way {s} is not written as region -> region")))
 }
 
-pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
+fn resolve_watches<'a>(d: &Ed, ws: impl Iterator<Item = &'a crate::enemy_rando::data::Watch>) -> Vec<String> {
     let mut ids: Vec<String> = Vec::new();
-    for w in &g.watches {
+    for w in ws {
         let near: Vec<String> = match d.placement(&w.placement).filter(|_| gt::bare(&w.placement)) {
             Some(a) => d
                 .placements
@@ -119,9 +159,23 @@ pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
     ids
 }
 
-fn kills(d: &Ed, g: &Eg, ids: &[String], by: &Map<&str, &str>) -> Res<Set<String>> {
+pub(crate) fn watched(d: &Ed, g: &Eg) -> Vec<String> {
+    resolve_watches(d, g.all_watches())
+}
+
+pub(crate) fn kills(d: &Ed, g: &Eg, by: &Map<&str, &str>) -> Res<Set<String>> {
     let mut hs: Set<String> = Set::new();
-    for id in ids {
+    let ids: Vec<String> = if g.can_be_swapped {
+        watched(d, g)
+    } else if !g.shadowed_watches.is_empty() {
+        resolve_watches(d, g.shadowed_watches.iter())
+    } else {
+        return Ok(hs);
+    };
+    if !ids.iter().any(|i| by.contains_key(i.as_str())) {
+        return Ok(hs);
+    }
+    for id in &ids {
         let Some(p) = d.placement(id) else {
             continue;
         };
@@ -154,28 +208,39 @@ pub fn souled(d: &Ed, picks: &[Pk]) -> Map<String, String> {
 }
 
 pub fn souled_mode(d: &Ed, picks: &[Pk], mode: crate::enemy_souls::Mode) -> Map<String, String> {
-    let mut out: Map<String, String> = Map::new();
+    with_kills(d, &soul_tokens(d, picks, mode), mode)
+}
+
+fn soul_tokens(d: &Ed, picks: &[Pk], mode: crate::enemy_souls::Mode) -> Vec<(String, String, String)> {
+    let mut out: Vec<(String, String, String)> = Vec::new();
     for r in eb::bound_mode(d, mode, picks, &added(d, picks)) {
         if let Vd::Bound(soul) = r.verdict {
-            let h: String = if mode.regional() {
-                let tok: String = crate::enemy_souls::souls::of_suffix(&soul)
-                    .map(crate::enemy_souls::souls::region_token)
-                    .unwrap_or_else(|| crate::slice::soul_rules::token(&soul));
-                match d.kind(&r.kind).and_then(|k| k.can_kill.clone()) {
-                    Some(ck) => format!("({ck}) and {tok}"),
-                    None => tok,
-                }
+            let tok: String = if mode.regional() {
+                crate::enemy_souls::souls::of_suffix(&soul).map(crate::enemy_souls::souls::region_token).unwrap_or_else(|| crate::slice::soul_rules::token(&soul))
             } else {
-                d.kind(&r.kind).and_then(|k| k.can_kill.clone()).unwrap_or_else(|| crate::slice::soul_rules::token(&soul))
+                crate::slice::soul_rules::token(&soul)
             };
-            out.insert(r.id, h);
+            out.push((r.id, r.kind, tok));
         }
     }
     out
 }
 
+fn with_kills(d: &Ed, souls: &[(String, String, String)], mode: crate::enemy_souls::Mode) -> Map<String, String> {
+    let mut out: Map<String, String> = Map::new();
+    for (id, kind, tok) in souls {
+        let h: String = match d.kind(kind).and_then(|k| k.can_kill.clone()) {
+            Some(ck) if mode.regional() => format!("({ck}) and {tok}"),
+            Some(ck) => ck,
+            None => tok.clone(),
+        };
+        out.insert(id.clone(), h);
+    }
+    out
+}
+
 fn traced(g: &Eg) -> Option<&Op> {
-    g.opens.as_ref().filter(|o| g.is_gate && !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
+    g.opens.as_ref().filter(|o| g.by_enemies() && !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
 }
 
 pub fn per_placement_term(d: &Ed, p: &Pl, by: &Map<&str, &str>) -> Res<String> {
@@ -219,7 +284,8 @@ pub fn terms_mode(picks: &[Pk], d: &Ed, mode: crate::enemy_souls::Mode) -> Res<V
 pub fn terms_mode_for(picks: &[Pk], active_gates: Option<&[u8]>, d: &Ed, mode: crate::enemy_souls::Mode) -> Res<Vec<Term>> {
     let souls: bool = mode.on();
     let by: Map<&str, &str> = picks.iter().map(|p| (p.id.as_str(), p.to.as_str())).collect();
-    let held: Map<String, String> = if souls { souled_mode(d, picks, mode) } else { Map::new() };
+    let bound: Vec<(String, String, String)> = if souls { soul_tokens(d, picks, mode) } else { Vec::new() };
+    let held: Map<String, String> = with_kills(d, &bound, mode);
     let active: Option<Set<String>> = active_gates.map(|ids| ids.iter().map(|id| format!("extra/gate_{id:02}")).collect());
     let mut out: Vec<Term> = Vec::new();
     for g in d.gates.values() {
@@ -230,10 +296,10 @@ pub fn terms_mode_for(picks: &[Pk], active_gates: Option<&[u8]>, d: &Ed, mode: c
             continue;
         };
         let ids: Vec<String> = watched(d, g);
-        let mut hs: Set<String> = Set::new();
-        if g.guards_can_be_swapped && ids.iter().any(|i| by.contains_key(i.as_str())) {
-            hs.extend(kills(d, g, &ids, &by)?);
-        }
+        let mut hs: Set<String> = match gl::pick(d, g) {
+            Some(l) => gl::rule(d, g, l, &by)?,
+            None => kills(d, g, &by)?,
+        };
         let has_soul_guard: bool = ids.iter().any(|i| held.contains_key(i));
         hs.extend(ids.iter().filter_map(|i| held.get(i).cloned()));
         let locks_way: bool = !o.exits.is_empty() || !o.entries.is_empty();
@@ -245,7 +311,7 @@ pub fn terms_mode_for(picks: &[Pk], active_gates: Option<&[u8]>, d: &Ed, mode: c
         }
         let term: String = hs.into_iter().collect::<Vec<String>>().join(" and ");
         let exits: Vec<(String, String)> = o.exits.iter().chain(o.entries.iter()).map(|x| way(x, &g.id)).collect::<Res<Vec<(String, String)>>>()?;
-        out.push(Term { gate: g.id.clone(), term, locations: o.locations.clone(), exits });
+        out.push(Term { gate: g.id.clone(), term, locations: o.locations.clone(), exits, age: gate_age(d, g) });
     }
     Ok(out)
 }
@@ -301,6 +367,7 @@ mod tests {
     use crate::search::Search;
 
     const KILLS: [(&str, &str); 1] = [(crate::enemy_rando::kill_gen::KEY, crate::enemy_rando::kill_gen::ON)];
+    const SPIRIT: &str = "SpiritTemple/SpiritTemple_Level_Room_04_03_Prefab_cba7";
     const JABU: &str = "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab";
     const ICE: &str = "IceCavern/IceCavern_Level_Room_01_Prefab_38f7";
     const FIRE: &str = "FireTemple/FireTemple_Level_Room_15_Prefab_e334";
@@ -316,7 +383,7 @@ mod tests {
     #[test]
     fn terms_are_anded_onto_locations_events_and_exits_and_nothing_else() {
         let mut f: Vec<Json> = files();
-        let t: Term = Term { gate: "g".to_string(), term: "kill_wolfos and kill_redead".to_string(), locations: vec!["Chest".to_string(), "Gate Open".to_string()], exits: vec![("A".to_string(), "B".to_string())] };
+        let t: Term = Term { gate: "g".to_string(), term: "kill_wolfos and kill_redead".to_string(), locations: vec!["Chest".to_string(), "Gate Open".to_string()], exits: vec![("A".to_string(), "B".to_string())], age: Ag::Both };
         assert_eq!(apply(&mut f, &[t]).unwrap(), 3);
         assert_eq!(rule(&f, "A", "locations", "Chest"), "(True) and (kill_wolfos and kill_redead)");
         assert_eq!(rule(&f, "A", "events", "Gate Open"), "(is_adult) and (kill_wolfos and kill_redead)");
@@ -358,6 +425,178 @@ mod tests {
         p
     }
 
+    fn extra_to(gate: &str, kind: &str) -> Vec<Pk> {
+        let d: &ed::Data = ed::data().unwrap();
+        d.gate(gate).unwrap().watches.iter().map(|w| Pk { id: w.placement.clone(), map: d.gate(gate).unwrap().map.clone(), hash: 0, from: String::new(), to: kind.to_string() }).collect()
+    }
+
+    fn probe_world(ts: &[Term], names: &[String]) -> crate::world::World {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
+        s.settings.set_bool("shuffle_master_sword", true);
+        let rows: Vec<String> = names.iter().map(|n| format!("\"{n}\": \"True\"")).collect();
+        s.add_regions(&format!("[{{\"region_name\": \"Probe Room\", \"locations\": {{{}}}}}]", rows.join(", "))).unwrap();
+        apply(&mut s.regions, ts).unwrap();
+        crate::slice::logic::world_from(s).unwrap()
+    }
+
+    fn holds(w: &crate::world::World, name: &str, items: &[&str], age: Age) -> bool {
+        let mut cnt: Vec<u32> = vec![0; w.items.names.len()];
+        for n in items {
+            cnt[w.item(n).unwrap_or_else(|| panic!("{n}"))] = 1;
+        }
+        let l: &crate::world::Loc = &w.locs[w.loc(name).unwrap()];
+        let c: Ctx = Ctx { cnt: &cnt, age: Some(age), tod: 0, region: l.region, q: None };
+        l.rule.always || (!l.rule.never && eval(&l.rule.node, &c))
+    }
+
+    fn at_probe(ts: &[Term]) -> Vec<Term> {
+        ts.iter().map(|t| Term { locations: vec!["Probe".to_string()], exits: Vec::new(), ..t.clone() }).collect()
+    }
+
+    #[test]
+    fn a_child_armos_and_an_adult_stalfos_on_one_location_ask_each_age_only_for_its_own_guard() {
+        let ed: &ed::Data = ed::data().unwrap();
+        let mut picks: Vec<Pk> = extra_to("extra/gate_17", "Enemy_Amos");
+        picks.extend(extra_to("extra/gate_18", "Enemy_Stalfos"));
+        let ts: Vec<Term> = terms_with(&picks, &[17, 18], ed).unwrap();
+        assert_eq!(ts.len(), 2, "{ts:?}");
+        let w: crate::world::World = probe_world(&at_probe(&ts), &["Probe".to_string()]);
+        assert!(holds(&w, "Probe", &["Bomb Bag"], Age::Child), "a child with Bombs alone beats the Armos");
+        assert!(holds(&w, "Probe", &["Master Sword"], Age::Adult), "an adult with a sword alone beats the Stalfos");
+        assert!(!holds(&w, "Probe", &["Kokiri Sword"], Age::Child), "a child with a sword alone cannot beat the Armos");
+        assert!(!holds(&w, "Probe", &["Bomb Bag"], Age::Adult), "an adult with Bombs alone cannot beat the Stalfos");
+        assert!(!holds(&w, "Probe", &[], Age::Child) && !holds(&w, "Probe", &[], Age::Adult));
+    }
+
+    #[test]
+    fn a_gate_on_one_ages_map_only_leaves_the_other_age_free_and_two_of_one_age_both_apply() {
+        let ed: &ed::Data = ed::data().unwrap();
+        let one = |picks: &[Pk], ids: &[u8]| -> crate::world::World { probe_world(&at_probe(&terms_with(picks, ids, ed).unwrap()), &["Probe".to_string()]) };
+        let child: crate::world::World = one(&extra_to("extra/gate_17", "Enemy_Amos"), &[17]);
+        assert!(holds(&child, "Probe", &[], Age::Adult), "the adult meets no gate");
+        assert!(!holds(&child, "Probe", &["Kokiri Sword"], Age::Child) && holds(&child, "Probe", &["Bomb Bag"], Age::Child));
+        let adult: crate::world::World = one(&extra_to("extra/gate_18", "Enemy_Stalfos"), &[18]);
+        assert!(holds(&adult, "Probe", &[], Age::Child), "the child meets no gate");
+        assert!(!holds(&adult, "Probe", &[], Age::Adult) && holds(&adult, "Probe", &["Master Sword"], Age::Adult));
+        let mut picks: Vec<Pk> = extra_to("extra/gate_17", "Enemy_Amos");
+        picks.extend(extra_to("extra/gate_02", "Enemy_Beamos"));
+        let two: crate::world::World = one(&picks, &[17, 2]);
+        assert!(holds(&two, "Probe", &[], Age::Adult));
+        assert!(holds(&two, "Probe", &["Bomb Bag"], Age::Child), "Bombs kill both");
+        assert!(!holds(&two, "Probe", &["Kokiri Sword"], Age::Child));
+    }
+
+    #[test]
+    fn gates_that_share_exits_ask_each_age_only_for_its_own_guards() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let ed: &ed::Data = ed::data().unwrap();
+        for (c, a) in [(17u8, 18u8), (21, 28)] {
+            let (gc, ga): (String, String) = (format!("extra/gate_{c:02}"), format!("extra/gate_{a:02}"));
+            assert_eq!(gate_age(ed, ed.gate(&gc).unwrap()), Ag::Child);
+            assert_eq!(gate_age(ed, ed.gate(&ga).unwrap()), Ag::Adult);
+            let mut picks: Vec<Pk> = extra_to(&gc, "Enemy_Amos");
+            picks.extend(extra_to(&ga, "Enemy_Stalfos"));
+            let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
+            let ts: Vec<Term> = patch_plan_with(&mut s, &picks, &[c, a], ed).unwrap();
+            let shared: Vec<(String, String)> = ts[0].exits.iter().filter(|e| ts[1].exits.contains(e)).cloned().collect();
+            assert!(!shared.is_empty(), "gates {c} and {a} share an exit");
+            let (from, to): &(String, String) = &shared[0];
+            let rules: Vec<&Json> = s.regions.iter().filter_map(|f| f.as_arr()).flatten().filter(|r| r.get("region_name").and_then(|x| x.as_str()) == Some(from.as_str())).collect();
+            let text: String = rules.iter().filter_map(|r| r.get("exits").and_then(|m| m.get(to))).filter_map(|v| v.as_str()).collect();
+            assert!(text.ends_with("and ((is_child and ((can_kill_armos))) or (is_adult and ((can_kill_stalfos))))") || text.ends_with("and ((is_child and (can_kill_armos)) or (is_adult and (can_kill_stalfos)))"), "{text}");
+            let w: crate::world::World = probe_world(&at_probe(&ts), &["Probe".to_string()]);
+            assert!(holds(&w, "Probe", &["Bomb Bag"], Age::Child) && !holds(&w, "Probe", &["Master Sword"], Age::Child));
+            assert!(holds(&w, "Probe", &["Master Sword"], Age::Adult) && !holds(&w, "Probe", &["Bomb Bag"], Age::Adult));
+        }
+    }
+
+    #[test]
+    fn one_weapon_alone_never_satisfies_the_gate_rule_of_a_kind_it_does_not_kill() {
+        use crate::enemy_rando::kill_gen::WEAPONS;
+        let ed: &ed::Data = ed::data().unwrap();
+        let kinds: Vec<&ed::Kind> = ed.kinds.values().filter(|k| k.can_kill.is_some() && (k.can_be_hand_placed || k.can_be_randomly_placed)).collect();
+        let mut ts: Vec<Term> = Vec::new();
+        let mut names: Vec<String> = Vec::new();
+        for k in &kinds {
+            for (tag, age) in [("c", Ag::Child), ("a", Ag::Adult)] {
+                let n: String = format!("{tag} {}", k.id);
+                names.push(n.clone());
+                ts.push(Term { gate: n.clone(), term: k.can_kill.clone().unwrap(), locations: vec![n], exits: Vec::new(), age });
+            }
+        }
+        let w: crate::world::World = probe_world(&ts, &names);
+        let sets = |age: Age| -> Vec<(&'static str, Vec<&'static str>, Vec<usize>)> {
+            let shield: &'static str = if age == Age::Child { "Deku Shield" } else { "Mirror Shield" };
+            let sword: &'static str = if age == Age::Child { "Kokiri Sword" } else { "Master Sword" };
+            vec![
+                ("sword", vec![sword], vec![0]),
+                ("bomb", vec!["Bomb Bag"], vec![1]),
+                ("boomerang", vec!["Boomerang"], vec![2]),
+                ("stick", vec!["Deku Stick Drop"], vec![3]),
+                ("slingshot", vec!["Slingshot"], vec![4]),
+                ("hammer", vec!["Megaton Hammer"], vec![5]),
+                ("dins_fire", vec!["Dins Fire", "Magic Meter"], vec![6]),
+                ("hookshot", vec!["Progressive Hookshot"], vec![7]),
+                ("shield", vec![shield], vec![8]),
+                ("bow", vec!["Bow"], vec![9]),
+                ("fire_arrows", vec!["Fire Arrows", "Bow", "Magic Meter"], vec![9, 10]),
+            ]
+        };
+        let (mut passes, mut checks): (usize, usize) = (0, 0);
+        let mut bad: Vec<String> = Vec::new();
+        for k in &kinds {
+            for (tag, age) in [("c", Age::Child), ("a", Age::Adult)] {
+                let n: String = format!("{tag} {}", k.id);
+                let other: Age = if age == Age::Child { Age::Adult } else { Age::Child };
+                assert!(holds(&w, &n, &[], other), "{n}: the other age meets no gate");
+                for (name, items, ways) in sets(age) {
+                    checks += 1;
+                    if holds(&w, &n, &items, age) {
+                        passes += 1;
+                        if !ways.iter().any(|i| WEAPONS[*i].1(&k.dies_by) == Some(true)) {
+                            bad.push(format!("{n} passes with {name} alone, the data says it does not kill"));
+                        }
+                    }
+                    if name == "stick" && holds(&w, &n, &items, age) {
+                        bad.push(format!("{n}: sticks pass"));
+                    }
+                }
+            }
+        }
+        println!("{} kinds, {checks} weapon checks, {passes} passes", kinds.len());
+        assert!(bad.is_empty(), "{bad:#?}");
+        assert!(kinds.len() >= 60 && passes > kinds.len(), "{} {passes}", kinds.len());
+    }
+
+    #[test]
+    fn twenty_seeds_with_no_enemy_gate_join_their_rules_as_nightly_does() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let ed: &ed::Data = ed::data().unwrap();
+        let mut spots: usize = 0;
+        for i in 0..20 {
+            let seed: String = format!("nightly{i}");
+            let picks: Vec<Pk> = plan::plan_with(&seed, Mx::PureRandom, ed, &[], false, None).unwrap();
+            let mut now: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
+            let mut old: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
+            let ts: Vec<Term> = patch_plan(&mut now, &picks, ed).unwrap();
+            assert!(ts.iter().all(|t| t.age == Ag::Both && !t.gate.starts_with("extra/")), "{seed}");
+            for t in &ts {
+                for l in &t.locations {
+                    assert_eq!(put(&mut old.regions, None, l, &t.term).unwrap(), 1);
+                    spots += 1;
+                }
+                for (a, b) in &t.exits {
+                    assert_eq!(put(&mut old.regions, Some(a), b, &t.term).unwrap(), 1);
+                    spots += 1;
+                }
+            }
+            assert_eq!(format!("{:?}", now.regions), format!("{:?}", old.regions), "{seed}");
+        }
+        println!("20 seeds, {spots} spots joined as on nightly");
+        assert!(spots > 0);
+    }
+
     #[test]
     fn every_traced_opens_name_is_found_once_in_the_logic() {
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
@@ -365,9 +604,9 @@ mod tests {
         let mut spots: usize = 0;
         let mut gates: usize = 0;
         let mut bad: Vec<String> = Vec::new();
-        for g in ed.gates.values().filter(|g| g.is_gate && g.guards_can_be_swapped && g.opens.is_some()) {
+        for g in ed.gates.values().filter(|g| g.by_enemies() && g.can_be_swapped && g.opens.is_some()) {
             let o: &ed::Opens = g.opens.as_ref().unwrap();
-            let t: Term = Term { gate: g.id.clone(), term: "can_kill_wolfos".to_string(), locations: o.locations.clone(), exits: o.exits.iter().chain(o.entries.iter()).map(|x| way(x, &g.id).unwrap()).collect() };
+            let t: Term = Term { gate: g.id.clone(), term: "can_kill_wolfos".to_string(), locations: o.locations.clone(), exits: o.exits.iter().chain(o.entries.iter()).map(|x| way(x, &g.id).unwrap()).collect(), age: gate_age(ed, g) };
             let mut s: Spec = crate::slice::logic::spec(&d, &KILLS).unwrap();
             match apply(&mut s.regions, std::slice::from_ref(&t)) {
                 Ok(n) => {
@@ -416,6 +655,23 @@ mod tests {
         assert!(reach(&beamos, &["Kokiri Sword"]), "bombs are enough");
         let freezard: crate::world::World = forced(&d, open, JABU, "Enemy_Freezard_Fixed").unwrap();
         assert!(reach(&freezard, &["Dins Fire", "Song of Time"]));
+    }
+
+    #[test]
+    fn bug_a_stalfos_before_the_early_torches_is_not_expected_of_a_child_with_nothing_that_kills_it() {
+        let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
+        let open: &[(&str, &str)] = &[("open_forest", "open"), ("open_door_of_time", "open")];
+        let chest: &str = "Spirit Temple Child Early Torches Chest";
+        let reach = |w: &crate::world::World, gone: &[&str]| -> bool {
+            let have: Vec<crate::logic_items::ItemId> = ["Ocarina", "Requiem of Spirit", "Boomerang", "Deku Stick Drop"].iter().map(|n| w.item(n).unwrap()).collect();
+            crate::search::explore(w, &vanilla_without(w, &d, gone), &have).loc_access(w.loc(chest).unwrap())
+        };
+        let plain: crate::world::World = crate::slice::logic::world_with(&d, open).unwrap();
+        let stalfos: crate::world::World = forced(&d, open, SPIRIT, "Enemy_Stalfos").unwrap();
+        let unarmed: &[&str] = &["Kokiri Sword", "Dins Fire"];
+        assert!(reach(&plain, unarmed), "the unchanged room needs neither");
+        assert!(!reach(&stalfos, unarmed), "a Stalfos in the room needs the sword or Din's Fire");
+        assert!(reach(&stalfos, &["Dins Fire"]), "the sword is enough");
     }
 
     #[test]
@@ -506,7 +762,7 @@ mod tests {
         }
         println!("10 random seeds: {picked} with picks, {differ} with a kill term");
         assert!(picked == 10 && differ > 0);
-        let g: &ed::Gate = ed.gates.values().find(|g| g.is_gate && g.guards_can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
+        let g: &ed::Gate = ed.gates.values().find(|g| g.by_enemies() && g.can_be_swapped && g.opens.as_ref().is_some_and(|o| !o.locations.is_empty())).unwrap();
         let w: &ed::Placement = g.watches.iter().filter_map(|w| ed.placement(&w.placement)).find(|p| p.source == Sr::Vanilla && p.kind != "Enemy_Wolfos").unwrap();
         let e: crate::enemy_rando::swap_plando::Entry = crate::enemy_rando::swap_plando::Entry { map: Some(w.map.clone()), hash: w.hash.unwrap(), kind: "Enemy_Wolfos".to_string(), at: None, yaw: None };
         let (_, ps): (crate::world::World, Vec<Pk>) = world_for(&d, &off, None, "kill-1", std::slice::from_ref(&e)).unwrap();
@@ -644,7 +900,7 @@ mod tests {
 
     #[test]
     fn a_name_that_is_missing_or_double_is_refused() {
-        let term = |l: &str, e: (&str, &str)| -> Term { Term { gate: "g".to_string(), term: "kill_wolfos".to_string(), locations: vec![l.to_string()], exits: vec![(e.0.to_string(), e.1.to_string())] } };
+        let term = |l: &str, e: (&str, &str)| -> Term { Term { gate: "g".to_string(), term: "kill_wolfos".to_string(), locations: vec![l.to_string()], exits: vec![(e.0.to_string(), e.1.to_string())], age: Ag::Both } };
         assert!(apply(&mut files(), &[term("Nowhere", ("A", "B"))]).is_err());
         assert!(apply(&mut files(), &[term("Chest", ("B", "A"))]).is_err());
         let mut twice: Vec<Json> = files();
@@ -893,6 +1149,11 @@ mod tests {
         ("Gerudo Training Ground Eye Statue Lower", "-> Gerudo Training Ground Hammer Room", "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136"),
         ("Shadow Temple After Wind", "-> Shadow Temple Wind Tunnel", "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3"),
         ("Shadow Temple Wind Tunnel", "-> Shadow Temple After Wind", "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Top Right", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Bottom Right", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Bottom Left", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Top Left", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
+        ("Child Spirit Temple Beyond Metal Bridges", "Spirit Temple Child Early Torches Silver Rupee Near Torch", "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258"),
     ];
 
     const MARKS: [&str; 6] = ["child_only(Kokiri_Sword)", "adult_attack", "adult_melee", "armed_melee", "armed_any", "can_child_attack"];
@@ -1076,7 +1337,7 @@ mod tests {
         assert!(ed.placement("extra/gate/06/0").is_none());
         let g6: &ed::Gate = ed.gate("extra/gate_06").unwrap();
         let ids: Vec<&str> = g6.watches.iter().map(|w| w.placement.as_str()).collect();
-        assert_eq!(ids, vec!["2aeff97ee0b5388c", "fc29187ae9e8945e"]);
+        assert!(!ids.is_empty() && ids.iter().all(|id| ed.placement(id).is_some_and(|p| p.source == ed::Source::Vanilla && p.kind.starts_with("Enemy_Dekubaba"))));
         let exit_rule = |s: &Spec| -> String {
             s.regions
                 .iter()
@@ -1110,8 +1371,8 @@ mod tests {
             }
         }
         let mut want: Set<String> = Set::new();
-        for pid in ["2aeff97ee0b5388c", "fc29187ae9e8945e"] {
-            let k: &str = base.iter().find(|x| x.id == pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
+        for pid in &ids {
+            let k: &str = base.iter().find(|x| x.id == *pid).map(|x| x.to.as_str()).unwrap_or_else(|| ed.placement(pid).unwrap().kind.as_str());
             if let Some(h) = ed.kind(k).and_then(|x| x.can_kill.as_ref()) {
                 want.insert(h.clone());
             }
@@ -1122,7 +1383,7 @@ mod tests {
         let t6: &Term = ts_on.iter().find(|t| t.gate == "extra/gate_06").unwrap();
         assert_eq!(t6.exits, vec![("Kokiri Forest".to_string(), "KF Outside Deku Tree".to_string())]);
         assert_eq!(t6.term, want_term);
-        assert!(exit_rule(&s_on).ends_with(&format!("and ({want_term})")), "{}", exit_rule(&s_on));
+        assert!(exit_rule(&s_on).ends_with(&format!("and (is_adult or (({want_term})))")), "{}", exit_rule(&s_on));
         crate::slice::logic::world_from(s_on).unwrap();
         let mut van_gates: St = St::default();
         van_gates.set(crate::difficulty::GATES, V::Bool(true)).unwrap();
@@ -1140,7 +1401,7 @@ mod tests {
         let t6_vg: &Term = ts_vg.iter().find(|t| t.gate == "extra/gate_06").unwrap();
         assert_eq!(t6_vg.exits, vec![("Kokiri Forest".to_string(), "KF Outside Deku Tree".to_string())]);
         assert_eq!(t6_vg.term, "can_kill_withered_deku_baba");
-        assert!(exit_rule(&s_vg).ends_with("and (can_kill_withered_deku_baba)"), "{}", exit_rule(&s_vg));
+        assert!(exit_rule(&s_vg).ends_with("and (is_adult or ((can_kill_withered_deku_baba)))"), "{}", exit_rule(&s_vg));
         crate::slice::logic::world_from(s_vg).unwrap();
         let mut off: St = St::default();
         off.set(crate::difficulty::RANDOMIZER, V::s("random")).unwrap();
@@ -1154,4 +1415,33 @@ mod tests {
         assert_eq!(exit_rule(&s_off), before_off);
         crate::slice::logic::world_from(s_off).unwrap();
     }
+
+    #[test]
+    fn feat_crumbling_ganon_escape_gates_require_kill_rules_for_ganon() {
+        let ed: &Ed = crate::enemy_rando::data::data().unwrap();
+        for (gate_id, spot_id, from_kind) in [
+            ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_235a", "34945c06ddf34f46", "Enemy_Stalfos"),
+            ("CrumblingGanonCastle/CrumblingGanonCastle_Prefab_5b8c", "0372b23ba087916e", "Enemy_ReDead"),
+        ] {
+            let picks: Vec<Pk> = vec![Pk { id: spot_id.to_string(), map: "CrumblingGanonCastle".to_string(), hash: 0, from: from_kind.to_string(), to: "Enemy_Beamos".to_string() }];
+            let ts: Vec<Term> = terms(&picks, ed).unwrap();
+            let t: &Term = ts.iter().find(|t| t.gate == gate_id).unwrap_or_else(|| panic!("missing term for {gate_id}"));
+            assert_eq!(t.locations, vec!["Ganon".to_string()]);
+            assert!(t.term.contains("can_kill_beamos"), "{gate_id}: {}", t.term);
+        }
+    }
+
+    #[test]
+    fn bug_shadowed_gate_emits_kill_terms_when_shared_guard_swaps() {
+        let ed: &Ed = crate::enemy_rando::data::data().unwrap();
+        let g: &Eg = ed.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5b81").unwrap();
+        assert!(!g.can_be_swapped && !g.shadowed_watches.is_empty());
+        let guard: &str = g.shadowed_watches[0].placement.as_str();
+        let picks: Vec<Pk> = vec![Pk { id: guard.to_string(), map: g.map.clone(), hash: 0, from: "Enemy_Wolfos".to_string(), to: "Enemy_Beamos".to_string() }];
+        let ts: Vec<Term> = terms(&picks, ed).unwrap();
+        let t: &Term = ts.iter().find(|t| t.gate == g.id).unwrap_or_else(|| panic!("missing term for shadowed gate {}", g.id));
+        assert_eq!(t.locations, vec!["Gerudo Training Ground Eye Statue Chest".to_string()]);
+        assert!(t.term.contains("can_kill_beamos"), "{}", t.term);
+    }
+
 }

@@ -126,8 +126,7 @@
   }
 
   function loadMap(m) {
-    if (!CACHE[m]) CACHE[m] = getJson(BASE + enc(IDX.maps[m].file)).catch(function (e) { delete CACHE[m]; throw e; });
-    return CACHE[m];
+    return loadModded('map:' + m, '/api/graph/map?name=' + enc(m));
   }
 
   function extractSearchableRecordText(r) {

@@ -1,5 +1,6 @@
 use crate::bfevfl::idx16;
 use std::collections::{BTreeMap as BM, BTreeSet as BS, HashSet as HS};
+use std::sync::OnceLock as Once;
 
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Entry, Flow, Kind as Ev, Val};
@@ -7,7 +8,9 @@ use crate::byml::{Byml, Node};
 use crate::dungeon_credit::{action_slot, add_int, flag, push, set_bool, sound, DROP, HOLDER, SET};
 use crate::dungeon_grant::{merge, OURS, ROOT_ENTRY};
 use crate::dungeon_text::NAMES;
+use crate::enemy_rando::data::{Silver, SilverHold};
 use crate::error::{Error as E, Res};
+use crate::gates as gs;
 use crate::hints::languages;
 use crate::logic_items::ItemId;
 use crate::msbt::{self, Msbt};
@@ -19,6 +22,7 @@ use crate::settings::seed::SeedFile;
 use crate::settings::Settings;
 use crate::slice::data::Data;
 use crate::slice::edit::{Edited, Target};
+use crate::slice::silver_rooms::Hold;
 use crate::slice::support::{Mode, Plan};
 use crate::staging::Out;
 use crate::world::{LocId, World};
@@ -34,112 +38,66 @@ pub const NEEDS_CHESTS: &str = "shuffle_silver_rupees needs shuffle_chests on, b
 pub const NEEDS_NAVI: &str = "shuffle_silver_rupees needs navi_return on, because the Bottom of the Well basement door stays locked from inside until the fifth Silver Rupee item and Return with Navi is the way out";
 pub const LEFT: &str = "silver rupee spot is not in the logic world";
 
+pub const SPOTS: usize = 5;
+pub const SPARES: usize = 4;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Room {
     pub tag: &'static str,
     pub item: &'static str,
     pub text: &'static str,
-    pub files: &'static [&'static str],
-    pub spots: [(&'static str, &'static [u64]); 5],
-    pub solved: &'static [&'static str],
-    pub spare: [&'static str; 4],
+    pub files: Vec<&'static str>,
+    pub spots: [(&'static str, &'static [u64]); SPOTS],
+    pub solved: Vec<&'static str>,
+    pub spare: [&'static str; SPARES],
     pub logic: &'static str,
-    pub cut: &'static [&'static str],
+    pub cut: Vec<&'static str>,
     pub request: bool,
+    pub hold: Hold,
 }
 
-pub const ROOMS: [Room; 5] = [
-    Room {
-        tag: "Forest",
-        item: "Silver Rupee (Ganons Castle Forest Trial)",
-        text: "You found a Silver Rupee for the Forest Trial in Ganon's Castle.",
-        files: &["Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"],
-        spots: [
-            ("Ganons Castle Forest Trial Silver Rupee Front Right", &[13035701009514315398]),
-            ("Ganons Castle Forest Trial Silver Rupee Front Left", &[7597206279643935976]),
-            ("Ganons Castle Forest Trial Silver Rupee Back Right", &[11815666052437125601]),
-            ("Ganons Castle Forest Trial Silver Rupee Back Center", &[10052148868361476941]),
-            ("Ganons Castle Forest Trial Silver Rupee Center Left", &[8097387562381544300]),
-        ],
-        solved: &["InsideGanonCastle_Dungeon_Room03_SilverRupee"],
-        spare: ["HavePlayedEvent.Dm_StaffCredit_0021", "HavePlayedEvent.Test_Npc_Hylia_063_D_N", "HavePlayedEvent.Test_Npc_Zora_Ruto_Adult_003_D_T", "HavePlayedEvent.Test_Npc_Zora_Ruto_Adult_003_D_N"],
-        logic: "Logic/InsideGanonCastle_Level_Room_03_Prefab_71a7.logic.module.ainb",
-        cut: &["InsideGanonCastle_Dungeon_Room03_SilverRupee"],
-        request: false,
-    },
-    Room {
-        tag: "Light",
-        item: "Silver Rupee (Ganons Castle Light Trial)",
-        text: "You found a Silver Rupee for the Light Trial in Ganon's Castle.",
-        files: &["Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs"],
-        spots: [
-            ("Ganons Castle Light Trial Silver Rupee Right Alcove", &[12211581836782090940]),
-            ("Ganons Castle Light Trial Silver Rupee Left Alcove", &[8437066945828664269]),
-            ("Ganons Castle Light Trial Silver Rupee Center Top", &[12932474451250284286]),
-            ("Ganons Castle Light Trial Silver Rupee Center Right", &[7766186285350213443]),
-            ("Ganons Castle Light Trial Silver Rupee Center Left", &[11173621843222054502]),
-        ],
-        solved: &["InsideGanonCastle_Dungeon_Room14_SilverRupee"],
-        spare: ["HavePlayedEvent.Test_Npc_Hylia_049_Adult_D_T", "HavePlayedEvent.Test_DofCheck", "HavePlayedEvent.Test_DofCheck2", "HavePlayedEvent.Test_GhostPicture"],
-        logic: "Logic/InsideGanonCastle_Level_Room_14_Prefab_9b00.logic.module.ainb",
-        cut: &["InsideGanonCastle_Dungeon_Room14_SilverRupee"],
-        request: false,
-    },
-    Room {
-        tag: "IceBlock",
-        item: "Silver Rupee (Ice Cavern Push Block)",
-        text: "You found a Silver Rupee for the push block room in the Ice Cavern.",
-        files: &["Banc/IceCavern/IceCavern_Static.bcett.byml.zs"],
-        spots: [
-            ("Ice Cavern Push Block Silver Rupee Back Left", &[7358957810395899450]),
-            ("Ice Cavern Push Block Silver Rupee Back Center", &[7241953878866093533]),
-            ("Ice Cavern Push Block Silver Rupee Front Center", &[10169213272312887158]),
-            ("Ice Cavern Push Block Silver Rupee Red Ice", &[6554307454311215168]),
-            ("Ice Cavern Push Block Silver Rupee Front Left", &[6874997892371023062]),
-        ],
-        solved: &["IceCavern_Room06_SilverRupeeGet", "IceCavern_Room06_Unlocked"],
-        spare: ["HavePlayedEvent.Test_Weather", "HavePlayedEvent.Test_PlayOcarinaSequence", "HavePlayedEvent.Test_PhantomGanonEvent", "HavePlayedEvent.Test_Dm_FinalBattle_0000"],
-        logic: "Logic/IceCavern_Level_Room_06_Prefab_ef28.logic.module.ainb",
-        cut: &["IceCavern_Room06_SilverRupeeGet"],
-        request: true,
-    },
-    Room {
-        tag: "Well",
-        item: "Silver Rupee (Bottom of the Well Basement)",
-        text: "You found a Silver Rupee for the basement of the Bottom of the Well.",
-        files: &["Banc/BottomOfTheWell/BottomOfTheWell_Static.bcett.byml.zs"],
-        spots: [
-            ("Bottom of the Well Basement Silver Rupee Wood Beam Front", &[7533299169670713716]),
-            ("Bottom of the Well Basement Silver Rupee Wood Beam Back", &[14387941463161581636]),
-            ("Bottom of the Well Basement Silver Rupee Ladders Bottom", &[15275262799417877871]),
-            ("Bottom of the Well Basement Silver Rupee Ladders Middle", &[9102498605737057290]),
-            ("Bottom of the Well Basement Silver Rupee Ladders Top", &[15745063167016692451]),
-        ],
-        solved: &["BottomOfTheWell_Level_Room_09_A_SilverRupee_GetAll", "BottomOfTheWell_Level_Room_09_A_Clear"],
-        spare: ["HavePlayedEvent.Test_HidingHoleCoverDisappearStrom_Disappear", "HavePlayedEvent.CuccoTest", "HavePlayedEvent.EventAddTest", "HavePlayedEvent.EventWarpTest"],
-        logic: "Logic/BottomOfTheWell_Level_Room_10_Prefab_e580.logic.module.ainb",
-        cut: &["BottomOfTheWell_Level_Room_09_A_Clear"],
-        request: true,
-    },
-    Room {
-        tag: "GtgSlopes",
-        item: "Silver Rupee (Gerudo Training Ground Slopes)",
-        text: "You found a Silver Rupee for the slopes room in the Gerudo Training Ground.",
-        files: &["Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs"],
-        spots: [
-            ("Gerudo Training Ground Boulder Room Silver Rupee Bottom Right", &[15349616442720873517, 5383014084010738718]),
-            ("Gerudo Training Ground Boulder Room Silver Rupee Bottom Left", &[10908634349331605464, 2136711048273783826]),
-            ("Gerudo Training Ground Boulder Room Silver Rupee Ledge", &[14408488134523816378, 1041487935715411607]),
-            ("Gerudo Training Ground Boulder Room Silver Rupee Top Left", &[13198507528048466310, 8645220969166832948]),
-            ("Gerudo Training Ground Boulder Room Silver Rupee Ceiling", &[9877205116342061532, 16184272864443992469]),
-        ],
-        solved: &["GerudoTrainingGround_Dungeon_Room02_SilverRupee"],
-        spare: ["HavePlayedEvent.FlowchartTest", "HavePlayedEvent.MovieTest", "HavePlayedEvent.WellEventAdd", "HavePlayedEvent.Test_Npc_Hylia_063_D_T"],
-        logic: "Logic/GerudoTrainingGround_Level_Room_02_Prefab_e14a.logic.module.ainb",
-        cut: &["GerudoTrainingGround_Dungeon_Room02_SilverRupee"],
-        request: false,
-    },
-];
+fn strs(v: &'static [String]) -> Vec<&'static str> {
+    v.iter().map(String::as_str).collect()
+}
+
+fn view(s: &'static Silver) -> Res<Room> {
+    let bad = |what: &str| -> E { E::Msg(format!("silver: {} should have {what}", s.tag)) };
+    let spots: Vec<(&'static str, &'static [u64])> = s.spots.iter().map(|(n, h)| (n.as_str(), h.as_slice())).collect();
+    Ok(Room {
+        tag: &s.tag,
+        item: &s.item,
+        text: &s.text,
+        files: strs(&s.files),
+        spots: spots.try_into().map_err(|_| bad("five spots"))?,
+        solved: strs(&s.solved),
+        spare: strs(&s.spare).try_into().map_err(|_| bad("four spare flags"))?,
+        logic: &s.logic,
+        cut: strs(&s.cut),
+        request: s.request,
+        hold: match &s.hold {
+            SilverHold::Game => Hold::Game,
+            SilverHold::Counter(f) => Hold::Gate(f),
+            SilverHold::Lock { logic, input, also } => Hold::Lock(logic, input, strs(also)),
+        },
+    })
+}
+
+fn build() -> Res<Vec<Room>> {
+    let mut all: Vec<&'static Silver> = gs::all()?.values().filter_map(|g| g.silver.as_ref()).collect();
+    all.sort_by_key(|s| s.order);
+    if all.iter().enumerate().any(|(i, s)| usize::from(s.order) != i + 1) {
+        return Err(E::Msg("silver: the rooms' order numbers should run 1, 2, 3 and on with no gap".to_string()));
+    }
+    all.into_iter().map(view).collect()
+}
+
+pub fn rooms() -> Res<&'static [Room]> {
+    static R: Once<Result<Vec<Room>, String>> = Once::new();
+    match R.get_or_init(|| build().map_err(|e| e.to_string())) {
+        Ok(r) => Ok(r),
+        Err(e) => Err(E::Msg(e.clone())),
+    }
+}
 
 pub fn mode(s: &Settings, chests: Mode, navi: crate::qol::navi_return::Mode, bad: &mut Vec<String>) -> bool {
     let on: bool = s.flag(SETTING).unwrap_or_else(|e| {
@@ -156,15 +114,15 @@ pub fn mode(s: &Settings, chests: Mode, navi: crate::qol::navi_return::Mode, bad
 }
 
 pub fn room(tag: &str) -> Option<&'static Room> {
-    ROOMS.iter().find(|r| r.tag == tag)
+    rooms().unwrap_or_default().iter().find(|r| r.tag == tag)
 }
 
 pub fn room_of_item(item: &str) -> Option<&'static Room> {
-    ROOMS.iter().find(|r| r.item == item)
+    rooms().unwrap_or_default().iter().find(|r| r.item == item)
 }
 
 pub fn spot(loc: &str) -> Option<(&'static Room, &'static [u64])> {
-    ROOMS.iter().find_map(|r| r.spots.iter().find(|s| s.0 == loc).map(|s| (r, s.1)))
+    rooms().unwrap_or_default().iter().find_map(|r| r.spots.iter().find(|s| s.0 == loc).map(|s| (r, s.1)))
 }
 
 pub fn is_spot(loc: &str) -> bool {
@@ -213,7 +171,7 @@ pub fn select(w: &World, p: &Plan, free: &mut Vec<LocId>, left: &mut BM<String, 
         return 0;
     }
     let mut n: usize = 0;
-    for r in &ROOMS {
+    for r in rooms().unwrap_or_default() {
         for (name, _) in &r.spots {
             n += 1;
             match w.loc(name) {
@@ -496,7 +454,7 @@ pub fn stage_text(rf: &mut Romfs, more: &mut Vec<Out>, used: &BS<&'static str>) 
 }
 
 pub fn spare_flags() -> Vec<&'static str> {
-    ROOMS.iter().flat_map(|r| r.spare.iter().copied()).collect()
+    rooms().unwrap_or_default().iter().flat_map(|r| r.spare.iter().copied()).collect()
 }
 
 fn parts(run: &str, f: &mut dyn FnMut(&str)) {
@@ -634,7 +592,7 @@ mod tests {
 
     #[test]
     fn each_grant_sets_the_next_spare_flag_and_only_the_fifth_sets_the_solved_flags() {
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             let mut f: Flow = base();
             edit_flow(&mut f, &BS::from([r.tag])).unwrap();
             assert!(sound(&f).is_empty(), "{}", r.tag);
@@ -663,9 +621,9 @@ mod tests {
             assert_eq!(f, again);
         }
         let mut f: Flow = base();
-        edit_flow(&mut f, &ROOMS.iter().map(|r| r.tag).collect()).unwrap();
+        edit_flow(&mut f, &rooms().unwrap().iter().map(|r| r.tag).collect()).unwrap();
         assert!(sound(&f).is_empty());
-        assert_eq!(f.entries.len(), 1 + ROOMS.len());
+        assert_eq!(f.entries.len(), 1 + rooms().unwrap().len());
         assert_eq!(f.actors.iter().filter(|a| a.name == HOLDER).count(), 1);
         assert!(edit_flow(&mut base(), &BS::from(["Nowhere"])).is_err());
     }
@@ -676,7 +634,7 @@ mod tests {
         let mut hashes: BS<u64> = BS::new();
         let mut flags: BS<&str> = BS::new();
         let mut n: usize = 0;
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             assert!(d.item(r.item).is_some_and(|i| i.kind == "SilverRupee" && i.adv && i.actor.is_none()), "{}", r.item);
             for (name, hs) in &r.spots {
                 assert_eq!(d.vanilla_of(name), Some(r.item), "{name}");
@@ -732,7 +690,7 @@ mod tests {
     fn no_other_source_or_data_file_names_a_spare_flag() {
         let top: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let names: Vec<&str> = spare_flags().iter().map(|f| f.trim_start_matches("HavePlayedEvent.")).collect();
-        let own: [&str; 3] = ["silver.rs", "flags.json", "flag_names.tsv"];
+        let own: [&str; 3] = ["gates.json", "flags.json", "flag_names.tsv"];
         let mut todo: Vec<PB> = ["randomizer", "data", "web"].iter().map(|d| top.join(d)).filter(|d| d.is_dir()).collect();
         let mut read: usize = 0;
         while let Some(d) = todo.pop() {
@@ -763,7 +721,7 @@ mod tests {
     fn every_token_hash_is_a_silver_token_in_its_scene_file_and_nowhere_else() {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
-        let want: BS<u64> = ROOMS.iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
+        let want: BS<u64> = rooms().unwrap().iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
         let mut seen: BM<u64, Vec<String>> = BM::new();
         for f in crate::placement::banc_files(&rf).unwrap() {
             let y: Byml = Byml::parse(&rf.read_zs(&f).unwrap()).unwrap();
@@ -775,7 +733,7 @@ mod tests {
                 }
             }
         }
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             for (name, hs) in &r.spots {
                 for h in *hs {
                     let files: Vec<String> = r.files.iter().map(|f| f.to_string()).collect();
@@ -832,7 +790,7 @@ mod tests {
         let p: Plan = plan(s).unwrap();
         let w: World = world_with(d, &p.logic()).unwrap();
         let mut count: BM<&str, usize> = BM::new();
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             for (name, _) in &r.spots {
                 let it: &str = &g.seed_file.placements[*name];
                 assert!(junk(it).is_some(), "{name} holds {it}");
@@ -846,7 +804,7 @@ mod tests {
                 assert!(!is_spot(loc));
             }
         }
-        assert_eq!(count, ROOMS.iter().map(|r| (r.tag, 5)).collect::<BM<&str, usize>>());
+        assert_eq!(count, rooms().unwrap().iter().map(|r| (r.tag, 5)).collect::<BM<&str, usize>>());
         let mut pl: Placement = crate::slice::fill::vanilla_place(&w, d).unwrap();
         for (loc, item) in &g.seed_file.placements {
             pl.put(w.loc(loc).unwrap(), w.item(item).unwrap());
@@ -975,7 +933,7 @@ mod tests {
                     let name: String = param(params, "GameDataName").unwrap_or_default();
                     if does == ADD && COUNTS.iter().any(|c| count_flag(c.0).unwrap() == name) {
                         out.insert((name, true));
-                    } else if does == SET && ROOMS.iter().any(|r| r.spare.contains(&name.as_str()) || r.solved.contains(&name.as_str())) {
+                    } else if does == SET && rooms().unwrap().iter().any(|r| r.spare.contains(&name.as_str()) || r.solved.contains(&name.as_str())) {
                         out.insert((name, false));
                     }
                     todo.push(*next);
@@ -996,7 +954,7 @@ mod tests {
 
     fn whole(tag: &str) -> Vec<(String, bool)> {
         let r: &Room = room(tag).unwrap();
-        let all: BS<(String, bool)> = r.spare.iter().chain(r.solved).map(|f| (f.to_string(), false)).chain([(count_flag(tag).unwrap(), true)]).collect();
+        let all: BS<(String, bool)> = r.spare.iter().chain(r.solved.iter()).map(|f| (f.to_string(), false)).chain([(count_flag(tag).unwrap(), true)]).collect();
         all.into_iter().collect()
     }
 
@@ -1083,7 +1041,7 @@ mod tests {
             .iter()
             .map(|f| std::fs::read_to_string(PB::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../data/logic/World/{f}.json"))).unwrap())
             .collect();
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             let i: ItemId = w.item(r.item).unwrap();
             for (name, _) in &r.spots {
                 assert_eq!(v.get(w.loc(name).unwrap()), Some(i), "{name}");
@@ -1120,7 +1078,7 @@ mod tests {
         // The build gives such a chest a saved flag (trap_chests::stage) through trap_hashes.
         let mut s: crate::settings::seed::SeedFile = generate_data(&d, &with(true), "silver trap", &GenOpts::default()).unwrap().seed_file;
         let light: &str = crate::slice::trap_chests::NAMES[3];
-        s.placements.insert(light.to_string(), ROOMS[1].item.to_string());
+        s.placements.insert(light.to_string(), rooms().unwrap()[1].item.to_string());
         assert!(trap_hashes(&d, &s).contains(&d.cat.by_name(light).unwrap().refs[0].hash));
     }
 
@@ -1134,9 +1092,9 @@ mod tests {
         let b: crate::slice::edit::Built = crate::slice::edit::build_for(&g.seed_file, &r, &load, "ootrr-silver", crate::modpack::Host::Longshot).unwrap();
         let romfs: PB = b.root.join("romfs");
         let mut rf: Romfs = Romfs::open(&r).unwrap();
-        let ours: BS<u64> = ROOMS.iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
+        let ours: BS<u64> = rooms().unwrap().iter().flat_map(|r| r.spots.iter().flat_map(|s| s.1.iter().copied())).collect();
         let chests: BM<u64, &'static str> = grants(&d, &g.seed_file).unwrap();
-        assert_eq!(chests.values().collect::<BS<_>>().len(), ROOMS.len());
+        assert_eq!(chests.values().collect::<BS<_>>().len(), rooms().unwrap().len());
         let mut swapped: BS<u64> = BS::new();
         let mut routed: BS<u64> = BS::new();
         for f in crate::placement::banc_files(&rf).unwrap() {
@@ -1156,7 +1114,7 @@ mod tests {
                 if text(a, "Gyaml") == TOKEN {
                     if ours.contains(&h) {
                         assert!(text(b, "Gyaml").starts_with("Obj_Rupee_"), "{h} in {f} is {}", text(b, "Gyaml"));
-                        let loc: &str = ROOMS.iter().flat_map(|r| r.spots.iter()).find(|s| s.1.contains(&h)).unwrap().0;
+                        let loc: &str = rooms().unwrap().iter().flat_map(|r| r.spots.iter()).find(|s| s.1.contains(&h)).unwrap().0;
                         assert_eq!(junk(&g.seed_file.placements[loc]), Some(text(b, "Gyaml")), "{loc}");
                         swapped.insert(h);
                     } else {
@@ -1179,21 +1137,21 @@ mod tests {
             let bf: Bf = Bf::parse(&rf.zs.decompress(&std::fs::read(romfs.join(path)).unwrap()).unwrap()).unwrap();
             let f: Flow = bf.flows[0].clone();
             assert!(sound(&f).is_empty(), "{path}");
-            for room in &ROOMS {
+            for room in rooms().unwrap() {
                 assert!(f.entries.iter().any(|e| e.name == entry_name(room.tag)), "{path} {}", room.tag);
             }
             flows.insert(stem.to_string(), f);
         }
-        for room in &ROOMS {
+        for room in rooms().unwrap() {
             for size in [Size::Small, Size::Big] {
                 let row: &Node = table.root.as_arr().unwrap().iter().find(|x| text(x, "__RowId") == event_name(room.tag, size)).unwrap();
                 assert_eq!(text(row, "EntryPointName"), entry_name(room.tag));
             }
         }
-        let made: Vec<String> = ROOMS.iter().map(|r| crate::slice::silver_box::name(r.tag)).collect();
+        let made: Vec<String> = rooms().unwrap().iter().map(|r| crate::slice::silver_box::name(r.tag)).collect();
         crate::slice::silver_box::check(&mut rf, &romfs, &made).unwrap();
         for (stem, f) in &flows {
-            for room in &ROOMS {
+            for room in rooms().unwrap() {
                 let e: &Entry = f.entries.iter().find(|e| e.name == entry_name(room.tag)).unwrap();
                 let Ev::Sub { next, params, .. } = &f.events[usize::from(e.subs[0])].kind else { panic!("{stem} {}", room.tag) };
                 assert_eq!(*next, NONE, "{stem} {}: nothing is said after the get window", room.tag);
@@ -1205,7 +1163,7 @@ mod tests {
         for l in languages(&rf).unwrap() {
             let es: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&std::fs::read(romfs.join(&l)).unwrap()).unwrap()).unwrap();
             let m: Msbt = msbt::parse(&sarc::get(&es, NAMES).unwrap().data).unwrap();
-            for room in &ROOMS {
+            for room in rooms().unwrap() {
                 let n: String = crate::slice::silver_box::name(room.tag);
                 for sfx in ["_Name", "_GetMessage", "_GetCaption"] {
                     assert!(m.raw(&format!("{n}{sfx}")).is_some(), "{l} {n}{sfx}");
@@ -1217,7 +1175,7 @@ mod tests {
         }
         assert!(crate::flow_extra::analyzed::worked(&mut rf, &romfs).unwrap().is_none(), "an edited event calls a flow its row does not load");
         let mut s = crate::flow_extra::sim::sim(&r, flows).unwrap();
-        for room in &ROOMS {
+        for room in rooms().unwrap() {
             for flow in ["Dm_SY_Treasurebox", "Dm_SY_TreasureboxSmall"] {
                 for k in 0..=4 {
                     let set: Vec<(String, String)> = room.spare.iter().enumerate().map(|(i, f)| (f.to_string(), (i < k).to_string())).collect();
@@ -1233,11 +1191,11 @@ mod tests {
                 }
             }
         }
-        for room in &ROOMS {
+        for room in rooms().unwrap() {
             let p: PB = room.logic.split('/').fold(romfs.clone(), |a, s| a.join(s));
             let a: crate::ainb::Ainb = crate::ainb::Ainb::parse(&std::fs::read(&p).unwrap()).unwrap();
-            for f in room.solved {
-                assert_eq!(crate::slice::silver_rooms::setters(&a, f).is_empty(), room.cut.contains(f), "{} {f}", room.tag);
+            for f in room.solved.iter().copied() {
+                assert_eq!(crate::slice::silver_rooms::setters(&a, f).is_empty(), room.cut.contains(&f), "{} {f}", room.tag);
             }
         }
         let _ = std::fs::remove_dir_all(&load);

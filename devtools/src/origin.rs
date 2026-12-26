@@ -249,4 +249,14 @@ mod tests {
         assert!(rule(Some(&row("hand")), &rec(r#"{"op":"delete","id":"a"}"#)).is_ok());
         assert!(rule(Some(&row("generated")), &rec(r#"{"op":"delete","id":"a"}"#)).is_ok());
     }
+
+    #[test]
+    fn vanilla_enemy_allows_setting_and_unsetting_alt_spot() {
+        let mut v: Json = row("vanilla");
+        v.put("alt_spot", rec(r#"{"pos":[4,5,6]}"#));
+        let set_alt: Json = rule(Some(&v), &rec(r#"{"op":"update","id":"a","record":{"alt_spot":{"pos":[7,8,9]}}}"#)).unwrap();
+        assert!(set_alt.get("record").and_then(|r| r.get("alt_spot")).is_some());
+        let unset_alt: Json = rule(Some(&v), &rec(r#"{"op":"update","id":"a","record":{},"unset":["alt_spot"]}"#)).unwrap();
+        assert_eq!(unset_alt.get("unset"), Some(&Json::strs(["alt_spot"])));
+    }
 }

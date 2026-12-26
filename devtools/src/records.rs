@@ -29,6 +29,7 @@ struct Item {
 struct Doc {
     text: String,
     nl: &'static str,
+    indent: String,
     open: usize,
     close: usize,
     items: Vec<Item>,
@@ -153,7 +154,20 @@ fn load(text: String, k: Kind) -> Hr<Doc> {
     }
     let head: &[u8] = b.get(..b.len().min(4096)).unwrap_or(b);
     let nl: &'static str = if head.windows(2).any(|w| w == b"\r\n") { "\r\n" } else { "\n" };
-    Ok(Doc { text, nl, open, close, items, k })
+    let indent: String = items
+        .first()
+        .and_then(|first| {
+            let before: &str = text.get(open + 1..first.at)?;
+            let line_start: usize = before.rfind('\n').map(|i| i + 1)?;
+            let raw: &str = before.get(line_start..)?;
+            if !raw.is_empty() && raw.bytes().all(|c| c == b' ' || c == b'\t') {
+                Some(raw.to_string())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_else(|| " ".to_string());
+    Ok(Doc { text, nl, indent, open, close, items, k })
 }
 
 fn read(p: &P, k: Kind) -> Hr<Doc> {
@@ -277,14 +291,14 @@ fn replaced(d: &Doc, k: usize, new: &str) -> String {
 fn added(d: &Doc, new: &str) -> String {
     let (t, n): (&str, usize) = (d.text.as_str(), d.text.len());
     match d.items.last() {
-        Some(l) => joined(&[cut(t, 0, l.end), ",", d.nl, " ", new, cut(t, l.end, n)]),
-        None => joined(&[cut(t, 0, d.open + 1), d.nl, " ", new, d.nl, cut(t, d.close, n)]),
+        Some(l) => joined(&[cut(t, 0, l.end), ",", d.nl, &d.indent, new, cut(t, l.end, n)]),
+        None => joined(&[cut(t, 0, d.open + 1), d.nl, &d.indent, new, d.nl, cut(t, d.close, n)]),
     }
 }
 
 fn inserted(d: &Doc, k: usize, new: &str) -> String {
     match d.items.get(k) {
-        Some(x) => joined(&[cut(&d.text, 0, x.at), new, ",", d.nl, " ", cut(&d.text, x.at, d.text.len())]),
+        Some(x) => joined(&[cut(&d.text, 0, x.at), new, ",", d.nl, &d.indent, cut(&d.text, x.at, d.text.len())]),
         None => added(d, new),
     }
 }
@@ -300,12 +314,8 @@ fn removed(d: &Doc, k: usize) -> String {
 }
 
 pub(crate) fn save(p: &P, k: &Kind, text: &str) -> Hr<()> {
-    let tmp: PB = p.with_extension("json.tmp");
-    let fail = |e: std::io::Error| Fail::new(500, &format!("the {} file {} was not saved: {e}", k.plural, p.display()));
-    fs::write(&tmp, text.as_bytes()).and_then(|_| fs::rename(&tmp, p)).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        fail(e)
-    })
+    crate::editor::commit_files(&[(p.to_path_buf(), text.to_string())])
+        .map_err(|e| Fail::new(500, &format!("the {} file {} was not saved: {e}", k.plural, p.display())))
 }
 
 fn new_id(d: &Doc) -> String {
@@ -370,8 +380,8 @@ fn rebuilt(d: &Doc, segs: &[&str]) -> String {
     if segs.is_empty() {
         return joined(&[head, tail]);
     }
-    let sep: String = format!(",{} ", d.nl);
-    joined(&[head, d.nl, " ", &segs.join(&sep), d.nl, tail])
+    let sep: String = format!(",{}{}", d.nl, d.indent);
+    joined(&[head, d.nl, &d.indent, &segs.join(&sep), d.nl, tail])
 }
 
 fn fresh_id(d: &Doc, segs: &[Seg]) -> String {
@@ -392,7 +402,7 @@ pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
     }
     let version: &str = body::text(j, "version")?;
     let ops: &[Json] = j.get("ops").and_then(Json::as_arr).ok_or_else(|| Fail::bad("ops must be a list of add and delete edits"))?;
-    let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
+    let _g: crate::data_lock::FileLock = crate::data_lock::hold_for(p)?;
     let d: Doc = read(p, k)?;
     if !canonical(&d) {
         return Err(Fail::new(422, &format!("the {} file is not laid out the way this program writes it, so a batch edit would rewrite all of it; nothing was changed", k.plural)));
@@ -472,14 +482,109 @@ pub fn batch(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         .with("added", Json::Arr(added)))
 }
 
+pub(crate) fn apply_ops(initial: &str, k: Kind, ops: &[Json], with_origin: bool) -> Hr<String> {
+    let mut text: String = initial.to_string();
+    for raw in ops {
+        let d: Doc = load(text.clone(), k)?;
+        let j: Json = if with_origin {
+            let cur: Option<&Json> = body::opt_text(raw, "id")?
+                .and_then(|id| d.items.iter().find(|x| x.id == id))
+                .map(|x| &x.rec);
+            crate::origin::rule(cur, raw)?
+        } else {
+            raw.clone()
+        };
+        let op: &str = body::text(&j, "op")?;
+        let noun: &str = k.noun;
+        let pos = |id: &str| d.items.iter().position(|x| x.id == id);
+        let out: String = match op {
+            "add" => {
+                let parsed: Option<Json> = match j.get("raw") {
+                    None => None,
+                    Some(Json::Str(s)) => Some(json::parse_with(s, &BIG).map_err(|e| Fail::bad(&format!("raw is not a record: {e}")))?),
+                    Some(_) => return Err(Fail::bad("raw must be a text")),
+                };
+                let rec: &Json = parsed.as_ref().or_else(|| j.get("record")).filter(|r| matches!(r, Json::Obj(_))).ok_or_else(|| Fail::bad("record must be an object"))?;
+                let given_id: Option<&Json> = if k.keyed { j.get("id") } else { rec.get("id") };
+                let id: String = match given_id {
+                    None => new_id(&d),
+                    Some(Json::Str(s)) if !s.is_empty() => s.clone(),
+                    Some(_) => return Err(Fail::bad("id must be a text")),
+                };
+                custom_only(&k, &id)?;
+                if pos(&id).is_some() {
+                    return Err(Fail::new(409, &format!("{noun} {id} exists already")));
+                }
+                let new: Json = if k.keyed {
+                    rec.clone()
+                } else {
+                    let mut m: Vec<(String, Json)> = vec![("id".to_string(), id.as_str().into())];
+                    m.extend(rec.as_obj().unwrap_or(&[]).iter().filter(|e| e.0 != "id").cloned());
+                    Json::Obj(m)
+                };
+                match j.get("index").and_then(Json::as_f64) {
+                    Some(n) if n >= 0.0 => inserted(&d, n as usize, &entry(&d, &id, &new)),
+                    _ => added(&d, &entry(&d, &id, &new)),
+                }
+            }
+            "update" => {
+                let id: &str = body::text(&j, "id")?;
+                custom_only(&k, id)?;
+                let at: usize = pos(id).ok_or_else(|| Fail::new(404, &format!("no {noun} has id {id}")))?;
+                let cur: &Json = &d.items[at].rec;
+                let set: &[(String, Json)] = match j.get("record") {
+                    None => &[],
+                    Some(Json::Obj(m)) => m,
+                    Some(_) => return Err(Fail::bad("record must be an object")),
+                };
+                let unset: Vec<&str> = match j.get("unset") {
+                    None => Vec::new(),
+                    Some(Json::Arr(a)) => a.iter().map(|x| x.as_str().ok_or_else(|| Fail::bad("unset must be a list of field names"))).collect::<Hr<Vec<&str>>>()?,
+                    Some(_) => return Err(Fail::bad("unset must be a list of field names")),
+                };
+                if !k.keyed && (set.iter().any(|(f, v)| f == "id" && v.as_str() != Some(id)) || unset.contains(&"id")) {
+                    return Err(Fail::bad("an update cannot change or remove id"));
+                }
+                let mut new: Json = cur.clone();
+                for (f, v) in set {
+                    let w: Json = like(cur.get(f), v);
+                    new.put(f, w);
+                }
+                if let Json::Obj(m) = &mut new {
+                    m.retain(|(f, _)| !unset.contains(&f.as_str()));
+                }
+                if new == *cur { d.text.clone() } else { replaced(&d, at, &entry(&d, id, &new)) }
+            }
+            "delete" => {
+                let id: &str = body::text(&j, "id")?;
+                custom_only(&k, id)?;
+                let at: usize = pos(id).ok_or_else(|| Fail::new(404, &format!("no {noun} has id {id}")))?;
+                removed(&d, at)
+            }
+            _ => return Err(Fail::bad("op must be add, update or delete")),
+        };
+        let check: Doc = load(out.clone(), k).map_err(|f| Fail::new(500, &format!("refused to save: the edit would break the file ({})", f.msg)))?;
+        let want: usize = if op == "delete" { d.items.len() - 1 } else if op == "add" { d.items.len() + 1 } else { d.items.len() };
+        if check.items.len() != want {
+            return Err(Fail::new(500, "refused to save: the edit would change the number of records wrongly"));
+        }
+        text = out;
+    }
+    Ok(text)
+}
+
 pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
+    edit_checked(p, k, j, &mut |_: &str, _: &str| Ok(()))
+}
+
+pub fn edit_checked(p: &P, k: Kind, j: &Json, build_check: &mut dyn FnMut(&str, &str) -> Hr<()>) -> Hr<Json> {
     let op: &str = body::text(j, "op")?;
     if op == "batch" {
         return batch(p, k, j);
     }
     let version: &str = body::text(j, "version")?;
     let given: Option<&str> = body::opt_text(j, "rev")?;
-    let _g: std::sync::MutexGuard<'static, ()> = crate::data_lock::hold();
+    let _g: crate::data_lock::FileLock = crate::data_lock::hold_for(p)?;
     let d: Doc = read(p, k)?;
     let stale: bool = version != hash(d.text.as_bytes());
     let noun: &str = k.noun;
@@ -571,6 +676,7 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         if check.items.len() != want {
             return Err(Fail::new(500, "refused to save: the edit would change the number of records wrongly"));
         }
+        build_check(&d.text, &out)?;
         save(p, &k, &out)?;
     }
     let after: Doc = if changed { read(p, k)? } else { d };
@@ -592,4 +698,30 @@ pub fn edit(p: &P, k: Kind, j: &Json) -> Hr<Json> {
         out.put("text", t.as_str().into());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bug_batch_accepts_shipped_two_space_placements_file() {
+        let shipped: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data").join("enemy_placements.json");
+        let dir: PB = std::env::temp_dir().join(format!("ootrr-records-batch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let copy: PB = dir.join("enemy_placements.json");
+        fs::copy(&shipped, &copy).unwrap();
+        let raw: String = fs::read_to_string(&copy).unwrap();
+        let ver: String = hash(raw.as_bytes());
+        let rec: Json = Json::obj()
+            .with("id", "extra/hand/batchtest0000001".into())
+            .with("map", "HyruleField_Child".into())
+            .with("kind", "Enemy_Keese".into());
+        let add_op: Json = Json::obj().with("op", "add".into()).with("record", rec);
+        let req: Json = Json::obj().with("op", "batch".into()).with("version", ver.into()).with("ops", Json::Arr(vec![add_op]));
+        let res: Json = batch(&copy, crate::placements::KIND, &req).unwrap();
+        assert_eq!(res.get("changed"), Some(&Json::Bool(true)));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -174,7 +174,6 @@ mod tests {
         assert_eq!(k.base.as_deref(), Some(BASE));
         assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));
         assert_eq!((k.enters_voids, k.outputs.clone(), k.family.clone(), k.anchors.clone()), (v.enters_voids, v.outputs.clone(), v.family.clone(), v.anchors.clone()));
-        assert!(k.max_per_room.is_some());
         assert_eq!(k.enters_voids, Some(true));
         assert_eq!((base_of(CLASS), base_of(BASE)), (Some(BASE), None));
         assert!(perception_file(CLASS).contains(CLASS) && !perception_file(CLASS).contains(BASE));

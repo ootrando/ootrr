@@ -1,5 +1,5 @@
 "use strict";
-const MV = { picked: new Set(), map: "", drag: null, mouse: null, raf: 0, names: {}, all: [], nmap: "", special: false };
+const MV = { picked: new Set(), map: "", drag: null, aim: null, mouse: null, hoverMouse: null, hover: null, hoverAlt: null, shift: false, clip: [], raf: 0, names: {}, all: [], nmap: "", special: false };
 const MV_NAME = /^[a-z][a-z0-9_]{0,47}$/;
 const mvVanilla = rows => rows.filter(r => r.origin === "vanilla");
 const mvPreview = rows => rows.filter(r => r.fill !== undefined || !!r.draft);
@@ -35,9 +35,9 @@ function mvOne() { const rs = mvRows(); return rs.length === 1 ? rs[0] : null; }
 function mvHint() {
   const n = mvRows().length;
   if (!n) return "";
-  return `${n} selected. Drag moves, drag the arrow tip or Q and E turn, Delete removes, Shift+click adds or drops one, Ctrl+Z undoes.`;
+  return `${n} selected. Drag moves on ground, drag X/Y/Z arrows to move in 3D, drag the cyan ring or Q/E to turn (Shift snaps), Ctrl+C/V copies/pastes, Delete removes, Ctrl+Z undoes.`;
 }
-function mvRefresh() { emPlaceLine(); emInfo(); touch(); }
+function mvRefresh() { emPlaceLine(); emInfo(); if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch(); }
 function mvClear() { if (!MV.picked.size) return; MV.picked = new Set(); mvRefresh(); }
 function mvTurn(a, d) {
   let v = (a + d) % (2 * Math.PI);
@@ -54,68 +54,119 @@ function mvTurnVal(r, raw, d) {
   return mvRound(v < 0 ? v + 360 : v, 10);
 }
 
-function mvArrow(F, r) {
-  const p = project(F, r.pos); if (!p) return null;
-  const a = mvRad(r), q = project(F, [r.pos[0] + Math.sin(a) * 3, r.pos[1], r.pos[2] + Math.cos(a) * 3]);
-  let dx = 0, dy = -1;
-  if (q) { const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > 1e-3) { dx = (q[0] - p[0]) / l; dy = (q[1] - p[1]) / l; } }
-  const len = 32 * devicePixelRatio;
-  return { p, tip: [p[0] + dx * len, p[1] + dy * len], d: [dx, dy] };
+function mvPrimary() {
+  for (const r of mvRows()) if (emShown(r) && !mvReadOnly(r)) return r;
+  return null;
 }
 
 function mvDraw(F, g) {
   const k = devicePixelRatio;
-  for (const r of mvRows()) {
+  const rows = mvRows();
+  for (const r of rows) {
     if (!emShown(r)) continue;
-    const a = mvArrow(F, r); if (!a) continue;
-    g.strokeStyle = MV_COLOUR; g.fillStyle = MV_COLOUR; g.lineWidth = 2.5 * k;
-    g.beginPath(); g.arc(a.p[0], a.p[1], 9 * k, 0, 7); g.stroke();
-    g.lineWidth = 2 * k; g.beginPath(); g.moveTo(a.p[0] + a.d[0] * 9 * k, a.p[1] + a.d[1] * 9 * k); g.lineTo(a.tip[0], a.tip[1]); g.stroke();
-    if (mvReadOnly(r)) continue;
-    const on = MV.drag && MV.drag.kind === "turn";
-    g.fillStyle = on ? "#fff" : MV_COLOUR; g.strokeStyle = "#000"; g.lineWidth = 1.5 * k;
-    g.beginPath(); g.arc(a.tip[0], a.tip[1], 5.5 * k, 0, 7); g.fill(); g.stroke();
+    const p = project(F, r.pos); if (!p) continue;
+    g.strokeStyle = MV_COLOUR; g.lineWidth = 2.5 * k;
+    g.beginPath(); g.arc(p[0], p[1], 9 * k, 0, 7); g.stroke();
+    if (mvReadOnly(r)) {
+      const a = mvRad(r), q = project(F, [r.pos[0] + Math.sin(a) * 2, r.pos[1], r.pos[2] + Math.cos(a) * 2]);
+      if (q) {
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l > 1e-3) {
+          const dx = (q[0] - p[0]) / l, dy = (q[1] - p[1]) / l;
+          g.lineWidth = 2 * k; g.beginPath();
+          g.moveTo(p[0] + dx * 9 * k, p[1] + dy * 9 * k);
+          g.lineTo(p[0] + dx * 18 * k, p[1] + dy * 18 * k);
+          g.stroke();
+        }
+      }
+    }
+  }
+  const ref = mvPrimary();
+  if (!ref || typeof gizmoDraw !== "function") return;
+  const d = MV.drag;
+  const active = d ? (d.kind === "turn" ? "yaw" : d.kind === "xz" ? "xz" : d.kind === "axis" ? d.part : "") : "";
+  const hover = !d && MV.hover && MV.hover.r && MV.hover.r.id === ref.id ? MV.hover.part : "";
+  gizmoDraw(F, g, ref.pos, { rot: true, yaw: mvRad(ref), active, hover });
+  if (d && (d.kind === "axis" || d.kind === "turn") && typeof gedPillText === "function") {
+    const p = project(F, ref.pos);
+    if (p) {
+      if (d.kind === "axis") gedPillText(g, p[0], p[1] - 18 * k, `${d.part.toUpperCase()} ${(d.delta || 0) >= 0 ? "+" : ""}${(d.delta || 0).toFixed(1)}m`);
+      else gedPillText(g, p[0], p[1] - 18 * k, `${Math.round(mvRad(ref) * 180 / Math.PI)}°`);
+    }
   }
 }
 
-function mvHitArrow(x, y) {
-  const F = frame(), lim = 9 * devicePixelRatio;
-  let best = null, bd = lim;
-  for (const r of mvRows()) {
-    if (!emShown(r) || mvReadOnly(r)) continue;
-    const a = mvArrow(F, r); if (!a) continue;
-    const d = Math.hypot(a.tip[0] - x, a.tip[1] - y);
-    if (d < bd) { bd = d; best = r; }
-  }
-  return best;
+function mvHitGizmo(x, y) {
+  const ref = mvPrimary();
+  if (!ref || typeof gizmoHit !== "function") return null;
+  const gh = gizmoHit(frame(), ref.pos, x, y, { rot: true });
+  return gh ? { r: ref, part: gh.part, vec: gh.vec } : null;
 }
 
 function mvPlane(x, y, py) {
-  const F = frame(), dx = (x / F.w * 2 - 1) / F.ax, dy = (1 - y / F.h * 2) / F.k, D = add(add(F.f, F.r, dx), F.u, dy);
+  const { o, d: D } = screenRay(frame(), x, y);
   if (Math.abs(D[1]) < 1e-9) return null;
-  const t = (py - F.e[1]) / D[1];
-  return t > 0 ? add(F.e, D, t) : null;
+  const t = (py - o[1]) / D[1];
+  return t > 0 ? add(o, D, t) : null;
 }
 
 function mvApplyDrag() {
   MV.raf = 0;
   const d = MV.drag, m = MV.mouse; if (!d || !m) return;
-  if (d.kind === "move") {
+  if (d.kind === "alt") {
+    const g = pickGround(m[0], m[1]); if (!g) return;
+    d.ref.alt_spot = { ...d.ref.alt_spot, pos: [g[0], g[1], g[2]] };
+  } else if (d.kind === "move") {
     const g = pickGround(m[0], m[1]); if (!g) return;
     const dl = [g[0] - d.g0[0], g[1] - d.g0[1], g[2] - d.g0[2]];
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.pos = [o.pos[0] + dl[0], o.pos[1] + dl[1], o.pos[2] + dl[2]]; }
+  } else if (d.kind === "xz") {
+    const ref = d.orig.get(d.ref.id);
+    if (!ref || !d.g0) return;
+    const g = mvPlane(m[0], m[1], ref.pos[1]); if (!g) return;
+    let dx = g[0] - d.g0[0], dz = g[2] - d.g0[2];
+    if (MV.shift) { dx = Math.round(dx * 2) / 2; dz = Math.round(dz * 2) / 2; }
+    for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.pos = [o.pos[0] + dx, o.pos[1], o.pos[2] + dz]; }
+  } else if (d.kind === "axis") {
+    const ref = d.orig.get(d.ref.id);
+    if (!ref || d.t0 === null || typeof gizmoAxisT !== "function") return;
+    const t = gizmoAxisT(frame(), ref.pos, d.axis, m[0], m[1]);
+    if (t === null) return;
+    let delta = t - d.t0;
+    if (MV.shift) delta = Math.round(delta * 2) / 2;
+    d.delta = delta;
+    for (const r of EM.rows) {
+      const o = d.orig.get(r.id);
+      if (o) r.pos = [o.pos[0] + d.axis[0] * delta, o.pos[1] + d.axis[1] * delta, o.pos[2] + d.axis[2] * delta];
+    }
   } else {
-    const ref = d.orig.get(d.ref.id), g = pickGround(m[0], m[1]) || mvPlane(m[0], m[1], ref.pos[1]); if (!g) return;
-    const dx = g[0] - ref.pos[0], dz = g[2] - ref.pos[2];
-    if (Math.hypot(dx, dz) < 0.3) return;
-    const delta = Math.atan2(dx, dz) - ref.rot;
+    const ref = d.orig.get(d.ref.id);
+    const ang = typeof gizmoRingAngle === "function" ? gizmoRingAngle(frame(), ref.pos, m[0], m[1]) : null;
+    let delta = null;
+    if (ang !== null && typeof d.a0 === "number") {
+      delta = ang - d.a0;
+    } else {
+      const g = pickGround(m[0], m[1]) || mvPlane(m[0], m[1], ref.pos[1]); if (!g) return;
+      const dx = g[0] - ref.pos[0], dz = g[2] - ref.pos[2];
+      if (Math.hypot(dx, dz) < 0.3) return;
+      delta = Math.atan2(dx, dz) - ref.rot;
+    }
+    if (MV.shift) {
+      const snapped = Math.round((ref.rot + delta) / MV_TURN) * MV_TURN;
+      delta = snapped - ref.rot;
+    }
     for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) r.rot_y = mvTurnVal(r, o.raw, delta); }
   }
-  d.moved = true; touch();
+  d.moved = true; if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch();
 }
 
 function mvRestore(d) {
+  if (d.kind === "alt") {
+    d.ref.alt_spot = d.origAlt;
+    return;
+  }
   for (const r of EM.rows) { const o = d.orig.get(r.id); if (o) { r.pos = o.pos; r.rot_y = o.raw; } }
+  if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild();
 }
 
 async function mvReload() {
@@ -133,7 +184,7 @@ function mvSync(rec) {
   const at = EM.baseRows.findIndex(x => x.id === rec.id);
   if (at < 0) return;
   EM.baseRows[at] = { ...EM.baseRows[at], ...emRec(rec) };
-  for (const k of ["gate", "behavior"]) if (!(k in rec)) delete EM.baseRows[at][k];
+  for (const k of ["gate", "behavior", "alt_spot"]) if (!(k in rec)) delete EM.baseRows[at][k];
   emSyncRows();
 }
 
@@ -192,6 +243,9 @@ async function mvSave(label, changes, note) {
     emSay(`Saved: ${label}.${tail ? " " + tail : ""}`, !!note);
   }
   emShow(); mvRefresh();
+  if (entries.length && typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") {
+    window.DevTools.invalidateData();
+  }
 }
 
 async function mvDelete() {
@@ -237,37 +291,139 @@ async function mvDelete() {
   if (bad) emSay(`Not saved: ${bad}${entries.length ? ` (${entries.length} of ${rows.length} were deleted and can be undone)` : ""}`, true);
   else emSay(`Deleted ${entries.length}. Ctrl+Z brings them back.`);
   EM.hover = null; emShow(); mvRefresh();
+  if (entries.length && typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") {
+    window.DevTools.invalidateData();
+  }
 }
 
 function mvCommit(d) {
+  if (d.kind === "alt") {
+    const nextAlt = { ...d.ref.alt_spot, pos: mvPos(d.ref.alt_spot.pos) };
+    delete nextAlt.spot;
+    mvSave(`moved alt_spot for ${d.ref.kind}`, [{ id: d.ref.id, set: { alt_spot: nextAlt } }]);
+    return;
+  }
   const rows = mvRows();
-  if (d.kind === "move") mvSave(rows.length === 1 ? `moved ${rows[0].kind}` : `moved ${rows.length} enemies`, rows.map(r => mvChange(r, { pos: mvPos(r.pos) })));
+  if (d.kind === "move" || d.kind === "axis" || d.kind === "xz") mvSave(rows.length === 1 ? `moved ${rows[0].kind}` : `moved ${rows.length} enemies`, rows.map(r => mvChange(r, { pos: mvPos(r.pos) })));
   else mvSave(rows.length === 1 ? `turned ${rows[0].kind}` : `turned ${rows.length} enemies`, rows.map(r => mvChange(r, { rot_y: r.rot_y })));
 }
 
-function mvStart(e, kind, ref) {
+function mvStart(e, kind, ref, extra) {
   const rows = mvRows();
-  if (mvRefuse(rows, kind === "move" ? "moved" : "turned")) return;
+  if (mvRefuse(rows, kind === "turn" ? "turned" : "moved")) return;
   const orig = new Map(rows.map(r => [r.id, { pos: r.pos.slice(), rot: mvRad(r), raw: r.rot_y || 0 }]));
   const [x, y] = mvAt(e);
-  let g0 = null;
+  let g0 = null, t0 = null, a0 = null;
   if (kind === "move") {
     g0 = pickGround(x, y);
     if (!g0) { emSay("No floor under that click (the Collision layer must be on), so it can't be dragged.", true); return; }
+  } else if (kind === "xz") {
+    g0 = mvPlane(x, y, ref.pos[1]);
+    if (!g0) return;
+  } else if (kind === "axis" && extra && typeof gizmoAxisT === "function") {
+    t0 = gizmoAxisT(frame(), ref.pos, extra.vec, x, y);
+  } else if (kind === "turn" && typeof gizmoRingAngle === "function") {
+    a0 = gizmoRingAngle(frame(), ref.pos, x, y);
   }
-  MV.drag = { kind, g0, orig, ref, moved: false, x0: e.clientX, y0: e.clientY, far: false };
+  MV.shift = !!e.shiftKey;
+  MV.drag = { kind, g0, t0, a0, part: extra ? extra.part : "", axis: extra ? extra.vec : null, delta: 0, orig, ref, moved: false, x0: e.clientX, y0: e.clientY, far: kind === "axis" || kind === "turn" || kind === "xz" };
   MV.mouse = [x, y];
   try { $("gl").setPointerCapture(e.pointerId); } catch {}
 }
 
+function mvStartAim(r) {
+  if (!r || mvRefuse([r], "turned")) return;
+  MV.picked = new Set([r.id]);
+  MV.map = EM.name;
+  MV.aim = { id: r.id, pos: r.pos.slice(), rot: mvRad(r), raw: r.rot_y || 0 };
+  emSay(`Aiming ${r.kind}: move cursor and left-click to set facing (Esc cancels).`);
+  mvRefresh();
+}
+
+async function mvDuplicate(r) {
+  if (!r || EM.busy || UNDO.busy || !S.map || mvRefuse([r], "duplicated")) return;
+  const pos = [mvRound(r.pos[0] + 1.5, 1000), mvRound(r.pos[1], 1000), mvRound(r.pos[2], 1000)];
+  await emPlace(0, 0, { h: { at: pos, normal: [0, 1, 0] }, kind: r.kind, yaw: mvRad(r) });
+}
+
+function mvCopy() {
+  const rows = mvRows().filter(r => r.fill === undefined && !r.draft);
+  if (!rows.length) return false;
+  MV.clip = rows.map(r => ({ kind: r.kind, pos: r.pos.slice(), yaw: mvRad(r) }));
+  emSay(`Copied ${rows.length === 1 ? rows[0].kind : `${rows.length} enemies`}. Ctrl+V pastes.`);
+  return true;
+}
+
+async function mvPaste() {
+  if (!MV.clip.length || EM.busy || UNDO.busy || !S.map || S.map.name !== EM.name || EM.why) return false;
+  const items = MV.clip.slice();
+  const anchor = items[0].pos;
+  const ground = MV.hoverMouse && typeof pickGround === "function" ? pickGround(MV.hoverMouse[0], MV.hoverMouse[1]) : null;
+  const base = ground ? ground : [anchor[0] + 1.5, anchor[1], anchor[2]];
+  for (const it of items) {
+    const pos = [
+      mvRound(base[0] + (it.pos[0] - anchor[0]), 1000),
+      mvRound(base[1] + (it.pos[1] - anchor[1]), 1000),
+      mvRound(base[2] + (it.pos[2] - anchor[2]), 1000),
+    ];
+    await emPlace(0, 0, { h: { at: pos, normal: [0, 1, 0] }, kind: it.kind, yaw: it.yaw });
+  }
+  return true;
+}
+
 $("gl").addEventListener("pointerdown", e => {
-  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
-  const [x, y] = mvAt(e), a = mvHitArrow(x, y);
-  const hit = a || emPick(x, y);
+  if (MV.aim) {
+    if (e.button === 0) {
+      e.stopImmediatePropagation(); e.preventDefault(); emDown = null;
+      const a = MV.aim; MV.aim = null;
+      const r = EM.rows.find(x => x.id === a.id);
+      if (r) mvSave(`turned ${r.kind}`, [mvChange(r, { rot_y: r.rot_y })]);
+      return;
+    }
+    const a = MV.aim; MV.aim = null;
+    const r = EM.rows.find(x => x.id === a.id);
+    if (r) r.rot_y = a.raw;
+    emSay("Aim cancelled."); mvRefresh();
+    return;
+  }
+  if (e.button !== 0 || !EM.open || EM.busy || UNDO.busy || MV.drag || emPlacing() || (typeof HZ !== "undefined" && HZ.open) || (typeof GED !== "undefined" && (GED.add || GED.nw || GED.mg || GED.drag)) || !S.map || S.map.name !== EM.name || EM.why) return;
+  const [x, y] = mvAt(e), gh = mvHitGizmo(x, y);
+  const altHit = !gh && typeof emPickAlt === "function" ? emPickAlt(x, y) : null;
+  if (altHit) {
+    if (altHit.fill !== undefined || altHit.draft) {
+      emSay("Preview alt_spot is read-only and cannot be dragged.", true);
+      return;
+    }
+    e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
+    EM.gsel = ""; EM.said = null;
+    MV.picked = new Set([altHit.id]); MV.map = EM.name;
+    MV.drag = { kind: "alt", ref: altHit, origAlt: structuredClone(altHit.alt_spot), moved: false, x0: e.clientX, y0: e.clientY, far: false };
+    MV.mouse = [x, y];
+    try { $("gl").setPointerCapture(e.pointerId); } catch {}
+    mvRefresh();
+    return;
+  }
+  const hit = (gh && gh.r) || emPick(x, y);
   if (!hit) return;
   e.stopImmediatePropagation(); e.preventDefault(); emDown = null; $("gl").focus();
   EM.gsel = ""; EM.said = null;
-  if (a) { mvStart(e, "turn", a); mvRefresh(); return; }
+  if (gh) {
+    if (gh.part === "ground") {
+      const rows = mvRows().filter(r => !mvReadOnly(r));
+      const changes = [];
+      for (const r of rows) {
+        const hit = typeof gedSnapGround === "function" ? gedSnapGround(r.pos[0], r.pos[2], r.pos[1], true) : null;
+        if (hit) { r.pos = mvPos(hit); changes.push(mvChange(r, { pos: r.pos })); }
+      }
+      if (changes.length) mvSave(changes.length === 1 ? `snapped ${rows[0].kind} to ground` : `snapped ${changes.length} enemies to ground`, changes);
+      else emSay("No ground found beneath selection.");
+      mvRefresh();
+      return;
+    }
+    mvStart(e, gh.part === "yaw" ? "turn" : gh.part === "xz" ? "xz" : "axis", gh.r, gh);
+    mvRefresh();
+    return;
+  }
   if (e.shiftKey) { if (MV.picked.has(hit.id)) MV.picked.delete(hit.id); else MV.picked.add(hit.id); mvRefresh(); return; }
   if (!MV.picked.has(hit.id)) MV.picked = new Set([hit.id]);
   MV.map = EM.name;
@@ -276,7 +432,50 @@ $("gl").addEventListener("pointerdown", e => {
 }, true);
 
 $("gl").addEventListener("pointermove", e => {
-  const d = MV.drag; if (!d) return;
+  MV.hoverMouse = mvAt(e);
+  MV.shift = !!e.shiftKey;
+  if (MV.aim) {
+    const a = MV.aim, r = EM.rows.find(x => x.id === a.id);
+    if (r) {
+      const m = mvAt(e), g = pickGround(m[0], m[1]) || mvPlane(m[0], m[1], a.pos[1]);
+      if (g) {
+        const dx = g[0] - a.pos[0], dz = g[2] - a.pos[2];
+        if (Math.hypot(dx, dz) >= 0.3) {
+          r.rot_y = mvTurnVal(r, a.raw, Math.atan2(dx, dz) - a.rot);
+          touch();
+        }
+      }
+    }
+    return;
+  }
+  const d = MV.drag;
+  if (!d) {
+    let changed = false;
+    if (EM.open && S.map && S.map.name === EM.name && !EM.why) {
+      const prevAlt = MV.hoverAlt ? MV.hoverAlt.id : "";
+      MV.hoverAlt = typeof emPickAlt === "function" ? emPickAlt(...MV.hoverMouse) : null;
+      const nextAlt = MV.hoverAlt ? MV.hoverAlt.id : "";
+      if (nextAlt !== prevAlt) changed = true;
+      if (MV.hoverAlt && typeof gedCursor === "function") gedCursor("grab");
+      if (mvPrimary()) {
+        const prev = MV.hover ? `${MV.hover.r.id}:${MV.hover.part}` : "";
+        const gh = mvHitGizmo(...MV.hoverMouse);
+        MV.hover = gh;
+        const next = gh ? `${gh.r.id}:${gh.part}` : "";
+        if (gh && typeof gedCursor === "function") gedCursor("pointer");
+        if (next !== prev) changed = true;
+      } else if (MV.hover) {
+        MV.hover = null;
+        changed = true;
+      }
+    } else if (MV.hover || MV.hoverAlt) {
+      MV.hover = null;
+      MV.hoverAlt = null;
+      changed = true;
+    }
+    if (changed) touch();
+    return;
+  }
   e.stopImmediatePropagation();
   if (!d.far) { if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) < 4) return; d.far = true; }
   MV.mouse = mvAt(e);
@@ -297,17 +496,35 @@ $("gl").addEventListener("pointercancel", () => {
 }, true);
 
 window.addEventListener("keydown", e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || mvTyping(e) || !EM.open || document.body.dataset.tab !== "map") return;
+  if (e.altKey || mvTyping(e) || !EM.open || document.body.dataset.tab !== "map") return;
+  const k = (e.key || "").toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (k === "c" && mvRows().length) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      mvCopy();
+    } else if (k === "v" && MV.clip.length) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!MV.drag) mvPaste();
+    }
+    return;
+  }
   const rows = mvRows(); if (!rows.length) return;
-  if (e.key === "Escape") { mvClear(); return; }
-  const k = e.key.toLowerCase();
-  if (k === "q" || k === "e") {
+  if (e.key === "Escape") {
+    if (MV.aim) {
+      const a = MV.aim; MV.aim = null;
+      const r = EM.rows.find(x => x.id === a.id);
+      if (r) r.rot_y = a.raw;
+      emSay("Aim cancelled."); mvRefresh(); return;
+    }
+    mvClear(); return;
+  }
+  if ((k === "q" || k === "e") && (typeof S === "undefined" || S.mode !== "fly")) {
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat || MV.drag) return;
     const d = k === "q" ? MV_TURN : -MV_TURN;
     if (mvRefuse(rows, "turned")) return;
     mvSave(rows.length === 1 ? `turned ${rows[0].kind}` : `turned ${rows.length} enemies`, rows.map(r => mvChange(r, { rot_y: mvTurnVal(r, r.rot_y || 0, d) })));
-  } else if (e.key === "Delete") {
+  } else if (e.key === "Delete" || e.key === "Backspace") {
     e.preventDefault(); e.stopImmediatePropagation();
     if (!MV.drag) mvDelete();
   }
@@ -341,10 +558,29 @@ function mvControls(box) {
   mvNames();
   const part = el("div", { id: "mv-controls" });
   if (r.origin === "vanilla") {
-    part.append(el("div", { className: "soft", textContent: "Vanilla: shown only. It can't be moved, turned or deleted." }));
+    part.append(el("div", { className: "soft", textContent: "Vanilla: original spot can't be moved, turned or deleted." }));
   } else if (r.fill !== undefined || r.draft) {
     part.append(el("div", { className: "soft", textContent: r.draft ? "Reshuffle preview: read-only (not written to enemy_placements.json)." : `Fill ${r.fill} preview: read-only (not stored in enemy_placements.json).` }));
   } else {
+    if (Array.isArray(EM.kinds) && EM.kinds.length) {
+      const sel = el("select", { id: "mv-kind", style: "max-width:210px", disabled: EM.busy || UNDO.busy });
+      const known = EM.kinds.some(k => k.kind === r.kind);
+      if (!known) sel.append(el("option", { value: r.kind, textContent: r.kind }));
+      for (const k of EM.kinds) sel.append(el("option", { value: k.kind, textContent: k.name ? `${k.name} (${k.kind})` : k.kind }));
+      sel.value = r.kind;
+      sel.addEventListener("change", () => {
+        if (!sel.value || sel.value === r.kind) return;
+        mvSave(`changed ${r.kind} to ${sel.value}`, [mvChange(r, { kind: sel.value })]);
+      });
+      part.append(el("div", { style: "margin:4px 0" }, el("span", { textContent: "Kind: " }), sel));
+    }
+    const aimBtn = el("button", { id: "mv-aim-btn", textContent: "Aim", disabled: EM.busy || UNDO.busy, title: "Click the map to aim this enemy's facing" });
+    aimBtn.addEventListener("click", () => mvStartAim(r));
+    const dupBtn = el("button", { id: "mv-dup-btn", textContent: "Duplicate", disabled: EM.busy || UNDO.busy, title: "Place a copy of this enemy nearby" });
+    dupBtn.addEventListener("click", () => mvDuplicate(r));
+    const delBtn = el("button", { id: "mv-del-btn", textContent: "Delete", disabled: EM.busy || UNDO.busy, title: "Delete this enemy placement (Ctrl+Z undoes)" });
+    delBtn.addEventListener("click", () => mvDelete());
+    part.append(el("div", { className: "row", style: "margin:4px 0;gap:4px" }, aimBtn, dupBtn, delBtn));
     const cb = el("input", { type: "checkbox", id: "mv-always", checked: r.origin === "special" });
     cb.addEventListener("change", () => mvSwitch(r, cb.checked));
     part.append(el("label", { title: "A special enemy appears at every extras amount. Off makes it a hand-placed one." }, cb, el("span", { textContent: " Always appears" })));
@@ -359,6 +595,48 @@ function mvControls(box) {
     } else if (r.origin === "generated") {
       part.append(el("div", { className: "soft", textContent: "Generated: moving or turning it makes it hand-placed." }));
     }
+  }
+  if (r.fill === undefined && !r.draft) {
+    const hasAlt = !!(r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3);
+    const altBox = el("div", { id: "mv-alt-box", style: "margin:6px 0 4px;padding:6px 8px;border:1px solid rgba(245,158,11,0.35);border-radius:6px;background:rgba(245,158,11,0.06);" });
+    const altBtns = [];
+    if (hasAlt) {
+      altBox.append(el("div", { style: "font-size:11.5px;margin-bottom:4px;", textContent: `Alt placement: ${r.alt_spot.pos.map(v => Number(v).toFixed(2)).join(", ")}` }));
+      const goAlt = el("button", { id: "mv-go-alt", className: "dt-btn", textContent: "Go to alt", title: "Focus camera on alt_spot diamond" });
+      goAlt.addEventListener("click", () => {
+        EM.altShow = true;
+        if (typeof emFocusPoint === "function") emFocusPoint(r.alt_spot.pos, 14);
+        emShow(); touch();
+      });
+      const goOrig = el("button", { id: "mv-go-orig", className: "dt-btn", textContent: "Go to original", title: "Focus camera on original enemy position" });
+      goOrig.addEventListener("click", () => {
+        if (typeof emFocusPoint === "function") emFocusPoint(r.pos, 16);
+        touch();
+      });
+      const rmAlt = el("button", { id: "mv-rm-alt", className: "dt-btn danger", textContent: "Remove alt spot", disabled: EM.busy || UNDO.busy, title: "Remove alt_spot (Ctrl+Z undoes)" });
+      rmAlt.addEventListener("click", () => mvSave(`removed alt_spot for ${r.kind}`, [{ id: r.id, set: {}, unset: ["alt_spot"] }]));
+      altBtns.push(goAlt, goOrig, rmAlt);
+    } else {
+      altBox.append(el("div", { className: "soft", style: "font-size:11.5px;margin-bottom:4px;", textContent: "No alt placement set." }));
+      const addAlt = el("button", { id: "mv-add-alt", className: "dt-btn", textContent: "Add alt spot", disabled: EM.busy || UNDO.busy, title: "Create an alt_spot diamond nearby (drag it to adjust, Ctrl+Z undoes)" });
+      addAlt.addEventListener("click", () => {
+        EM.altShow = true;
+        const seedPos = mvPos([r.pos[0] + 1.5, r.pos[1], r.pos[2]]);
+        mvSave(`added alt_spot for ${r.kind}`, [{ id: r.id, set: { alt_spot: { pos: seedPos } } }]);
+      });
+      altBtns.push(addAlt);
+    }
+    altBox.append(el("div", { className: "row", style: "gap:4px;flex-wrap:wrap;" }, ...altBtns));
+    part.append(altBox);
+  }
+  const dt = typeof window !== "undefined" ? window.DevTools : null;
+  if (dt && typeof dt.navLink === "function") {
+    const rowQ = r.hash || r.id || r.kind;
+    const links = el("div", { className: "row", style: "margin:4px 0;gap:4px" },
+      dt.navLink("Open in Data", "dt-btn", dt.hrefData("placements", rowQ, { exact: true }), () => dt.openData("placements", rowQ, { exact: true }), "Open this placement in Data (Ctrl+click for new tab)"),
+      dt.navLink("Kind in Data", "dt-btn", dt.hrefData("kinds", r.kind, { exact: true }), () => dt.openData("kinds", r.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)")
+    );
+    part.append(links);
   }
   box.append(part);
 }

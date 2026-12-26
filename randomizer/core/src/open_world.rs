@@ -355,10 +355,10 @@ pub fn worked(rf: &mut Romfs, pk: &crate::modpack::Pack, o: &Opts) -> Res<Vec<Ou
 /// Writes the event that makes and registers Epona (skips::OWN_EVENT): its new flow file with its
 /// size, and its rows in the event tables. Runs after the late files, which also edit those tables,
 /// and before the analyzed events pass, which lists it as a child of the Ocarina event.
-pub fn write_epona_event(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Option<crate::rsizetable::Rst>) -> Res<usize> {
+pub fn write_epona_event(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Option<crate::rsizetable::Rst>, return_talon: bool) -> Res<usize> {
     let root: PB = pk.work.join("romfs");
     let song: Vec<u8> = rf.read_zs(skips::EPONA_FILE)?;
-    let raw: Vec<u8> = skips::own_bytes(&song)?;
+    let raw: Vec<u8> = skips::own_bytes(&song, return_talon)?;
     let z: Vec<u8> = crate::zs::compress_raw(&raw, crate::flow_locations::dict_id(&rf.read(skips::EPONA_FILE)?))?;
     pk.write_romfs(skips::OWN_FILE, &z)?;
     if rst.is_none() {

@@ -33,9 +33,9 @@
   "enemy_souls_mode": {"regional": {"randomness": -1}},
   "enemy_spawn_combo": {"true": {"randomness": 1, "difficulty": 1}},
   "enemy_speed": [{"at": 75, "difficulty": -10}, {"at": 100}, {"at": 200, "difficulty": 7}],
+  "extra_hazards": [{"at": 0}, {"at": 10, "randomness": 1, "difficulty": 1}, {"at": 20, "randomness": 2, "difficulty": 2}, {"at": 30, "randomness": 3, "difficulty": 3}, {"at": 40, "randomness": 4, "difficulty": 4}, {"at": 50, "randomness": 5, "difficulty": 5}, {"at": 60, "randomness": 4, "difficulty": 6}, {"at": 70, "randomness": 3, "difficulty": 7}, {"at": 80, "randomness": 2, "difficulty": 8}, {"at": 90, "randomness": 1, "difficulty": 9}, {"at": 100, "difficulty": 10}],
   "fairy_helps_enemies": {"true": {"difficulty": 20}},
   "fairy_prices": {"wallet": {"randomness": 1, "difficulty": 1}},
-  "fireball_storms": {"true": {"randomness": 2, "difficulty": 1}},
   "free_scarecrow": {"true": {"difficulty": -1}},
   "full_wallets": {"true": {"randomness": -2, "difficulty": -2}},
   "gerudo_bridge_open": {"true": {"randomness": 1}},
@@ -152,6 +152,5 @@
   "triforce_hunt": {"true": {"randomness": 3, "difficulty": -3}},
   "triforce_hunt_ganon": {"true": {"randomness": 1, "difficulty": 4}},
   "unbreakable_bowling_grass": {"true": {"difficulty": 1}},
-  "volvagia_roams": {"true": {"randomness": 1, "difficulty": 1}},
   "zora_fountain": {"open": {"randomness": 1}}
 }

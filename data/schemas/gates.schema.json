@@ -1,32 +1,149 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Gates",
-  "description": "One entry per enemy gate, keyed by gate id: what it opens and which placements it watches. The kill rule of a watched placement is derived from its kind (logic/LogicHelpers.json), never stored here.",
+  "description": "Schema v2. One entry per gate, keyed by gate id: what it shuts (targets), what the game asks for (locks), what a seed may put there (can_have), and which placements it watches. Ids are <map>/<module>, <map>/<module>#<first 8 hex digits of the target id> or #<label> for a second challenge in one module, or <map>/<target id> where no module owns the target. The kill rule of a watched placement is derived from its kind (logic/LogicHelpers.json), never stored here.",
   "type": "object",
-  "propertyNames": { "pattern": "^[A-Za-z0-9_]+/[A-Za-z0-9_]+$" },
+  "propertyNames": { "pattern": "^[A-Za-z0-9_]+/[A-Za-z0-9_]+(#[A-Za-z0-9_]+)?$" },
   "additionalProperties": { "$ref": "#/$defs/gate" },
   "$defs": {
     "point": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
     "names": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "hash": { "description": "An actor id as 16 hex digits.", "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "zone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["center", "half", "height", "yaw"],
+      "properties": {
+        "center": { "$ref": "#/$defs/point" },
+        "half": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
+        "height": { "type": "number" },
+        "yaw": { "type": "number" }
+      }
+    },
+    "target": {
+      "description": "One thing the gate shuts: an actor_target, or an other_target for anything else.",
+      "anyOf": [{ "$ref": "#/$defs/actor_target" }, { "$ref": "#/$defs/other_target" }]
+    },
+    "other_target": {
+      "description": "What the gate's enemies hold back when it is no door, chest, wall, ice or net: an actor with its hash (elevator, skulltula_crate, tentacle), or no actor at all (path_blocker, story_step, scenery_enemies).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "what"],
+      "properties": {
+        "kind": { "const": "other" },
+        "what": { "type": "string", "minLength": 1 },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{16}$", "x-from-game": true },
+        "pos": { "$ref": "#/$defs/point", "x-from-game": true },
+        "name": { "type": "string", "minLength": 1 },
+        "map": { "type": "string", "minLength": 1 }
+      }
+    },
+    "actor_target": {
+      "description": "One thing the gate shuts. A game actor (door, chest, ice, net, or a game wall) has its hash; a wall the build raises has no hash and carries its segments.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["door", "chest", "wall", "ice", "net"] },
+        "hash": { "$ref": "#/$defs/hash", "x-from-game": true },
+        "pos": { "$ref": "#/$defs/point", "x-from-game": true },
+        "name": { "type": "string", "minLength": 1 },
+        "map": { "description": "The Banc map the target stands in, with its age part (KokiriForest_Child).", "type": "string", "minLength": 1 },
+        "instance": { "description": "On a door: the instance name of the entry door Enemy Souls keeps with it.", "type": "string", "minLength": 1 },
+        "souls": { "description": "On a door or a game wall: what Enemy Souls does there. entry: the door stays locked until the souls of the gate's enemies are found. exit: a note before it says which souls open the path; on a wall, the wall becomes a soul barrier.", "enum": ["entry", "exit"] },
+        "logic": { "description": "On an entry door: the logic module that holds its shutter, when it is not the gate's own module.", "type": "string", "minLength": 1 },
+        "style": { "description": "On a wall: its look, one of the game's enemy barriers Obj_EnemyCounter_A_01, _06 and _08.", "enum": ["enemy_barrier_01", "enemy_barrier_06", "enemy_barrier_08"] },
+        "walls": {
+          "description": "On a built wall: segments, each [a, b] as two [x, y, z] ends; the first is the main wall.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/point" } }
+        },
+        "sink": { "type": "number" },
+        "radius": { "type": "number" },
+        "loose": { "type": "array", "items": { "$ref": "#/$defs/point" } },
+        "scale": { "type": "number" },
+        "closed_forest_only": { "type": "boolean" },
+        "spot": { "description": "On a built wall: where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" },
+        "silver_rupees": {
+          "description": "On the target of a room in the silver rupee shuffle: what keeps it shut until the fifth Silver Rupee item. game: the room's own logic, as in the game. counter: the rupee counter is the gate and sets flag as it goes. lock: the shutter input of the door in the logic module (the gate's own when left out) stays locked until the room's first cut flag or one of also is set.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hold"],
+          "properties": {
+            "hold": { "enum": ["game", "counter", "lock"] },
+            "flag": { "type": "string", "minLength": 1 },
+            "logic": { "type": "string", "minLength": 1 },
+            "input": { "type": "string", "minLength": 1 },
+            "also": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          },
+          "allOf": [
+            { "if": { "properties": { "hold": { "const": "counter" } } }, "then": { "required": ["flag"] }, "else": { "not": { "required": ["flag"] } } },
+            { "if": { "properties": { "hold": { "const": "lock" } } }, "then": { "required": ["input"] }, "else": { "not": { "anyOf": [{ "required": ["logic"] }, { "required": ["input"] }, { "required": ["also"] }] } } }
+          ]
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "wall" } } }, "then": { "required": ["style"] }, "else": { "not": { "anyOf": [{ "required": ["style"] }, { "required": ["walls"] }, { "required": ["sink"] }, { "required": ["radius"] }, { "required": ["loose"] }, { "required": ["scale"] }, { "required": ["closed_forest_only"] }, { "required": ["spot"] }] } } },
+        { "if": { "properties": { "kind": { "const": "wall" } }, "not": { "required": ["hash"] } }, "then": { "required": ["name", "map", "walls", "sink", "radius", "loose", "scale", "closed_forest_only"] } },
+        { "if": { "properties": { "kind": { "const": "wall" } }, "required": ["hash"] }, "then": { "not": { "anyOf": [{ "required": ["walls"] }, { "required": ["sink"] }, { "required": ["radius"] }, { "required": ["loose"] }, { "required": ["scale"] }, { "required": ["closed_forest_only"] }, { "required": ["spot"] }] } } },
+        { "if": { "properties": { "kind": { "enum": ["door", "chest", "ice", "net"] } } }, "then": { "required": ["hash"] } },
+        { "if": { "properties": { "kind": { "const": "door" } } }, "else": { "not": { "anyOf": [{ "required": ["instance"] }, { "required": ["logic"] }] } } },
+        { "if": { "required": ["logic"] }, "then": { "required": ["souls"], "properties": { "souls": { "const": "entry" } } } },
+        { "if": { "required": ["souls"] }, "then": { "required": ["hash"], "properties": { "kind": { "enum": ["door", "wall"] } } } },
+        { "if": { "required": ["souls"], "properties": { "kind": { "const": "wall" } } }, "then": { "properties": { "souls": { "const": "exit" } } } }
+      ]
+    },
+    "lock": {
+      "description": "One thing the game asks for before the targets open. All of a row's locks are needed at once. unknown: the generator could not read the cause, and never guesses.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["enemies", "silver_rupees", "switch", "eye", "torches", "small_key", "boss_key", "puzzle", "other", "unknown"] },
+        "puzzle": { "description": "On a puzzle lock: the puzzle's name (deku_scrub_talk).", "type": "string", "minLength": 1 },
+        "reason": { "description": "On an other lock: the cause (story, time of day, age, area, the Lens of Truth).", "type": "string", "minLength": 1 },
+        "counter": { "description": "On a silver_rupees lock: the id of the game's rupee counter.", "$ref": "#/$defs/hash" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "puzzle" } } }, "then": { "required": ["puzzle"] }, "else": { "not": { "required": ["puzzle"] } } },
+        { "if": { "properties": { "type": { "const": "other" } } }, "then": { "required": ["reason"] }, "else": { "not": { "required": ["reason"] } } },
+        { "if": { "properties": { "type": { "const": "silver_rupees" } } }, "else": { "not": { "required": ["counter"] } } }
+      ]
+    },
     "gate": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["map", "room", "module", "timed", "opens", "watches", "requires", "is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason"],
+      "required": ["map", "room", "module", "timed", "opens", "watches", "targets", "locks", "can_have", "can_be_swapped", "cannot_be_swapped_reason", "challenge", "special"],
       "allOf": [
-        { "if": { "properties": { "is_gate": { "const": true } } }, "then": { "properties": { "not_a_gate_reason": { "type": "null" } } } },
-        { "if": { "properties": { "is_gate": { "const": false } } }, "then": { "properties": { "not_a_gate_reason": { "type": "string" } } } },
-        { "if": { "properties": { "guards_can_be_swapped": { "const": true } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "null" } } } },
-        { "if": { "properties": { "guards_can_be_swapped": { "const": false } } }, "then": { "properties": { "guards_cannot_be_swapped_reason": { "type": "string" } } } }
+        { "if": { "properties": { "can_be_swapped": { "const": true } } }, "then": { "properties": { "cannot_be_swapped_reason": { "type": "null" } } } },
+        { "if": { "properties": { "can_be_swapped": { "const": false } } }, "then": { "properties": { "cannot_be_swapped_reason": { "type": "string" } } } },
+        {
+          "if": { "required": ["source"], "properties": { "source": { "const": "extra" } } },
+          "then": {
+            "required": ["can_be_used", "cannot_be_used_reason"],
+            "allOf": [
+              { "if": { "properties": { "can_be_used": { "const": true } } }, "then": { "properties": { "cannot_be_used_reason": { "type": "null" } } } },
+              { "if": { "properties": { "can_be_used": { "const": false } } }, "then": { "properties": { "cannot_be_used_reason": { "type": "string", "minLength": 1 } } } }
+            ],
+            "properties": {
+              "targets": { "maxItems": 1, "items": { "properties": { "kind": { "enum": ["chest", "wall"] } }, "allOf": [{ "required": ["name", "map"] }, { "if": { "properties": { "kind": { "const": "wall" } } }, "then": { "not": { "required": ["hash"] } } }] } },
+              "locks": { "maxItems": 0 },
+              "can_have": { "minProperties": 1 }
+            }
+          },
+          "else": { "not": { "anyOf": [{ "required": ["can_be_used"] }, { "required": ["cannot_be_used_reason"] }] }, "properties": { "locks": { "minItems": 1 } } }
+        }
       ],
       "properties": {
         "source": { "enum": ["vanilla", "extra"] },
         "setting": { "type": ["string", "null"] },
-        "map": { "type": "string", "minLength": 1 },
+        "map": { "type": "string", "minLength": 1, "x-from-game": true },
         "room": { "type": ["integer", "null"] },
-        "module": { "type": ["string", "null"] },
+        "module": { "type": ["string", "null"], "x-from-game": true },
         "timed": { "type": "boolean" },
         "opens": {
-          "description": "What the gate guards. null: not traced yet, so its guards stay vanilla. An object with three empty lists: traced, the gate guards nothing.",
+          "description": "What the logic gains when the gate opens. null: not traced yet, so its guards stay vanilla. An object with three empty lists: traced, the gate guards nothing.",
           "type": ["object", "null"],
           "additionalProperties": false,
           "required": ["locations", "exits", "entries"],
@@ -49,61 +166,110 @@
             }
           }
         },
-        "requires": { "type": ["string", "null"] },
-        "is_gate": {
-          "description": "False where nothing in the game files reads the enemies' deaths, or the kill only sets a flag nothing is seen to read.",
-          "type": "boolean"
-        },
-        "not_a_gate_reason": {
-          "description": "Why the group is no gate, when is_gate is false; null when it is true.",
-          "type": ["string", "null"],
-          "minLength": 1
-        },
-        "guards_can_be_swapped": {
-          "description": "True where the gate's enemies may be swapped as-is. When false, the reason says why or starts \"needs fixing: \".",
-          "type": "boolean"
-        },
-        "guards_cannot_be_swapped_reason": {
-          "description": "Why not, when guards_can_be_swapped is false; null when it is true.",
-          "type": ["string", "null"],
-          "minLength": 1
-        },
-        "barrier": {
-          "description": "The wall a custom gate raises. The guard positions are the gate's extra/gate/NN/J placements (J 0 is the first guard).",
+        "targets": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/target" } },
+        "locks": { "description": "What the game asks for; [] on a custom gate.", "type": "array", "items": { "$ref": "#/$defs/lock" } },
+        "can_have": {
+          "description": "What a seed may put there, one entry per lock type; one is picked. {} when none.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "map", "walls", "sink", "radius", "guard_kind", "more_kind", "loose", "scale", "closed_forest_only", "held"],
           "properties": {
-            "name": { "type": "string", "minLength": 1 },
-            "map": { "type": "string", "minLength": 1 },
-            "walls": {
-              "description": "Wall segments, each [a, b] as two [x, y, z] ends; the first is the main wall.",
-              "type": "array",
-              "minItems": 1,
-              "items": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/point" } }
-            },
-            "sink": { "type": "number" },
-            "radius": { "type": "number" },
-            "guard_kind": { "description": "The kind placed at guard 0; null where the gate adds no guard.", "type": ["string", "null"] },
-            "more_kind": { "description": "The kind of the guards after the first; null for the same kind.", "type": ["string", "null"] },
-            "loose": { "type": "array", "items": { "$ref": "#/$defs/point" } },
-            "scale": { "type": "number" },
-            "closed_forest_only": { "type": "boolean" },
-            "held": { "description": "True where the gate is kept out of the build.", "type": "boolean" },
-            "spot": { "description": "Where the editor's guard side was clicked; used only while the gate has no guard placement.", "$ref": "#/$defs/point" },
-            "zone": {
+            "enemies": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["center", "half", "height", "yaw"],
+              "required": ["guard_kind", "more_kind", "zone"],
               "properties": {
-                "center": { "$ref": "#/$defs/point" },
-                "half": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } },
-                "height": { "type": "number" },
-                "yaw": { "type": "number" }
+                "guard_kind": { "description": "The kind placed at guard 0; null where the gate adds no guard.", "type": ["string", "null"] },
+                "more_kind": { "description": "The kind of the guards after the first; null for the same kind.", "type": ["string", "null"] },
+                "zone": { "$ref": "#/$defs/zone" }
+              }
+            },
+            "silver_rupees": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["order", "tag", "item", "text", "files", "spots", "solved", "spare", "cut", "request"],
+              "properties": {
+                "order": { "description": "The room's place in the shuffle's lists, from 1: its flow entry, its pause menu line and the order rooms are staged in.", "type": "integer", "minimum": 1 },
+                "tag": { "description": "The room's tag in the silver rupee shuffle (Forest, Light, IceBlock, Well, GtgSlopes).", "type": "string", "minLength": 1 },
+                "item": { "description": "The name of the room's Silver Rupee item.", "type": "string", "minLength": 1 },
+                "text": { "description": "The line shown when the item is found.", "type": "string", "minLength": 1 },
+                "files": { "description": "The Banc files that hold the room's silver rupees.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "spots": {
+                  "description": "The five places the room's silver rupees hang, each a logic location and the hashes of its rupee actors.",
+                  "type": "array",
+                  "minItems": 5,
+                  "maxItems": 5,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["name", "hashes"],
+                    "properties": {
+                      "name": { "type": "string", "minLength": 1 },
+                      "hashes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/hash" } }
+                    }
+                  }
+                },
+                "solved": { "description": "The saved flags the fifth item sets.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "spare": { "description": "The four unused saved flags that count the items held.", "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string", "minLength": 1 } },
+                "cut": { "description": "The flags the room's own logic may no longer set; the first is the one its lock reads.", "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+                "request": { "description": "True where the room's logic starts an event on arrival that the shuffle removes.", "type": "boolean" }
               }
             }
           }
-        }
+        },
+        "can_be_swapped": {
+          "description": "True where the randomizer can change what the lock asks for: new guards for enemies, shuffled rupee items for silver_rupees.",
+          "type": "boolean"
+        },
+        "cannot_be_swapped_reason": {
+          "description": "Why not, when can_be_swapped is false; null when it is true.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "challenge": { "description": "A name shared by the child's and the adult's row of one challenge.", "type": ["string", "null"], "minLength": 1 },
+        "special": { "description": "The file in gates/special/ this gate needs.", "type": ["string", "null"], "minLength": 1 },
+        "beyond_dungeon_door": {
+          "description": "True where the gate stands past a dungeon door, so it is left out when dungeon entrances are shuffled. Missing means false.",
+          "type": "boolean"
+        },
+        "cameras": {
+          "description": "Optional custom cutscene camera viewpoints for this gate's trigger and unlock cutscenes.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "trigger": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["pos", "yaw", "pitch"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/point" },
+                "yaw": { "type": "number" },
+                "pitch": { "type": "number" }
+              }
+            },
+            "unlock": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["pos", "yaw", "pitch"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/point" },
+                "yaw": { "type": "number" },
+                "pitch": { "type": "number" }
+              }
+            }
+          }
+        },
+        "playtest": {
+          "description": "Optional custom Try-in-game spawn position and yaw (degrees) for this gate.",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["pos", "yaw"],
+          "properties": {
+            "pos": { "$ref": "#/$defs/point" },
+            "yaw": { "type": "number" }
+          }
+        },
+        "can_be_used": { "description": "On a custom gate: true when the gate may be built into a seed; false when kept out of the build.", "type": "boolean" },
+        "cannot_be_used_reason": { "description": "On a custom gate: null when can_be_used is true; why the gate is kept out of the build when can_be_used is false.", "type": ["string", "null"], "minLength": 1 }
       }
     }
   }

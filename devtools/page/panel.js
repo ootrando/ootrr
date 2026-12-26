@@ -159,6 +159,8 @@ function showGame(info) {
       if (window.GSStudio && window.GSStudio.reload) window.GSStudio.reload();
       if (window.ScoreFrame && window.ScoreFrame.reload) window.ScoreFrame.reload();
       if (window.ScaleStudio && window.ScaleStudio.reload) window.ScaleStudio.reload();
+      if (window.FlagsStudio && window.FlagsStudio.reload) window.FlagsStudio.reload();
+      if (window.DevTools && window.DevTools.reloadGraph) window.DevTools.reloadGraph();
       await begin();
     } catch (e) {
       why.className = "set-err";

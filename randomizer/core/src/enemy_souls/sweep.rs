@@ -88,7 +88,7 @@ mod tests {
     }
 
     fn traced(g: &ed::Gate) -> bool {
-        g.is_gate && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
+        g.by_enemies() && g.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty()))
     }
 
     fn homes(w: &WO, p: &PM) -> Map<II, LI> {
@@ -186,7 +186,7 @@ mod tests {
                 continue;
             }
             let hit: Vec<&String> = watched(e, gt).iter().filter_map(|x| held.get(x)).collect();
-            if hit.is_empty() || !gt.is_gate {
+            if hit.is_empty() || !gt.by_enemies() {
                 continue;
             }
             if !traced(gt) {

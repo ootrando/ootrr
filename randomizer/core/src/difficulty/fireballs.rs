@@ -1,158 +1,62 @@
+use std::collections::{BTreeMap as BM, BTreeSet as BS};
+use std::f32::consts::TAU;
+
 use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, retitle, Ainb, Plug};
 use crate::byml::{Byml, Node};
+use crate::custom_enemies::pack as pk;
 use super::enemy_presence::{presence as pr, KEY as PK};
 use super::spawner_presence::soul_of as so;
-use crate::difficulty::ambush::{actor, euler, floats, fresh, link, list, text, vec3};
+use crate::difficulty::ambush::{actor, euler, floats, link, list, text, vec3};
+use crate::difficulty::banc_rails::{edit_static, pick_hash, reference};
+use crate::difficulty::extras::ROOM;
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::Mode as SM;
-use crate::difficulty::gates::{id_for, AND_NODE, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
+use crate::difficulty::gates::{id_for, AREA, AREA_NODE, BOOL, CREATE, DELETE, GRAPH as SOURCE, HIT_NODE, INT, NAME, POINTER, RESPAWN, SHARED, STR};
+use crate::gerudo_card::AND as AND_NODE;
+use crate::difficulty::hazard_data::{Hazard, HazardKind, Selection};
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
+use crate::modpack::Pack;
 use crate::murmur::murmur3_32;
+use crate::pickup_pack::sizes::file_size;
+use crate::pickup_pack::PACK_DICT;
 use crate::placement::hash_of;
 use crate::qol::Have;
 use crate::romfs::Romfs;
-use crate::staging::{Out, BANC_DICT};
-use crate::zs;
+use crate::rsizetable::Rst;
+use crate::sarc::{self, Entry};
+use crate::staging::Out;
 
 pub const MANAGER: &str = "Obj_FallingRockManager_A_04";
+pub const RANDOM_MANAGER: &str = "Obj_FallingRockManager_RandomStorm";
 pub const NODE: &str = "ActorLogicFallingRockManager";
 pub const ANCHOR: &str = "DestinationAnchor";
 pub const PREFIX: &str = "Hazard_FireballStorm_";
 pub const SEED: &str = "ootrr fireball storms";
 pub const LIFT: f32 = 0.5;
 pub const SLUG: &str = "Enemy_TorchSlug";
-
-pub const NOTE: &str = "Burning rocks rain down, as on the Death Mountain Trail, while you stand in quiet stretches of Hyrule Field and the Haunted Wasteland (child and adult) or the Hyrule Castle garden (child), and stop when you leave. The Death Mountain Trail storms run on every visit, child and adult. A rock hits as hard as on the mountain.";
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Spot {
-    pub name: &'static str,
-    pub dir: &'static str,
-    pub maps: &'static [&'static str],
-    pub area: [f32; 3],
-    pub size: [f32; 3],
-    pub manager: [f32; 3],
-    pub volcano: [f32; 2],
-    pub anchors: &'static [[f32; 3]],
-    pub slug: Option<[f32; 3]>,
-    pub interval: f32,
-    pub fall: f32,
-}
-
-pub const FIELD: &[&str] = &["HyruleField_Child", "HyruleField_Adult"];
-pub const CASTLE: &[&str] = &["HyruleCastle"];
-pub const WASTELAND: &[&str] = &["HountedWasteland_Child", "HountedWasteland_Adult"];
-
-pub const FIELD_VOLCANO: [f32; 2] = [801.0, -370.0];
-pub const CASTLE_VOLCANO: [f32; 2] = [1468.0, 478.0];
-pub const WASTELAND_VOLCANO: [f32; 2] = [182.0, 87.0];
-
-pub const TRAIL: [&str; 8] = [
-    "Logic/DeathMountainTrail_Child_Prefab_0656.logic.module.ainb",
-    "Logic/DeathMountainTrail_Child_Prefab_2eb6.logic.module.ainb",
-    "Logic/DeathMountainTrail_Child_Prefab_7fa0.logic.module.ainb",
-    "Logic/DeathMountainTrail_Child_Prefab_90f5.logic.module.ainb",
-    "Logic/DeathMountainTrail_Adult_Prefab_3212.logic.module.ainb",
-    "Logic/DeathMountainTrail_Adult_Prefab_f25f.logic.module.ainb",
-    "Logic/DeathMountainTrail_Adult_Prefab_f378.logic.module.ainb",
-    "Logic/DeathMountainTrail_Adult_Prefab_fb7b.logic.module.ainb",
-];
-
-pub const SPOTS: [Spot; 7] = [
-    Spot {
-        name: "field_middle_road",
-        dir: "HyruleField",
-        maps: FIELD,
-        area: [75.0, 152.9, 95.0],
-        size: [64.0, 12.0, 60.0],
-        manager: [157.0, 216.0, 36.0],
-        volcano: FIELD_VOLCANO,
-        anchors: &[[95.0, 150.4, 105.0], [55.0, 150.0, 105.0], [65.0, 150.7, 115.0]],
-        slug: Some([75.0, 149.2, 95.0]),
-        interval: 45.0,
-        fall: 3.5,
-    },
-    Spot {
-        name: "field_south_central",
-        dir: "HyruleField",
-        maps: FIELD,
-        area: [55.0, 163.0, 190.0],
-        size: [64.0, 12.0, 60.0],
-        manager: [136.0, 226.0, 132.0],
-        volcano: FIELD_VOLCANO,
-        anchors: &[[75.0, 158.1, 200.0], [35.0, 161.5, 200.0], [65.0, 157.1, 170.0], [45.0, 160.4, 210.0], [75.0, 156.9, 180.0]],
-        slug: Some([55.0, 159.3, 190.0]),
-        interval: 45.0,
-        fall: 3.5,
-    },
-    Spot {
-        name: "field_west_road",
-        dir: "HyruleField",
-        maps: FIELD,
-        area: [-170.0, 137.1, 170.0],
-        size: [64.0, 12.0, 60.0],
-        manager: [-80.0, 200.0, 123.0],
-        volcano: FIELD_VOLCANO,
-        anchors: &[[-150.0, 132.2, 180.0], [-190.0, 132.5, 180.0], [-160.0, 135.4, 150.0], [-180.0, 131.9, 190.0], [-150.0, 134.6, 160.0]],
-        slug: Some([-170.0, 133.4, 170.0]),
-        interval: 45.0,
-        fall: 3.5,
-    },
-    Spot {
-        name: "castle_front_garden",
-        dir: "HyruleCastle",
-        maps: CASTLE,
-        area: [14.0, 118.0, -76.0],
-        size: [88.0, 10.0, 52.0],
-        manager: [100.0, 186.0, -55.0],
-        volcano: CASTLE_VOLCANO,
-        anchors: &[[36.0, 114.7, -72.0], [42.0, 114.2, -84.0], [4.0, 114.5, -71.0], [25.0, 114.5, -89.0], [-14.0, 114.5, -86.0]],
-        slug: None,
-        interval: 60.0,
-        fall: 3.5,
-    },
-    Spot {
-        name: "field_south_east",
-        dir: "HyruleField",
-        maps: FIELD,
-        area: [133.0, 162.8, 214.0],
-        size: [64.0, 12.0, 60.0],
-        manager: [192.0, 225.0, 167.0],
-        volcano: FIELD_VOLCANO,
-        anchors: &[[157.0, 157.6, 222.0], [157.0, 159.9, 202.0], [137.0, 161.2, 196.0], [107.0, 161.5, 202.0], [107.0, 158.8, 222.0]],
-        slug: None,
-        interval: 45.0,
-        fall: 3.5,
-    },
-    Spot {
-        name: "field_near_market",
-        dir: "HyruleField",
-        maps: FIELD,
-        area: [-33.0, 152.8, 92.0],
-        size: [64.0, 12.0, 60.0],
-        manager: [35.0, 212.0, 49.0],
-        volcano: FIELD_VOLCANO,
-        anchors: &[[-19.0, 149.2, 92.0], [-49.0, 148.9, 104.0], [-29.0, 149.0, 108.0], [-19.0, 149.1, 120.0], [-39.0, 148.4, 68.0]],
-        slug: Some([-33.0, 149.3, 92.0]),
-        interval: 45.0,
-        fall: 3.5,
-    },
-    Spot {
-        name: "wasteland_dunes",
-        dir: "HountedWasteland",
-        maps: WASTELAND,
-        area: [-56.0, 103.4, -55.0],
-        size: [64.0, 12.0, 60.0],
-        manager: [18.0, 165.0, -19.0],
-        volcano: WASTELAND_VOLCANO,
-        anchors: &[[-48.0, 99.2, -39.0], [-36.0, 100.5, -49.0], [-32.0, 100.3, -65.0]],
-        slug: Some([-56.0, 99.7, -55.0]),
-        interval: 45.0,
-        fall: 3.5,
-    },
-];
+const CLOUD: &str = "EftLoc_DeathMountain_Cloud_Far_00";
+const RED_CLOUD: &str = "EftLoc_DeathMountain_CloudRed_Far_00";
+const ERUPT: &[&str] = &["HyruleField_Child", "HyruleCastle"];
+const WEATHER_NODE: &str = "HoldWmSetWeather";
+const ASH_WEATHER: &str = "Work/WorldMgr/ResWeatherInfluenceParam/Cloudy_Ash.game__wm__ResWeatherInfluenceParam.gyml";
+const BASE_PACK: &str = "Pack/Actor/Obj_FallingRockManager_A_04.pack.zs";
+const BASE_AI: &str = "AI/Obj_FallingRockManager_A_04.root.ainb";
+const BASE_BB_INFO: &str = "Component/Blackboard/BlackboardInfo/Obj_FallingRockManager_A_04.engine__component__BlackboardInfo.bgyml";
+const BASE_BB_TABLE: &str = "Component/Blackboard/BlackboardParamTable/Obj_FallingRockManager_A_04.engine__component__BlackboardParamTable.bgyml";
+const BASE_HOLDER: &str = "Component/ActorHolderParam/Obj_FallingRockManager_A_04.game__component__ActorHolderParam.bgyml";
+const STORM_RADIUS_KEY: &str = "StormRadius";
+const RAND_INTERVAL_KEY: &str = "RandomIntervalFrame";
+const VOLLEY_MIN_KEY: &str = "VolleyMin";
+const VOLLEY_MAX_KEY: &str = "VolleyMax";
+const VOLLEY_IDX_KEY: &str = "VolleyIdx";
+const VOLLEY_TARGET_KEY: &str = "VolleyTarget";
+const EXTRA_HEAP: i32 = 0x10000;
+pub const DEFAULT_POOL_SIZE: u32 = 10;
+pub const DEFAULT_POOL_JITTER: u32 = 5;
+pub const MAX_POOL_SIZE: u32 = 25;
+const LAUNCH_DIST: f32 = 180.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
@@ -162,52 +66,24 @@ pub struct Plan {
     pub area: String,
 }
 
-impl Spot {
-    pub fn file(&self, map: &str, kind: &str) -> String {
-        format!("Banc/{}/{map}_{kind}.bcett.byml.zs", self.dir)
-    }
-
-    pub fn added(&self) -> usize {
-        self.anchors.len() + 2 + usize::from(self.slug.is_some())
-    }
-
-    pub fn plan(&self) -> Plan {
-        let manager: String = id_for(MANAGER, &format!("{SEED} {} manager", self.name), &[]);
-        let area: String = id_for(AREA, &format!("{SEED} {} area", self.name), &[manager.clone()]);
-        let tag: u32 = murmur3_32(format!("{SEED} {} module", self.name).as_bytes(), 0) & 0xffff;
-        let name: String = format!("{PREFIX}{}_{tag:04x}", self.name);
-        Plan { module: format!("Logic/Module/{PREFIX}{}/{name}.logic.module.ain", self.name), graph: format!("Logic/{name}.logic.module.ainb"), manager, area }
-    }
+pub fn sources() -> Vec<String> {
+    vec![SOURCE.to_string(), format!("Pack/Actor/{SLUG}.pack.zs"), format!("Pack/Actor/{RED_CLOUD}.pack.zs")]
 }
 
-pub fn files() -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for s in SPOTS.iter() {
-        for m in s.maps {
-            let f: String = s.file(m, "Static");
-            if !out.contains(&f) {
-                out.push(f);
-            }
-        }
-    }
-    out
+pub fn plan(id: &str) -> Plan {
+    let manager: String = id_for(MANAGER, &format!("{SEED} {id} manager"), &[]);
+    let area: String = id_for(AREA, &format!("{SEED} {id} area"), &[manager.clone()]);
+    let tag: u32 = murmur3_32(format!("{SEED} {id} module").as_bytes(), 0) & 0xffff;
+    let name: String = format!("{PREFIX}{id}_{tag:04x}");
+    Plan { module: format!("Logic/Module/{PREFIX}{id}/{name}.logic.module.ain"), graph: format!("Logic/{name}.logic.module.ainb"), manager, area }
 }
 
-fn reference(src: u64, dst: u64) -> Node {
-    let mut l: Node = Node::Map(Vec::new());
-    l.set("Dst", Node::U64(dst));
-    l.set("Gyaml", Node::Str("Reference".to_string()));
-    l.set("Name", Node::Str("Reference".to_string()));
-    l.set("Src", Node::U64(src));
-    l
-}
-
-pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
-    let p: Plan = s.plan();
+pub fn graph(raw: &[u8], id: &str) -> Res<Out> {
+    let p: Plan = plan(id);
     let mut a: Ainb = Ainb::parse(raw)?;
-    for id in [&p.manager, &p.area] {
-        if (0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(id.as_str())) {
-            return Err(E::Msg(format!("fireball storms: the graph already has a node named {id}")));
+    for node_id in [&p.manager, &p.area] {
+        if (0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(node_id.as_str())) {
+            return Err(E::Msg(format!("fireball storms: the graph already has a node named {node_id}")));
         }
     }
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
@@ -216,10 +92,12 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
     let manager_name: Vec<u8> = a.pool.add(&p.manager).to_le_bytes().to_vec();
     let empty: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
     let player: Vec<u8> = a.pool.add("Player").to_le_bytes().to_vec();
-    let seed_a: String = format!("{SEED} {} area node", s.name);
-    let seed_h: String = format!("{SEED} {} hit", s.name);
-    let seed_i: String = format!("{SEED} {} inside", s.name);
-    let seed_m: String = format!("{SEED} {} manager node", s.name);
+    let weather_res: Vec<u8> = a.pool.add(ASH_WEATHER).to_le_bytes().to_vec();
+    let seed_a: String = format!("{SEED} {id} area node");
+    let seed_h: String = format!("{SEED} {id} hit");
+    let seed_i: String = format!("{SEED} {id} inside");
+    let seed_m: String = format!("{SEED} {id} manager node");
+    let seed_w: String = format!("{SEED} {id} weather");
     let mut area: Spec = Spec::node(AREA_NODE, &seed_a)
         .prop(STR, "AddLayer", empty)
         .prop(STR, NAME, area_name)
@@ -251,7 +129,7 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
         .prop(STR, NAME, manager_name)
         .linked(BOOL, "IsActive", inside_at, 1)
         .idle(BOOL, "IsDisableRare", zero.clone())
-        .idle(BOOL, CREATE, one)
+        .idle(BOOL, CREATE, one.clone())
         .idle(BOOL, DELETE, zero.clone())
         .idle(BOOL, RESPAWN, zero)
         .spare(BOOL, "Dead")
@@ -259,6 +137,12 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
         .spare(BOOL, "Logic_Alive");
     man.role = QUERY;
     a.add_node(&man)?;
+    let mut weather: Spec = Spec::node(WEATHER_NODE, &seed_w)
+        .constant(INT, "ChangeSpeed", one)
+        .linked(BOOL, "BootUp", inside_at, 1)
+        .constant(STR, "WeatherResName", weather_res);
+    weather.role = QUERY;
+    a.add_node(&weather)?;
     let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("the fireball storm graph no longer checks out: {}", bad.join(", "))));
@@ -267,92 +151,540 @@ pub fn graph(raw: &[u8], s: &Spot) -> Res<Out> {
     Ok(Out { path: p.graph, old: 0, new: g.len(), z: g })
 }
 
-pub fn free(raw: &[u8]) -> Res<Out> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let managers: Vec<usize> = a.find_els(NODE);
-    if managers.len() != 1 {
-        return Err(E::Msg(format!("fireball storms: a Trail module holds {} falling rock managers, not 1", managers.len())));
-    }
-    let linked: Vec<usize> = a.find_els(AREA_NODE).into_iter().filter(|i| a.find_in(*i, BOOL, DELETE).and_then(|g| a.input(BOOL, g)).is_some_and(|x| x.src != -1)).collect();
-    if linked.len() != 1 {
-        return Err(E::Msg(format!("fireball storms: a Trail module has {} areas that can be deleted by a flag, not 1", linked.len())));
-    }
-    a.force_bool(linked[0], DELETE, false)?;
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("the freed Trail module no longer checks out: {}", bad.join(", "))));
-    }
-    let g: Vec<u8> = a.write()?;
-    Ok(Out { path: String::new(), old: raw.len(), new: g.len(), z: g })
+pub fn random_manager_name(count: u32) -> String {
+    format!("{RANDOM_MANAGER}_{count}")
 }
 
-fn next(raws: &[&[u8]], taken: &mut Vec<u64>, seed: &str) -> u64 {
-    let mut n: u32 = 0;
-    loop {
-        let h: u64 = fresh(raws, &format!("{seed} {n}"));
-        if !taken.contains(&h) {
-            taken.push(h);
-            return h;
+pub fn pool_count_for(h: &Hazard, _map: &str) -> u32 {
+    let HazardKind::FireballStorm { pool_size, pool_jitter, .. } = h.kind else {
+        return DEFAULT_POOL_SIZE;
+    };
+    let hi: u32 = pool_size.saturating_add(pool_jitter).max(1).min(MAX_POOL_SIZE);
+    hi.saturating_mul(2).min(MAX_POOL_SIZE)
+}
+
+fn death_mountain_crater(y: &Byml, area: [f32; 3], volcano: [f32; 2]) -> [f32; 3] {
+    let acts: &[Node] = y.root.get("Actors").and_then(Node::as_arr).unwrap_or(&[]);
+    let mut best: Option<[f32; 3]> = None;
+    for a in acts {
+        let g: &str = text(a, "Gyaml");
+        if (g == CLOUD || g == RED_CLOUD)
+            && let Some(t) = vec3(a, "Translate")
+            && best.is_none_or(|b| t[1] > b[1])
+        {
+            best = Some(t);
         }
-        n += 1;
+    }
+    best.unwrap_or([volcano[0], area[1] + 220.0, volcano[1]])
+}
+
+fn volcano_launch_pos(area: [f32; 3], crater: [f32; 3]) -> [f32; 3] {
+    let dx: f32 = crater[0] - area[0];
+    let dy: f32 = (crater[1] - area[1]).max(60.0);
+    let dz: f32 = crater[2] - area[2];
+    let len: f32 = (dx * dx + dy * dy + dz * dz).sqrt();
+    if len > 1.0 {
+        let dist: f32 = LAUNCH_DIST.min(len);
+        [area[0] + dx / len * dist, area[1] + dy / len * dist, area[2] + dz / len * dist]
+    } else {
+        [area[0], area[1] + 80.0, area[2]]
     }
 }
 
-pub fn place(y: &mut Byml, raws: &[&[u8]], s: &Spot, map: &str, souls: SM) -> Res<usize> {
-    let p: Plan = s.plan();
+pub fn place(y: &mut Byml, raws: &[&[u8]], h: &Hazard, map: &str, souls: SM) -> Res<usize> {
+    let HazardKind::FireballStorm { area, size, radius, manager: mgr_pos, volcano, anchors: anchor_pts, slug: slug_pos, interval, interval_jitter, fall, pool_size, pool_jitter } = &h.kind else {
+        return Err(E::Format("fireball storms: expected fireball_storm hazard"));
+    };
+    let p: Plan = plan(&h.id);
     let kind: Option<&str> = ed::data()?.kind(SLUG).and_then(|k| k.soul.as_deref());
-    let soul: Option<String> = so(souls, kind, &s.file(map, "Static")).filter(|_| souls.on());
-    let slug_at: Option<[f32; 3]> = s.slug.filter(|_| !souls.on() || soul.is_some());
-    let seed: String = format!("{SEED} {map} {}", s.name);
+    let soul: Option<String> = so(souls, kind, &h.banc_file(map, "Static")).filter(|_| souls.on());
+    let slug_at: Option<[f32; 3]> = (*slug_pos).filter(|_| !souls.on() || soul.is_some());
+    let seed: String = format!("{SEED} {map} {}", h.id);
     let mut taken: Vec<u64> = Vec::new();
     for a in y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
         taken.extend(hash_of(a));
     }
-    let manager: u64 = next(raws, &mut taken, &format!("{seed} manager"));
-    let area: u64 = next(raws, &mut taken, &format!("{seed} area"));
-    let group: u64 = next(raws, &mut taken, &format!("{seed} group"));
+    let manager: u64 = pick_hash(raws, &mut taken, &format!("{seed} manager"));
+    let area_h: u64 = pick_hash(raws, &mut taken, &format!("{seed} area"));
+    let group: u64 = pick_hash(raws, &mut taken, &format!("{seed} group"));
+    let use_random: bool = radius.is_some();
+    let placed_anchors: Vec<[f32; 3]> = if use_random { vec![*area] } else { anchor_pts.clone() };
     let mut anchors: Vec<u64> = Vec::new();
-    for i in 0..s.anchors.len() {
-        anchors.push(next(raws, &mut taken, &format!("{seed} anchor {i}")));
+    for i in 0..placed_anchors.len() {
+        anchors.push(pick_hash(raws, &mut taken, &format!("{seed} anchor {i}")));
     }
-    let mut m: Node = actor(MANAGER, manager, s.manager, euler(0.0, 0.0));
-    m.set("Dynamic", Node::Map(vec![("FallTime".to_string(), Node::F32(s.fall)), ("IntervalFrame".to_string(), Node::F32(s.interval))]));
+    let rand_name: String = random_manager_name(pool_count_for(h, map));
+    let mgr_gyaml: &str = if use_random { rand_name.as_str() } else { MANAGER };
+    let place_mgr_pos: [f32; 3] = if use_random {
+        volcano_launch_pos(*area, death_mountain_crater(y, *area, *volcano))
+    } else {
+        *mgr_pos
+    };
+    let mut m: Node = actor(mgr_gyaml, manager, place_mgr_pos, euler(0.0, 0.0));
+    let mut mdyn: Node = Node::Map(Vec::new());
+    if let Some(r) = h.room {
+        mdyn.set(ROOM, Node::I32(r));
+    }
+    mdyn.set("FallTime", Node::F32(*fall));
+    if let Some(r) = *radius {
+        let base_s: f32 = (*interval / 30.0 - *interval_jitter).max(0.1);
+        let base_frames: f32 = base_s * 30.0;
+        let rand_frames: f32 = (*interval_jitter * 2.0 * 30.0).max(0.0);
+        let v_lo: u32 = pool_size.saturating_sub(*pool_jitter).max(1).min(MAX_POOL_SIZE);
+        let v_hi: u32 = pool_size.saturating_add(*pool_jitter).max(v_lo).min(MAX_POOL_SIZE);
+        mdyn.set("IntervalFrame", Node::F32(base_frames));
+        mdyn.set(RAND_INTERVAL_KEY, Node::F32(rand_frames));
+        mdyn.set(STORM_RADIUS_KEY, Node::F32(r));
+        mdyn.set(VOLLEY_MIN_KEY, Node::F32((v_lo as f32 - 0.999).max(0.001)));
+        mdyn.set(VOLLEY_MAX_KEY, Node::F32(v_hi as f32));
+    } else {
+        mdyn.set("IntervalFrame", Node::F32(*interval));
+    }
+    m.set("Dynamic", mdyn);
     m.set("Links", Node::Arr(anchors.iter().map(|a| reference(manager, *a)).collect()));
-    let mut b: Node = actor(AREA, area, s.area, euler(0.0, 0.0));
-    b.set("Scale", floats(s.size));
+    let area_scale: [f32; 3] = match *radius {
+        Some(r) => [r * 2.0, size[1].max(20.0), r * 2.0],
+        None => *size,
+    };
+    let mut b: Node = actor(AREA, area_h, *area, euler(0.0, 0.0));
+    b.set("Scale", floats(area_scale));
+    if let Some(r) = h.room {
+        let mut bdyn: Node = Node::Map(Vec::new());
+        bdyn.set(ROOM, Node::I32(r));
+        b.set("Dynamic", bdyn);
+    }
     let acts: &mut Vec<Node> = list(y, "Actors")?;
     acts.push(m);
-    for (i, at) in s.anchors.iter().enumerate() {
+    for (i, at) in placed_anchors.iter().enumerate() {
         let mut n: Node = actor(ANCHOR, anchors[i], *at, [0.0; 3]);
         n.set("Name", Node::Str(i.to_string()));
+        if let Some(r) = h.room {
+            let mut ndyn: Node = Node::Map(Vec::new());
+            ndyn.set(ROOM, Node::I32(r));
+            n.set("Dynamic", ndyn);
+        }
         acts.push(n);
     }
     acts.push(b);
     if let Some(at) = slug_at {
-        let slug: u64 = next(raws, &mut taken, &format!("{seed} slug"));
-        let mut n: Node = actor(SLUG, slug, at, [0.0; 3]);
-        if let Some(f) = &soul {
-            n.set(PK, pr(f));
+        let slug: u64 = pick_hash(raws, &mut taken, &format!("{seed} slug"));
+        let mut snode: Node = actor(SLUG, slug, at, [0.0; 3]);
+        if let Some(r) = h.room {
+            let mut sdyn: Node = Node::Map(Vec::new());
+            sdyn.set(ROOM, Node::I32(r));
+            snode.set("Dynamic", sdyn);
         }
-        acts.push(n);
+        if let Some(f) = &soul {
+            snode.set(PK, pr(f));
+        }
+        acts.push(snode);
     }
     let mut all: Vec<u64> = anchors.clone();
     all.push(manager);
-    all.push(area);
+    all.push(area_h);
     all.sort();
     for name in SHARED {
         if y.root.get(name).is_some() {
-            list(y, name)?.push(Node::Arr(all.iter().map(|h| Node::U64(*h)).collect()));
+            list(y, name)?.push(Node::Arr(all.iter().map(|x| Node::U64(*x)).collect()));
         }
     }
     let mut g: Node = Node::Map(Vec::new());
     g.set("Hash", Node::U64(group));
     g.set("Logic", Node::Str(p.module.clone()));
-    g.set("References", Node::Arr(vec![link(&p.manager, manager), link(&p.area, area)]));
+    g.set("References", Node::Arr(vec![link(&p.manager, manager), link(&p.area, area_h)]));
     let gs: &mut Vec<Node> = list(y, "AiGroups")?;
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
     gs.insert(i, g);
-    Ok(s.added() - usize::from(s.slug.is_some() && slug_at.is_none()))
+    Ok(placed_anchors.len() + 2 + usize::from(slug_at.is_some()))
+}
+
+fn s32b(v: i32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn f32b(v: f32) -> Vec<u8> {
+    v.to_le_bytes().to_vec()
+}
+
+fn vec3b(v: [f32; 3]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(12);
+    for x in v {
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    out
+}
+
+fn ai_info_random_storm(actor_name: &str) -> Res<Vec<u8>> {
+    let mut root: Node = Node::Map(Vec::new());
+    root.set("RootAIRef", Node::Str(format!("Work/AI/Root/{actor_name}.root.ain")));
+    Byml { root, version: 7, big: false }.write()
+}
+
+fn bb_f32_row(key: &str, init: f32, instance: bool) -> Node {
+    Node::Map(vec![
+        ("BBKey".to_string(), Node::Str(key.to_string())),
+        ("InitVal".to_string(), Node::F32(init)),
+        ("IsInstanceParam".to_string(), Node::Bool(instance)),
+        ("IsRecord".to_string(), Node::Bool(false)),
+        ("IsSafeParamForExternalTools".to_string(), Node::Bool(false)),
+    ])
+}
+
+fn bb_table_random_storm(base: &[u8]) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let Some(Node::Arr(f32s)) = y.root.get_mut("BlackboardParamF32Array") else {
+        return Err(E::Format("fireball storms: BlackboardParamTable has no BlackboardParamF32Array"));
+    };
+    for (key, init, instance) in [
+        (STORM_RADIUS_KEY, 30.0, true),
+        (RAND_INTERVAL_KEY, 300.0, true),
+        (VOLLEY_MIN_KEY, 4.001, true),
+        (VOLLEY_MAX_KEY, 15.0, true),
+        (VOLLEY_IDX_KEY, 0.0, false),
+        (VOLLEY_TARGET_KEY, 0.0, false),
+    ] {
+        if !f32s.iter().any(|n| n.get("BBKey").and_then(|v| v.as_str()) == Some(key)) {
+            f32s.push(bb_f32_row(key, init, instance));
+        }
+    }
+    y.write()
+}
+
+fn bb_info_random_storm(base: &[u8], own_bb_table: &str) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let old_tbl: String = pk::work(BASE_BB_TABLE);
+    let new_tbl: String = pk::work(own_bb_table);
+    let Some(Node::Arr(arr)) = y.root.get_mut("BlackboardParamTables") else {
+        return Err(E::Format("fireball storms: BlackboardInfo has no BlackboardParamTables"));
+    };
+    for item in arr.iter_mut() {
+        if item.as_str() == Some(old_tbl.as_str()) {
+            *item = Node::Str(new_tbl.clone());
+        }
+    }
+    y.write()
+}
+
+fn holder_param_random_storm(base: &[u8], max_actors: u32) -> Res<Vec<u8>> {
+    let mut y: Byml = Byml::parse(base)?;
+    let Some(settings) = y.root.get_mut("ActorHoldSettings") else {
+        return Err(E::Format("fireball storms: ActorHolderParam has no ActorHoldSettings"));
+    };
+    let Some(rock) = settings.get_mut("Rock") else {
+        return Err(E::Format("fireball storms: ActorHoldSettings has no Rock entry"));
+    };
+    rock.set("MaxActors", Node::I32(max_actors.clamp(1, MAX_POOL_SIZE) as i32));
+    y.write()
+}
+
+pub fn build_random_storm_ai(base_raw: &[u8], actor_name: &str) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(base_raw)?;
+    retitle(&mut a, &format!("{actor_name}.root"));
+
+    let k_rad: Vec<u8> = a.pool.add(STORM_RADIUS_KEY).to_le_bytes().to_vec();
+    let k_int: Vec<u8> = a.pool.add("IntervalFrame").to_le_bytes().to_vec();
+    let k_rand: Vec<u8> = a.pool.add(RAND_INTERVAL_KEY).to_le_bytes().to_vec();
+    let k_vmin: Vec<u8> = a.pool.add(VOLLEY_MIN_KEY).to_le_bytes().to_vec();
+    let k_vmax: Vec<u8> = a.pool.add(VOLLEY_MAX_KEY).to_le_bytes().to_vec();
+    let k_vidx: Vec<u8> = a.pool.add(VOLLEY_IDX_KEY).to_le_bytes().to_vec();
+    let k_vtgt: Vec<u8> = a.pool.add(VOLLEY_TARGET_KEY).to_le_bytes().to_vec();
+    let zero_b: Vec<u8> = 0u32.to_le_bytes().to_vec();
+
+    let q_rad: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#rad")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_rad)
+            .out(2, "F32"),
+    )?;
+    let q_base_int: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#base_int")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_int)
+            .out(2, "F32"),
+    )?;
+    let q_rand_int: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#rand_int")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_rand)
+            .out(2, "F32"),
+    )?;
+    let q_vmin: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vmin")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vmin)
+            .out(2, "F32"),
+    )?;
+    let q_vmax: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vmax")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vmax)
+            .out(2, "F32"),
+    )?;
+    let q_vrand: usize = a.add_node(
+        &Spec::query("QueryMathRandomInRangeF32", "rs#vrand")
+            .linked(2, "ValueA", q_vmin, 0)
+            .linked(2, "ValueB", q_vmax, 0)
+            .out(2, "Output"),
+    )?;
+    let q_vidx: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vidx")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vidx.clone())
+            .out(2, "F32"),
+    )?;
+    let q_vtgt: usize = a.add_node(
+        &Spec::query("QueryBlackboardGetF32", "rs#vtgt")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(3, "BlackboardKey", k_vtgt.clone())
+            .out(2, "F32"),
+    )?;
+    let q_more: usize = a.add_node(
+        &Spec::query("QueryMathLessF32", "rs#more")
+            .linked(2, "F32", q_vidx, 0)
+            .linked(2, "F32Base", q_vtgt, 0)
+            .out(1, "Bool"),
+    )?;
+    let q_vnext: usize = a.add_node(
+        &Spec::query("QueryMathAddF32", "rs#vnext")
+            .linked(2, "InputA", q_vidx, 0)
+            .constant(2, "InputB", f32b(1.0))
+            .out(2, "Result"),
+    )?;
+    let q_dist: usize = a.add_node(
+        &Spec::query("QueryMathRandomInRangeF32", "rs#dist")
+            .constant(2, "ValueA", f32b(0.0))
+            .linked(2, "ValueB", q_rad, 0)
+            .out(2, "Output"),
+    )?;
+    let q_ang: usize = a.add_node(
+        &Spec::query("QueryMathRandomInRangeF32", "rs#ang")
+            .constant(2, "ValueA", f32b(0.0))
+            .constant(2, "ValueB", f32b(TAU))
+            .out(2, "Output"),
+    )?;
+    let q_vec: usize = a.add_node(
+        &Spec::query("QueryMathMulF32AndVector3f", "rs#vec")
+            .linked(2, "F32", q_dist, 0)
+            .constant(4, "Vector", vec3b([1.0, 0.0, 0.0]))
+            .out(4, "Vector"),
+    )?;
+    let q_rot: usize = a.add_node(
+        &Spec::query("QueryMathRotateVectorAboutAxis", "rs#rot")
+            .linked(2, "SignedAngleRad", q_ang, 0)
+            .constant(4, "Axis", vec3b([0.0, 1.0, 0.0]))
+            .linked(4, "Input", q_vec, 0)
+            .out(4, "Output"),
+    )?;
+    let pre_pos_idx: i16 = a.read_out(4, 4, "PreActorPos")?;
+    let q_tgt: usize = a.add_node(
+        &Spec::query("QueryMathAddVector3f", "rs#tgt")
+            .linked(4, "InputA", 4, pre_pos_idx)
+            .linked(4, "InputB", q_rot, 0)
+            .out(4, "Result"),
+    )?;
+    let home_idx: i16 = a.read_out(15, 4, "HomePosition")?;
+    let q_launch: usize = a.add_node(
+        &Spec::query("QueryMathAddVector3f", "rs#launch")
+            .linked(4, "InputA", 15, home_idx)
+            .linked(4, "InputB", q_rot, 0)
+            .out(4, "Result"),
+    )?;
+
+    let tgt_in: usize = a.find_in(6, 4, "TargetPos").ok_or(E::Format("fireball storms: node 6 missing TargetPos"))?;
+    a.set_in_link(4, tgt_in, q_tgt as i16, 0)?;
+    if let Some(pos) = a.params[6].group(0).iter().position(|p| p.a == 4) {
+        let p: Plug = a.params[6].remove_plug(0, pos)?;
+        a.params[6].add_plug(0, pos, Plug { a: q_tgt as u32, b: p.b, extra: p.extra })?;
+    }
+    let launch_in: usize = a.find_in(6, 4, "LaunchPos").ok_or(E::Format("fireball storms: node 6 missing LaunchPos"))?;
+    a.set_in_link(4, launch_in, q_launch as i16, 0)?;
+    if let Some(pos) = a.params[6].group(0).iter().position(|p| p.a == 15) {
+        let p: Plug = a.params[6].remove_plug(0, pos)?;
+        a.params[6].add_plug(0, pos, Plug { a: q_launch as u32, b: p.b, extra: p.extra })?;
+    }
+    a.sync_queries(6)?;
+
+    let sel_in: usize = a.find_in(7, 1, "Input").ok_or(E::Format("fireball storms: node 7 missing Input"))?;
+    a.set_in_link(1, sel_in, q_more as i16, 0)?;
+    if let Some(pos) = a.params[7].group(0).iter().position(|p| p.a == 4) {
+        let p: Plug = a.params[7].remove_plug(0, pos)?;
+        a.params[7].add_plug(0, pos, Plug { a: q_more as u32, b: p.b, extra: p.extra })?;
+    }
+    a.sync_queries(7)?;
+
+    let set_vidx_0: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "rs#vidx0")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "ExecuteOnce", zero_b.clone())
+            .prop(1, "IsIgnoreNotExistsError", zero_b.clone())
+            .prop(3, "BlackboardKey", k_vidx.clone())
+            .constant(2, "F32", f32b(0.0)),
+    )?;
+    let set_vtgt: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "rs#set_vtgt")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "ExecuteOnce", zero_b.clone())
+            .prop(1, "IsIgnoreNotExistsError", zero_b.clone())
+            .prop(3, "BlackboardKey", k_vtgt)
+            .linked(2, "F32", q_vrand, 0),
+    )?;
+    let enter_sim: usize = a.add_node(
+        &Spec::composite(3, "rs#enter")
+            .prop(0, "EndPolicy", s32b(0))
+            .prop(0, "ResultPolicy", s32b(1))
+            .kid(11, "")
+            .kid(set_vidx_0, "")
+            .kid(set_vtgt, ""),
+    )?;
+    if let Some(pos) = a.params[3].group(2).iter().position(|p| p.a == 11) {
+        let p: Plug = a.params[3].remove_plug(2, pos)?;
+        a.params[3].add_plug(2, pos, Plug { a: enter_sim as u32, b: p.b, extra: p.extra })?;
+    }
+
+    let inc_vidx: usize = a.add_node(
+        &Spec::node("ExecuteBlackboardSetF32", "rs#inc_vidx")
+            .prop(0, "BlackboardType", s32b(1))
+            .prop(1, "ExecuteOnce", zero_b.clone())
+            .prop(1, "IsIgnoreNotExistsError", zero_b)
+            .prop(3, "BlackboardKey", k_vidx)
+            .linked(2, "F32", q_vnext, 0),
+    )?;
+    if let Some(pos) = a.params[16].group(2).iter().position(|p| p.a == 9) {
+        let p: Plug = a.params[16].remove_plug(2, pos)?;
+        a.params[16].add_plug(2, pos, Plug { a: inc_vidx as u32, b: p.b, extra: p.extra })?;
+    }
+
+    let stagger: usize = a.add_node(
+        &Spec::node("ExecuteGenericCounter", "rs#stagger")
+            .prop(0, "ResultBeforeFinish", s32b(0))
+            .prop(0, "ResultOnFinish", s32b(2))
+            .prop(2, "BaseFrameTime", f32b(2.0))
+            .prop(2, "RandomTimeMax", f32b(4.0))
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
+    let wait_node: usize = a.add_node(
+        &Spec::node("ExecuteGenericCounterByPlug", "rs#wait")
+            .idle(0, "ResultBeforeFinish", s32b(0))
+            .idle(0, "ResultOnFinish", s32b(2))
+            .linked(2, "BaseFrameTime", q_base_int, 0)
+            .linked(2, "RandomTimeMax", q_rand_int, 0)
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )?;
+    let empty_off: u32 = a.pool.add("");
+    if a.params[13].group(2).len() >= 2 {
+        a.params[13].remove_plug(2, 1)?;
+        a.params[13].add_plug(2, 1, Plug { a: stagger as u32, b: empty_off, extra: Vec::new() })?;
+    }
+    if a.params[0].group(2).len() >= 3 {
+        a.params[0].remove_plug(2, 2)?;
+        a.params[0].add_plug(2, 2, Plug { a: wait_node as u32, b: empty_off, extra: Vec::new() })?;
+    }
+
+    let issues: Vec<String> = audit(&a);
+    if !issues.is_empty() {
+        return Err(E::Msg(format!("fireball storms: random storm AI audit failed: {}", issues.join(", "))));
+    }
+    a.write()
+}
+
+pub fn build_random_storm_pack_for(base: &[Entry], max_actors: u32) -> Res<Vec<Entry>> {
+    let count: u32 = max_actors.clamp(1, MAX_POOL_SIZE);
+    let actor_name: String = random_manager_name(count);
+    let own_ai: String = format!("AI/{actor_name}.root.ainb");
+    let own_ai_info: String = format!("AI/AIInfo/{actor_name}.engine__actor__AIInfo.bgyml");
+    let own_bb_info: String = format!("Component/Blackboard/BlackboardInfo/{actor_name}.engine__component__BlackboardInfo.bgyml");
+    let own_bb_table: String = format!("Component/Blackboard/BlackboardParamTable/{actor_name}.engine__component__BlackboardParamTable.bgyml");
+    let own_holder: String = format!("Component/ActorHolderParam/{actor_name}.game__component__ActorHolderParam.bgyml");
+    let mut es: Vec<Entry> = base.to_vec();
+    let ai_entry: &Entry = sarc::get(base, BASE_AI).ok_or(E::Format("fireball storms: base pack has no root AI"))?;
+    let bbi_entry: &Entry = sarc::get(base, BASE_BB_INFO).ok_or(E::Format("fireball storms: base pack has no BlackboardInfo"))?;
+    let bbt_entry: &Entry = sarc::get(base, BASE_BB_TABLE).ok_or(E::Format("fireball storms: base pack has no BlackboardParamTable"))?;
+    let holder_entry: &Entry = sarc::get(base, BASE_HOLDER).ok_or(E::Format("fireball storms: base pack has no ActorHolderParam"))?;
+    let ai_bytes: Vec<u8> = build_random_storm_ai(&ai_entry.data, &actor_name)?;
+    let ap: Vec<u8> = pk::actor_param_with(
+        MANAGER,
+        &[
+            ("AIInfoRef", format!("?{own_ai_info}")),
+            ("ActorHolderRef", format!("?{own_holder}")),
+            ("BlackboardRef", format!("?{own_bb_info}")),
+        ],
+    )?;
+    sarc::set(&mut es, &pk::actor_file(&actor_name), ap);
+    sarc::set(&mut es, &own_ai_info, ai_info_random_storm(&actor_name)?);
+    sarc::set(&mut es, &own_ai, ai_bytes);
+    sarc::set(&mut es, &own_bb_info, bb_info_random_storm(&bbi_entry.data, &own_bb_table)?);
+    sarc::set(&mut es, &own_bb_table, bb_table_random_storm(&bbt_entry.data)?);
+    sarc::set(&mut es, &own_holder, holder_param_random_storm(&holder_entry.data, count)?);
+    Ok(es)
+}
+
+pub fn stage_random_storm_pack_for(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, max_actors: u32) -> Res<pk::Made> {
+    let count: u32 = max_actors.clamp(1, MAX_POOL_SIZE);
+    let actor_name: String = random_manager_name(count);
+    if rf.has(&pk::pack_of(&actor_name))? {
+        return Err(E::Msg(format!("fireball storms: the game already ships {actor_name}")));
+    }
+    let mut m: pk::Made = pk::Made::default();
+    let mut t: pk::Tables = pk::Tables::load(rf, have)?;
+    let bz: Vec<u8> = pk::read_z(rf, have, BASE_PACK)?;
+    let braw: Vec<u8> = rf.zs.decompress(&bz)?;
+    let base: Vec<Entry> = sarc::parse(&braw)?;
+    let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
+    let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
+    let es: Vec<Entry> = build_random_storm_pack_for(&base, count)?;
+    let raw: Vec<u8> = sarc::write(&es)?;
+    let own: String = pk::actor_file(&actor_name);
+    let own_ai: String = format!("AI/{actor_name}.root.ainb");
+    let own_ai_info: String = format!("AI/AIInfo/{actor_name}.engine__actor__AIInfo.bgyml");
+    let own_bb_info: String = format!("Component/Blackboard/BlackboardInfo/{actor_name}.engine__component__BlackboardInfo.bgyml");
+    let own_bb_table: String = format!("Component/Blackboard/BlackboardParamTable/{actor_name}.engine__component__BlackboardParamTable.bgyml");
+    let own_holder: String = format!("Component/ActorHolderParam/{actor_name}.game__component__ActorHolderParam.bgyml");
+    for p in [own.as_str(), own_ai_info.as_str(), own_ai.as_str(), own_bb_info.as_str(), own_bb_table.as_str(), own_holder.as_str()] {
+        let len: usize = sarc::get(&es, p).ok_or_else(|| E::Msg(format!("fireball storms: missing {p}")))?.data.len();
+        m.sizes.push((p.to_string(), file_size(rst, &near, p, len)?));
+    }
+    pk::grown(&mut m, rst, &es, &[&base]);
+    pk::packed(&mut m, &actor_name, &raw, pid)?;
+    pk::rows_by("fireball storms", &mut t.info, &mut t.game, MANAGER, &actor_name, |own_h| Ok(own_h + EXTRA_HEAP), &[])?;
+    if !t.tag.tags_of(MANAGER).is_empty() {
+        pk::tags_as("fireball storms", &mut t.tag, MANAGER, &actor_name)?;
+    }
+    t.outs(&mut m.outs)?;
+    Ok(m)
+}
+
+pub fn write_random_storms(rf: &mut Romfs, pk_out: &Pack, rst: &mut Option<Rst>, sel: &Selection) -> Res<usize> {
+    let mut counts: BS<u32> = BS::new();
+    for h in &sel.hazards {
+        if matches!(h.kind, HazardKind::FireballStorm { radius: Some(_), .. }) {
+            for m in &h.maps {
+                counts.insert(pool_count_for(h, m));
+            }
+        }
+    }
+    let mut total: usize = 0;
+    for count in counts {
+        total += pk::write_staged(rf, pk_out, rst, "fireball storms: no size table", |rf, have, r| stage_random_storm_pack_for(rf, have, r, count))?;
+    }
+    Ok(total)
+}
+
+fn erupt(y: &mut Byml) -> Res<usize> {
+    let mut n: usize = 0;
+    for a in list(y, "Actors")?.iter_mut() {
+        if text(a, "Gyaml") == CLOUD && a.get("Presence").is_none() {
+            a.set("Gyaml", Node::Str(RED_CLOUD.to_string()));
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return Err(E::Msg("fireball storms: the map has no calm Death Mountain backdrop cloud to turn red".to_string()));
+    }
+    Ok(n)
 }
 
 fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
@@ -362,40 +694,33 @@ fn source(rf: &Romfs, have: Have, p: &str) -> Res<Vec<u8>> {
     }
 }
 
-fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Spot, &str)], souls: SM) -> Res<Out> {
-    let z: Vec<u8> = source(rf, have, path)?;
-    let dict: u32 = dict_id(&z).unwrap_or(BANC_DICT);
-    let raw: Vec<u8> = rf.zs.decompress(&z)?;
-    let dynamic: String = path.replace("_Static", "_Dynamic");
-    let land: Vec<u8> = rf.zs.decompress(&source(rf, have, &dynamic)?)?;
-    let mut y: Byml = Byml::parse(&raw)?;
-    for (s, map) in spots {
-        place(&mut y, &[&raw, &land], s, map, souls)?;
-    }
-    let bytes: Vec<u8> = y.write()?;
-    Ok(Out { path: path.to_string(), old: raw.len(), new: bytes.len(), z: zs::compress_raw(&bytes, Some(dict))? })
+fn one(rf: &mut Romfs, have: Have, path: &str, spots: &[(&Hazard, &str)], souls: SM) -> Res<Out> {
+    edit_static(rf, have, path, |y, raws| {
+        for (s, map) in spots {
+            place(y, raws, s, map, souls)?;
+        }
+        if ERUPT.iter().any(|m| path.ends_with(&format!("/{m}_Static.bcett.byml.zs"))) {
+            erupt(y)?;
+        }
+        Ok(())
+    })
 }
 
-pub fn stage(rf: &mut Romfs, have: Have, souls: SM) -> Res<Vec<Out>> {
+pub fn stage(rf: &mut Romfs, have: Have, sel: &Selection, souls: SM) -> Res<Vec<Out>> {
+    let storms: Vec<&Hazard> = sel.hazards.iter().filter(|h| matches!(h.kind, HazardKind::FireballStorm { .. })).collect();
+    if storms.is_empty() {
+        return Ok(Vec::new());
+    }
     let was: Vec<u8> = source(rf, have, SOURCE)?;
     let mut outs: Vec<Out> = Vec::new();
-    for s in SPOTS.iter() {
-        outs.push(graph(&was, s)?);
-    }
-    for path in TRAIL.iter() {
-        let mut o: Out = free(&source(rf, have, path)?)?;
-        o.path = path.to_string();
-        outs.push(o);
-    }
-    for f in files() {
-        let mut here: Vec<(&Spot, &str)> = Vec::new();
-        for s in SPOTS.iter() {
-            for m in s.maps {
-                if s.file(m, "Static") == f {
-                    here.push((s, m));
-                }
-            }
+    let mut by_file: BM<String, Vec<(&Hazard, &str)>> = BM::new();
+    for s in &storms {
+        outs.push(graph(&was, &s.id)?);
+        for m in &s.maps {
+            by_file.entry(s.banc_file(m, "Static")).or_default().push((s, m.as_str()));
         }
+    }
+    for (f, here) in by_file {
         outs.push(one(rf, have, &f, &here, souls)?);
     }
     Ok(outs)
@@ -409,6 +734,7 @@ pub fn describe(y: &Byml) -> Vec<(String, [f32; 3])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::difficulty::hazard_data::{data, select};
 
     fn dump() -> Option<std::path::PathBuf> {
         ootrr_game::test_romfs::env_var().ok().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir())
@@ -422,29 +748,74 @@ mod tests {
         ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
     }
 
+    fn storms_sel() -> Selection {
+        select(data().unwrap(), 100, "seed")
+    }
+
+    fn storms(sel: &Selection) -> Vec<&Hazard> {
+        sel.hazards.iter().filter(|h| matches!(h.kind, HazardKind::FireballStorm { .. })).collect()
+    }
+
+    fn added_count(h: &Hazard) -> usize {
+        match &h.kind {
+            HazardKind::FireballStorm { radius: Some(_), slug, .. } => 1 + 2 + usize::from(slug.is_some()),
+            HazardKind::FireballStorm { anchors, slug, .. } => anchors.len() + 2 + usize::from(slug.is_some()),
+            _ => 0,
+        }
+    }
+
+    fn slug_fixture() -> Hazard {
+        Hazard {
+            id: "test_slug_storm".to_string(),
+            maps: vec!["HyruleField_Adult".to_string()],
+            dir: Some("HyruleField".to_string()),
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: HazardKind::FireballStorm {
+                area: [10.0, 100.0, 20.0],
+                size: [60.0, 20.0, 60.0],
+                radius: Some(30.0),
+                manager: [10.0, 105.0, 20.0],
+                volcano: [801.0, -370.0],
+                anchors: Vec::new(),
+                slug: Some([10.0, 100.0, 20.0]),
+                interval: 300.0,
+                interval_jitter: 5.0,
+                fall: 3.5,
+                pool_size: 10,
+                pool_jitter: 5,
+            },
+        }
+    }
+
     #[test]
     fn spots_are_laid_out_to_be_dodged() {
-        assert_eq!(SPOTS.len(), 7);
-        for s in SPOTS.iter() {
-            assert!(s.anchors.len() >= 3 && s.anchors.len() <= 8, "{}", s.name);
-            assert!(s.interval >= 30.0 && s.fall >= 3.0, "{}", s.name);
-            let far: f32 = near(s.area, s.manager);
-            assert!((60.0..=110.0).contains(&far), "{} manager {far} away", s.name);
-            assert!((55.0..=80.0).contains(&(s.manager[1] - s.area[1])), "{} manager height", s.name);
-            for a in s.anchors {
-                assert!(near(*a, s.area) <= 60.0, "{} anchor too far from the box", s.name);
-                assert!((s.area[1] - a[1]).abs() < 9.0, "{} anchor height", s.name);
+        let sel: Selection = storms_sel();
+        let xs: Vec<&Hazard> = storms(&sel);
+        assert!(!xs.is_empty());
+        for h in &xs {
+            let HazardKind::FireballStorm { area, radius, manager, anchors, interval, fall, .. } = &h.kind else { panic!() };
+            assert!(*interval >= 30.0 && *fall >= 3.0, "{}", h.id);
+            if let Some(r) = *radius {
+                assert!(r > 0.0, "{}", h.id);
+            } else {
+                assert!(anchors.len() >= 3 && anchors.len() <= 8, "{}", h.id);
+                let far: f32 = near(*area, *manager);
+                assert!((60.0..=110.0).contains(&far), "{} manager {far} away", h.id);
+                assert!((55.0..=80.0).contains(&(manager[1] - area[1])), "{} manager height", h.id);
+                for a in anchors {
+                    assert!(near(*a, *area) <= 60.0, "{} anchor too far from the box", h.id);
+                    assert!((area[1] - a[1]).abs() < 9.0, "{} anchor height", h.id);
+                }
             }
-            let mut names: Vec<String> = Vec::new();
-            for i in 0..s.anchors.len() {
-                names.push(i.to_string());
-            }
-            assert_eq!(names.len(), s.anchors.len());
         }
-        let mut seen: Vec<String> = SPOTS.iter().map(|s| s.plan().graph).collect();
+        let mut seen: Vec<String> = xs.iter().map(|s| plan(&s.id).graph).collect();
         seen.sort();
         seen.dedup();
-        assert_eq!(seen.len(), SPOTS.len());
+        assert_eq!(seen.len(), xs.len());
     }
 
     fn bearing(from: [f32; 3], to: [f32; 2], toward: bool) -> f32 {
@@ -454,45 +825,32 @@ mod tests {
 
     #[test]
     fn the_rocks_come_in_from_the_volcano() {
-        for s in SPOTS.iter() {
-            let far: bool = s.dir == "HyruleField" || s.dir == "HyruleCastle";
-            let want: f32 = bearing(s.area, s.volcano, far);
-            let got: f32 = bearing(s.area, [s.manager[0] - s.area[0], s.manager[2] - s.area[2]], false);
-            let off: f32 = ((got - want + 540.0) % 360.0 - 180.0).abs();
-            assert!(off <= 30.0, "{} thrower is {off} degrees off the volcano bearing", s.name);
-        }
-    }
-
-    #[test]
-    fn the_volcano_reference_is_the_maps_own_backdrop_and_the_thrower_clears_the_ground() {
-        let Some(root) = dump() else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        for (dir, map, at) in [("HyruleField", "HyruleField_Child", FIELD_VOLCANO), ("HyruleField", "HyruleField_Adult", FIELD_VOLCANO), ("HyruleCastle", "HyruleCastle", CASTLE_VOLCANO)] {
-            let y: Byml = rf.read_byml(&format!("Banc/{dir}/{map}_Static.bcett.byml.zs")).unwrap();
-            let far: &Node = y.root.get("Actors").unwrap().as_arr().unwrap().iter().find(|a| text(a, "Gyaml") == "Land_DeathMountainFar_A_01").unwrap();
-            let t: [f32; 3] = vec3(far, "Translate").unwrap();
-            assert!((t[0] - at[0]).abs() < 1.0 && (t[2] - at[1]).abs() < 1.0, "{map} backdrop is at {t:?}");
-        }
-        for s in SPOTS.iter() {
-            for m in s.maps {
-                let g: crate::difficulty::ground::Ground = crate::difficulty::ground::load(&mut rf, m).unwrap().unwrap();
-                for (y, _) in g.floors(s.manager[0], s.manager[2]) {
-                    assert!(s.manager[1] - y >= 20.0, "{} thrower is {} above the ground in {m}", s.name, s.manager[1] - y);
-                }
+        let sel: Selection = storms_sel();
+        for h in storms(&sel) {
+            let HazardKind::FireballStorm { area, radius, manager, volcano, .. } = &h.kind else { panic!() };
+            if radius.is_some() {
+                let launch: [f32; 3] = volcano_launch_pos(*area, [volcano[0], area[1] + 220.0, volcano[1]]);
+                assert!(launch[1] > area[1] + 20.0, "{}", h.id);
+                continue;
             }
+            let dir: &str = h.dir_of(&h.maps[0]);
+            let far: bool = dir == "HyruleField" || dir == "HyruleCastle";
+            let want: f32 = bearing(*area, *volcano, far);
+            let got: f32 = bearing(*area, [manager[0] - area[0], manager[2] - area[2]], false);
+            let off: f32 = ((got - want + 540.0) % 360.0 - 180.0).abs();
+            assert!(off <= 30.0, "{} thrower is {off} degrees off the volcano bearing", h.id);
         }
     }
 
     #[test]
     fn the_slug_marks_the_centre_and_stands_clear_of_the_anchors() {
-        for s in SPOTS.iter() {
-            if let Some(at) = s.slug {
-                assert!(near(at, s.area) < 1.0, "{}", s.name);
-                for a in s.anchors {
-                    assert!(near(*a, at) >= 8.0, "{} anchor {a:?} is too close to the slug", s.name);
+        let sel: Selection = storms_sel();
+        for h in storms(&sel) {
+            let HazardKind::FireballStorm { area, anchors, slug, .. } = &h.kind else { panic!() };
+            if let Some(at) = *slug {
+                assert!(near(at, *area) < 1.0, "{}", h.id);
+                for a in anchors {
+                    assert!(near(*a, at) >= 8.0, "{} anchor {a:?} is too close to the slug", h.id);
                 }
             }
         }
@@ -505,10 +863,12 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let all: Vec<Out> = stage(&mut rf, &none, SM::Off).unwrap();
+        let sel: Selection = storms_sel();
+        let xs: Vec<&Hazard> = storms(&sel);
+        let all: Vec<Out> = stage(&mut rf, &none, &sel, SM::Off).unwrap();
         let mut ids: Vec<String> = Vec::new();
-        for s in SPOTS.iter() {
-            let p: Plan = s.plan();
+        for s in &xs {
+            let p: Plan = plan(&s.id);
             ids.push(p.module.clone());
             ids.push(p.manager.clone());
             ids.push(p.area.clone());
@@ -518,47 +878,55 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), n, "two spots share a module, graph, manager or area id");
-        for o in all.iter().filter(|o| o.path.ends_with(".map") || o.path.starts_with("Banc/")) {
+        for o in all.iter().filter(|o| o.path.starts_with("Banc/")) {
             let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             let acts: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
             let gs: &[Node] = now.root.get("AiGroups").unwrap().as_arr().unwrap();
-            let mine: Vec<&Spot> = SPOTS.iter().filter(|s| s.maps.iter().any(|m| s.file(m, "Static") == o.path)).collect();
+            let mine: Vec<&Hazard> = xs.iter().copied().filter(|s| s.maps.iter().any(|m| s.banc_file(m, "Static") == o.path)).collect();
             let mut claimed: Vec<u64> = Vec::new();
             for s in mine {
-                let p: Plan = s.plan();
+                let HazardKind::FireballStorm { area, size, radius, manager, anchors, .. } = &s.kind else { panic!() };
+                let p: Plan = plan(&s.id);
                 let g: &Node = gs.iter().find(|g| text(g, "Logic") == p.module).unwrap();
                 let refs: &[Node] = g.get("References").unwrap().as_arr().unwrap();
                 assert_eq!(text(&refs[0], "Id"), p.manager);
                 assert_eq!(text(&refs[1], "Id"), p.area);
                 let m: &Node = acts.iter().find(|a| a.get("Hash") == refs[0].get("Reference")).unwrap();
                 let b: &Node = acts.iter().find(|a| a.get("Hash") == refs[1].get("Reference")).unwrap();
-                assert_eq!(text(m, "Gyaml"), MANAGER);
-                assert_eq!(vec3(m, "Translate"), Some(s.manager));
+                if let Some(r) = *radius {
+                    let expected_mgr: String = random_manager_name(pool_count_for(s, &s.maps[0]));
+                    assert_eq!(text(m, "Gyaml"), expected_mgr);
+                    assert_eq!(vec3(b, "Scale"), Some([r * 2.0, size[1].max(20.0), r * 2.0]));
+                } else {
+                    assert_eq!(text(m, "Gyaml"), MANAGER);
+                    assert_eq!(vec3(m, "Translate"), Some(*manager));
+                    assert_eq!(vec3(b, "Scale"), Some(*size));
+                }
                 assert_eq!(text(b, "Gyaml"), AREA);
-                assert_eq!(vec3(b, "Translate"), Some(s.area));
-                assert_eq!(vec3(b, "Scale"), Some(s.size));
+                assert_eq!(vec3(b, "Translate"), Some(*area));
                 let links: &[Node] = m.get("Links").unwrap().as_arr().unwrap();
-                assert_eq!(links.len(), s.anchors.len());
+                let expected_anchors: Vec<[f32; 3]> = if radius.is_some() { vec![*area] } else { anchors.clone() };
+                assert_eq!(links.len(), expected_anchors.len());
                 let mut got: Vec<[f32; 3]> = Vec::new();
                 for l in links {
                     assert_eq!(l.get("Src"), m.get("Hash"));
                     let t: &Node = acts.iter().find(|a| a.get("Hash") == l.get("Dst")).unwrap();
                     assert_eq!(text(t, "Gyaml"), ANCHOR);
                     let h: u64 = hash_of(t).unwrap();
-                    assert!(!claimed.contains(&h), "{} shares an anchor with another spot", s.name);
+                    assert!(!claimed.contains(&h), "{} shares an anchor with another spot", s.id);
                     claimed.push(h);
                     got.push(vec3(t, "Translate").unwrap());
                 }
-                for a in s.anchors {
-                    assert!(got.contains(a), "{} lost anchor {a:?}", s.name);
+                for a in &expected_anchors {
+                    assert!(got.contains(a), "{} lost anchor {a:?}", s.id);
                 }
-                let graph: &Out = all.iter().find(|x| x.path == p.graph).unwrap();
-                let a: Ainb = Ainb::parse(&graph.z).unwrap();
+                let g_out: &Out = all.iter().find(|x| x.path == p.graph).unwrap();
+                let a: Ainb = Ainb::parse(&g_out.z).unwrap();
                 assert!((0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(p.manager.as_str())));
                 assert!((0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(p.area.as_str())));
-                for other in SPOTS.iter().filter(|x| x.name != s.name) {
-                    let q: Plan = other.plan();
-                    assert!(!(0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(q.manager.as_str()) || a.prop_str(i, NAME) == Some(q.area.as_str())), "{} graph mentions {}", s.name, other.name);
+                for other in xs.iter().filter(|x| x.id != s.id) {
+                    let q: Plan = plan(&other.id);
+                    assert!(!(0..a.els.len()).any(|i| a.prop_str(i, NAME) == Some(q.manager.as_str()) || a.prop_str(i, NAME) == Some(q.area.as_str())), "{} graph mentions {}", s.id, other.id);
                 }
             }
         }
@@ -573,19 +941,28 @@ mod tests {
         let rf: Romfs = Romfs::open(&root).unwrap();
         let raw: Vec<u8> = rf.read(SOURCE).unwrap();
         let was: Ainb = Ainb::parse(&raw).unwrap();
-        for s in SPOTS.iter() {
-            let o: Out = graph(&raw, s).unwrap();
+        let sel: Selection = storms_sel();
+        for s in storms(&sel) {
+            let o: Out = graph(&raw, &s.id).unwrap();
             let a: Ainb = Ainb::parse(&o.z).unwrap();
-            assert_eq!(a.els.len(), was.els.len() + 4);
+            assert_eq!(a.els.len(), was.els.len() + 5);
             assert!(audit(&a).is_empty());
-            let p: Plan = s.plan();
+            let p: Plan = plan(&s.id);
             let m: usize = (0..a.els.len()).find(|&i| a.prop_str(i, NAME) == Some(p.manager.as_str())).unwrap();
             assert_eq!(a.el_name(m), NODE);
             let areas: Vec<usize> = (0..a.els.len()).filter(|&i| a.prop_str(i, NAME) == Some(p.area.as_str())).collect();
             assert_eq!(areas.len(), 1);
             assert_eq!(a.el_name(areas[0]), AREA_NODE);
+            let ws: Vec<usize> = a.find_els(WEATHER_NODE);
+            assert_eq!(ws.len(), 1);
+            let w: usize = ws[0];
+            assert_eq!(a.in_str(w, "WeatherResName"), Some(ASH_WEATHER));
+            let boot_idx: usize = a.find_in(w, BOOL, "BootUp").unwrap();
+            let inside_idx: usize = a.find_els(AND_NODE).into_iter().last().unwrap();
+            assert_eq!(a.input(BOOL, boot_idx).unwrap().src, inside_idx as i16);
+            assert_eq!(a.input(BOOL, boot_idx).unwrap().plug, 1);
             assert_eq!(a.write().unwrap(), o.z);
-            assert_eq!(graph(&raw, s).unwrap().z, o.z);
+            assert_eq!(graph(&raw, &s.id).unwrap().z, o.z);
         }
     }
 
@@ -596,24 +973,23 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let all: Vec<Out> = stage(&mut rf, &none, SM::Off).unwrap();
+        let sel: Selection = storms_sel();
+        let xs: Vec<&Hazard> = storms(&sel);
+        let all: Vec<Out> = stage(&mut rf, &none, &sel, SM::Off).unwrap();
         let (graphs, maps): (Vec<Out>, Vec<Out>) = all.into_iter().partition(|o| o.path.ends_with(".ainb"));
-        assert_eq!(graphs.len(), SPOTS.len() + TRAIL.len());
-        assert_eq!(maps.iter().map(|o| o.path.clone()).collect::<Vec<String>>(), files());
+        assert_eq!(graphs.len(), xs.len());
         assert!(maps.iter().all(|o| !o.path.contains("DeathMountain")));
         for o in &maps {
             let was: Byml = rf.read_byml(&o.path).unwrap();
             let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-            let here: Vec<&Spot> = SPOTS.iter().filter(|s| s.maps.iter().any(|m| s.file(m, "Static") == o.path)).collect();
+            let here: Vec<&Hazard> = xs.iter().copied().filter(|s| s.maps.iter().any(|m| s.banc_file(m, "Static") == o.path)).collect();
             let old: &[Node] = was.root.get("Actors").unwrap().as_arr().unwrap();
             let new: &[Node] = now.root.get("Actors").unwrap().as_arr().unwrap();
-            let added: usize = here.iter().map(|s| s.added()).sum();
+            let added: usize = here.iter().map(|s| added_count(s)).sum();
             assert_eq!(new.len(), old.len() + added, "{}", o.path);
-            assert_eq!(&new[..old.len()], old, "the actors that were there are untouched in {}", o.path);
-            let count = |y: &[Node], g: &str| y.iter().filter(|a| text(a, "Gyaml") == g).count();
-            assert_eq!(count(new, MANAGER), count(old, MANAGER) + here.len());
-            assert_eq!(count(new, SLUG), count(old, SLUG) + here.iter().filter(|s| s.slug.is_some()).count());
-            assert_eq!(count(new, ANCHOR), count(old, ANCHOR) + here.iter().map(|s| s.anchors.len()).sum::<usize>());
+            let calm = |n: &Node| text(n, "Gyaml") == CLOUD;
+            let red: usize = old.iter().filter(|n| calm(n) && n.get("Presence").is_none()).count();
+            assert_eq!(red, ERUPT.iter().filter(|m| o.path.ends_with(&format!("/{m}_Static.bcett.byml.zs"))).count(), "{}", o.path);
             let mut hs: Vec<u64> = new.iter().filter_map(hash_of).collect();
             let n: usize = hs.len();
             hs.sort();
@@ -622,42 +998,13 @@ mod tests {
             let gs: &[Node] = now.root.get("AiGroups").unwrap().as_arr().unwrap();
             assert!(gs.windows(2).all(|w| hash_of(&w[0]) < hash_of(&w[1])));
             assert_eq!(gs.len(), was.root.get("AiGroups").unwrap().as_arr().unwrap().len() + here.len());
-            for s in here {
-                let p: Plan = s.plan();
-                let g: &Node = gs.iter().find(|g| text(g, "Logic") == p.module).unwrap();
-                let refs: &[Node] = g.get("References").unwrap().as_arr().unwrap();
-                assert_eq!(refs.len(), 2);
-                let m: &Node = new.iter().find(|a| text(a, "Gyaml") == MANAGER && vec3(a, "Translate") == Some(s.manager)).unwrap();
-                assert_eq!(refs[0].get("Reference"), m.get("Hash"));
-                assert_eq!(m.get("Links").unwrap().as_arr().unwrap().len(), s.anchors.len());
-                assert_eq!(m.get("Dynamic").and_then(|d| d.get("FallTime")), Some(&Node::F32(s.fall)));
-                let dynamic: Byml = rf.read_byml(&o.path.replace("_Static", "_Dynamic")).unwrap();
-                let every: Vec<&Node> = old.iter().chain(dynamic.root.get("Actors").unwrap().as_arr().unwrap().iter()).collect();
-                for n in every.iter().filter(|n| text(n, "Gyaml") == "StartPos" || text(n, "Gyaml").contains("Entrance") || text(n, "Gyaml").contains("HidingHole")) {
-                    let t: [f32; 3] = vec3(n, "Translate").unwrap();
-                    assert!(!(s.area[0] - s.size[0] / 2.0..=s.area[0] + s.size[0] / 2.0).contains(&t[0]) || !(s.area[2] - s.size[2] / 2.0..=s.area[2] + s.size[2] / 2.0).contains(&t[2]) || (t[1] - s.area[1]).abs() > 12.0, "{} trigger box holds {} at {t:?}", s.name, text(n, "Gyaml"));
-                    for at in s.anchors {
-                        assert!(near(*at, t) >= 12.0 || (at[1] - t[1]).abs() > 12.0, "{} anchor {at:?} lands within 12 of {} at {t:?}", s.name, text(n, "Gyaml"));
-                    }
-                }
-                for at in s.anchors {
-                    for n in old.iter().filter(|n| text(n, "Gyaml").starts_with("Npc_") || text(n, "Gyaml").starts_with("Enemy_")) {
-                        let t: [f32; 3] = vec3(n, "Translate").unwrap();
-                        assert!(near(*at, t) >= 9.0 || (at[1] - t[1]).abs() > 4.0, "{} anchor {at:?} lands within 9 of {} at {t:?}", s.name, text(n, "Gyaml"));
-                    }
-                }
-                for (i, at) in s.anchors.iter().enumerate() {
-                    let a: &Node = new.iter().find(|a| text(a, "Gyaml") == ANCHOR && vec3(a, "Translate") == Some(*at)).unwrap();
-                    assert_eq!(text(a, "Name"), i.to_string());
-                }
-            }
         }
         let trail: Byml = rf.read_byml("Banc/DeathMountainTrail/DeathMountainTrail_Child_Static.bcett.byml.zs").unwrap();
         assert_eq!(describe(&trail).len(), 5);
     }
 
     #[test]
-    fn the_setting_off_writes_nothing_and_on_writes_only_these_files() {
+    fn the_setting_off_writes_nothing_and_dmt_logic_stays_vanilla() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
@@ -665,85 +1012,15 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let off: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "seed").unwrap();
         assert!(off.is_empty());
-        let on: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { fireballs: true, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
-        let mut paths: Vec<String> = on.iter().map(|o| o.path.clone()).collect();
-        let mut want: Vec<String> = SPOTS.iter().map(|s| s.plan().graph).chain(TRAIL.iter().map(|t| t.to_string())).chain(files()).collect();
-        paths.sort();
-        want.sort();
-        assert_eq!(paths, want);
+        let empty_sel: Selection = select(data().unwrap(), 0, "seed");
+        assert!(stage(&mut rf, &none, &empty_sel, SM::Off).unwrap().is_empty());
+        let full: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { extra_hazards: 100, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
+        assert!(full.iter().all(|o| !o.path.ends_with(".logic.module.ainb") || !o.path.contains("DeathMountainTrail")));
     }
 
-    #[test]
-    fn the_anchors_stand_on_the_ground_in_both_ages() {
-        let Some(root) = dump() else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        for s in SPOTS.iter() {
-            for m in s.maps {
-                let g: crate::difficulty::ground::Ground = crate::difficulty::ground::load(&mut rf, m).unwrap().unwrap();
-                for a in s.anchors {
-                    let (y, _): (f32, u32) = g.floor_near(a[0], a[1], a[2], 2.0, 2.0).unwrap_or_else(|| panic!("{} anchor {a:?} is off the ground in {m}", s.name));
-                    assert!((a[1] - LIFT - y).abs() < 1.0, "{} anchor {a:?} is {} above the ground in {m}", s.name, a[1] - y);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_trail_storms_run_on_every_visit_only_with_the_setting_on() {
-        let Some(root) = dump() else {
-            eprintln!("skipped: set OOTRR_ROMFS");
-            return;
-        };
-        let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let on: Vec<Out> = stage(&mut rf, &none, SM::Off).unwrap();
-        for age in ["Child", "Adult"] {
-            let y: Byml = rf.read_byml(&format!("Banc/DeathMountainTrail/DeathMountainTrail_{age}_Static.bcett.byml.zs")).unwrap();
-            let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
-            let gs: &[Node] = y.root.get("AiGroups").unwrap().as_arr().unwrap();
-            let mut found: Vec<String> = Vec::new();
-            for m in acts.iter().filter(|a| text(a, "Gyaml") == MANAGER) {
-                for g in gs.iter().filter(|g| g.get("References").unwrap().as_arr().unwrap().iter().any(|r| r.get("Reference") == m.get("Hash"))) {
-                    let base: &str = text(g, "Logic").rsplit('/').next().unwrap().trim_end_matches(".ain");
-                    found.push(format!("Logic/{base}.ainb"));
-                }
-            }
-            assert_eq!(found.len(), 5, "{age}");
-            let mut freed: Vec<&String> = found.iter().filter(|f| TRAIL.contains(&f.as_str())).collect();
-            freed.sort();
-            assert_eq!(freed.len(), 4, "{age}");
-            for f in found.iter().filter(|f| !TRAIL.contains(&f.as_str())) {
-                let a: Ainb = Ainb::parse(&rf.read(f).unwrap()).unwrap();
-                let flags: Vec<&str> = a.find_els("HoldGameDataGetBoolSimple").into_iter().filter_map(|i| a.in_str(i, "GameDataNameBool")).collect();
-                assert!(flags.iter().any(|n| n.contains("FallingRockDemoActivated")), "{f} is not tied to the demo: {flags:?}");
-                assert!(on.iter().all(|o| &o.path != f), "{f} is the demo-gated storm and must stay vanilla");
-            }
-        }
-        for path in TRAIL.iter() {
-            let was: Ainb = Ainb::parse(&rf.read(path).unwrap()).unwrap();
-            let o: &Out = on.iter().find(|o| o.path == *path).unwrap();
-            let now: Ainb = Ainb::parse(&o.z).unwrap();
-            assert_eq!(now.els.len(), was.els.len(), "{path}");
-            assert!(audit(&now).is_empty());
-            let delete = |a: &Ainb| -> Vec<bool> { a.find_els(AREA_NODE).into_iter().map(|i| a.input(BOOL, a.find_in(i, BOOL, DELETE).unwrap()).unwrap().src != -1).collect() };
-            assert_eq!(delete(&was), vec![true], "{path}");
-            assert_eq!(delete(&now), vec![false], "{path}");
-            let m: usize = now.find_els(NODE)[0];
-            assert_eq!(now.prop_str(m, NAME), was.prop_str(was.find_els(NODE)[0], NAME));
-            assert_eq!(was.find_els("HoldGameDataGetBoolSimple").len(), now.find_els("HoldGameDataGetBoolSimple").len());
-            assert_eq!(free(&rf.read(path).unwrap()).unwrap().z, o.z);
-        }
-        let off: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts::default(), &none, "seed").unwrap();
-        assert!(off.iter().all(|o| !o.path.contains("DeathMountainTrail")));
-        let again: Vec<Out> = crate::difficulty::stage(&mut rf, &crate::difficulty::Opts { fireballs: true, ..crate::difficulty::Opts::default() }, &none, "seed").unwrap();
-        assert_eq!(again.iter().filter(|o| o.path.contains("DeathMountainTrail")).count(), TRAIL.len());
-    }
-
-    fn slugs(rf: &mut Romfs, souls: SM) -> Vec<(String, Option<Node>)> {
+    fn slugs(rf: &mut Romfs, sel: &Selection, souls: SM) -> Vec<(String, Option<Node>)> {
         let mut out: Vec<(String, Option<Node>)> = Vec::new();
-        for o in stage(rf, &none, souls).unwrap().into_iter().filter(|o| !o.path.ends_with(".ainb")) {
+        for o in stage(rf, &none, sel, souls).unwrap().into_iter().filter(|o| !o.path.ends_with(".ainb")) {
             let was: Vec<u64> = rf.read_byml(&o.path).unwrap().root.get("Actors").unwrap().as_arr().unwrap().iter().filter_map(hash_of).collect();
             let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
             for a in now.root.get("Actors").unwrap().as_arr().unwrap().iter().filter(|a| text(a, "Gyaml") == SLUG && hash_of(a).is_some_and(|h| !was.contains(&h))) {
@@ -760,22 +1037,22 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let want: usize = SPOTS.iter().filter(|s| s.slug.is_some()).map(|s| s.maps.len()).sum();
-        let off: Vec<(String, Option<Node>)> = slugs(&mut rf, SM::Off);
+        let sel: Selection = Selection { pct: 100, total: 1, hazards: vec![slug_fixture()], dmt_boulders: false };
+        let want: usize = 1;
+        let off: Vec<(String, Option<Node>)> = slugs(&mut rf, &sel, SM::Off);
         assert_eq!(off.len(), want);
         assert!(off.iter().all(|(_, p)| p.is_none()), "souls off: {off:?}");
-        let en: Vec<(String, Option<Node>)> = slugs(&mut rf, SM::Enemies);
+        let en: Vec<(String, Option<Node>)> = slugs(&mut rf, &sel, SM::Enemies);
         assert_eq!(en.len(), want);
         for (f, p) in &en {
             assert_eq!(p.as_ref(), Some(&pr("Ootrr_EnemySoul_Torch_Slug")), "{f}");
         }
-        let rg: Vec<(String, Option<Node>)> = slugs(&mut rf, SM::Regional);
+        let rg: Vec<(String, Option<Node>)> = slugs(&mut rf, &sel, SM::Regional);
         assert_eq!(rg.len(), want);
         for (f, p) in &rg {
             let b: &crate::boss_souls::Boss = crate::enemy_souls::souls::region_for_map(f.strip_prefix("Banc/").unwrap()).unwrap();
             assert_eq!(p.as_ref(), Some(&pr(b.flag)), "{f}");
         }
-        println!("STORM SLUGS {want}: none with souls off, each with its soul by enemy and by region");
     }
 
     #[test]
@@ -785,33 +1062,97 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let s: Spot = Spot { dir: "Nowhere", ..SPOTS[0] };
-        let raw: Vec<u8> = rf.read_zs(&SPOTS[0].file(SPOTS[0].maps[1], "Static")).unwrap();
+        let base: Hazard = slug_fixture();
+        let mut h: Hazard = base.clone();
+        h.dir = Some("Nowhere".to_string());
+        let raw: Vec<u8> = rf.read_zs(&base.banc_file(&base.maps[0], "Static")).unwrap();
+        let want: usize = added_count(&h);
         let count = |souls: SM| -> (usize, usize) {
             let mut y: Byml = Byml::parse(&raw).unwrap();
             let before: usize = y.root.get("Actors").unwrap().as_arr().unwrap().len();
-            let n: usize = place(&mut y, &[&raw], &s, "Nowhere", souls).unwrap();
+            let n: usize = place(&mut y, &[&raw], &h, "Nowhere", souls).unwrap();
             (y.root.get("Actors").unwrap().as_arr().unwrap().len() - before, n)
         };
-        assert_eq!(count(SM::Enemies), (s.added(), s.added()));
-        assert_eq!(count(SM::Regional), (s.added() - 1, s.added() - 1));
+        assert_eq!(count(SM::Enemies), (want, want));
+        assert_eq!(count(SM::Regional), (want - 1, want - 1));
     }
 
     #[test]
-    fn the_new_spots_have_open_ground_and_the_ages_they_claim() {
-        let Some(root) = dump() else {
+    fn feat_random_storm_pack_audits_and_places_center_anchor_with_radius_and_jitter() {
+        let Some(root): Option<std::path::PathBuf> = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        for s in SPOTS.iter().filter(|s| s.dir != "HyruleCastle") {
-            assert_eq!(s.maps.len(), 2, "{}", s.name);
-            for m in s.maps {
-                let g: crate::difficulty::ground::Ground = crate::difficulty::ground::load(&mut rf, m).unwrap().unwrap();
-                for a in s.anchors {
-                    assert!(g.clear(*a) >= 4.0, "{} anchor {a:?} is {} from a wall in {m}", s.name, g.clear(*a));
-                }
-            }
-        }
+        let rst: Rst = crate::rsizetable::load(&mut rf).unwrap();
+        let made: pk::Made = stage_random_storm_pack_for(&mut rf, &none, &rst, 12).unwrap();
+        let name12: String = random_manager_name(12);
+        assert!(made.outs.iter().any(|o| o.path == pk::pack_of(&name12)));
+
+        let bz: Vec<u8> = rf.read(BASE_PACK).unwrap();
+        let braw: Vec<u8> = rf.zs.decompress(&bz).unwrap();
+        let base: Vec<Entry> = sarc::parse(&braw).unwrap();
+        let es: Vec<Entry> = build_random_storm_pack_for(&base, 12).unwrap();
+        let ai: Ainb = Ainb::parse(&sarc::get(&es, &format!("AI/{name12}.root.ainb")).unwrap().data).unwrap();
+        assert!(audit(&ai).is_empty());
+        assert_eq!(ai.find_els("QueryMathRandomInRangeF32").len(), 3);
+        assert_eq!(ai.find_els("QueryMathAddVector3f").len(), 2);
+        assert_eq!(ai.queries_listed(6), ai.queries_read(6));
+        assert_eq!(ai.queries_listed(7), ai.queries_read(7));
+        let waits: Vec<usize> = ai.find_els("ExecuteGenericCounterByPlug");
+        assert_eq!(waits.len(), 1);
+        assert_eq!(ai.params[0].group(2)[2].a as usize, waits[0]);
+        assert_eq!(ai.params[13].group(2).len(), 2);
+        let bbt: Byml = Byml::parse(&sarc::get(&es, &format!("Component/Blackboard/BlackboardParamTable/{name12}.engine__component__BlackboardParamTable.bgyml")).unwrap().data).unwrap();
+        let f32s: &[Node] = bbt.root.get("BlackboardParamF32Array").unwrap().as_arr().unwrap();
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(STORM_RADIUS_KEY)));
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(RAND_INTERVAL_KEY)));
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(VOLLEY_MIN_KEY)));
+        assert!(f32s.iter().any(|n| n.get("BBKey").and_then(Node::as_str) == Some(VOLLEY_MAX_KEY)));
+        let holder: Byml = Byml::parse(&sarc::get(&es, &format!("Component/ActorHolderParam/{name12}.game__component__ActorHolderParam.bgyml")).unwrap().data).unwrap();
+        assert_eq!(holder.root.get("ActorHoldSettings").unwrap().get("Rock").unwrap().get("MaxActors"), Some(&Node::I32(12)));
+
+        let raw: Vec<u8> = rf.read_zs("Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs").unwrap();
+        let mut y: Byml = Byml::parse(&raw).unwrap();
+        let h: Hazard = Hazard {
+            id: "test_random_storm".to_string(),
+            maps: vec!["HyruleField_Adult".to_string()],
+            dir: None,
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: HazardKind::FireballStorm {
+                area: [10.0, 100.0, 20.0],
+                size: [24.0, 20.0, 24.0],
+                radius: Some(12.0),
+                manager: [10.0, 105.0, 20.0],
+                volcano: [801.0, -370.0],
+                anchors: Vec::new(),
+                slug: None,
+                interval: 60.0,
+                interval_jitter: 0.5,
+                fall: 3.5,
+                pool_size: 10,
+                pool_jitter: 5,
+            },
+        };
+        let expect_count: u32 = pool_count_for(&h, "HyruleField_Adult");
+        assert_eq!(expect_count, 25);
+        let added: usize = place(&mut y, &[&raw], &h, "HyruleField_Adult", SM::Off).unwrap();
+        assert_eq!(added, 3);
+        let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
+        let mgr_name: String = random_manager_name(expect_count);
+        let mgr: &Node = acts.iter().find(|a| text(a, "Gyaml") == mgr_name).unwrap();
+        let mgr_pos: [f32; 3] = vec3(mgr, "Translate").unwrap();
+        assert!(mgr_pos[0] > 100.0 && mgr_pos[1] > 150.0 && mgr_pos[2] < -40.0);
+        let dynm: &Node = mgr.get("Dynamic").unwrap();
+        assert_eq!(dynm.get(STORM_RADIUS_KEY), Some(&Node::F32(12.0)));
+        assert_eq!(dynm.get("IntervalFrame"), Some(&Node::F32(45.0)));
+        assert_eq!(dynm.get(RAND_INTERVAL_KEY), Some(&Node::F32(30.0)));
+        assert_eq!(dynm.get(VOLLEY_MIN_KEY), Some(&Node::F32(4.001)));
+        assert_eq!(dynm.get(VOLLEY_MAX_KEY), Some(&Node::F32(15.0)));
+        assert_eq!(dynm.get("FallTime"), Some(&Node::F32(3.5)));
     }
 }

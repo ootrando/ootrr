@@ -291,7 +291,7 @@ impl World<'_> {
         let t: Tables = tables(b)?;
         let pos: Vec<usize> = starts(b);
         if pos.is_empty() {
-            return Err(Error::Format("no tag file in the collision file"));
+            return Ok(Ground::default());
         }
         let mut out: Ground = Ground::default();
         let mut terrains: usize = 0;

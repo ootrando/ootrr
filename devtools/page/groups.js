@@ -22,6 +22,7 @@
   };
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.mk) return window.DtDom.mk(tag, props, ...kids);
     const e = document.createElement(tag);
     if (props) for (const [k, v] of Object.entries(props)) {
       if (k === "className") e.className = v;
@@ -33,12 +34,14 @@
   };
 
   function btn(text, cls, fn, title) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.btn) return window.DtDom.btn(text, cls, fn, title);
     const b = mk("button", { className: cls, textContent: text, title: title || "" });
     b.addEventListener("click", e => { e.stopPropagation(); fn(); });
     return b;
   }
 
   function isInside(node, root) {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.isInside) return window.DtDom.isInside(node, root);
     let cur = node;
     while (cur) {
       if (cur === root) return true;
@@ -48,6 +51,7 @@
   }
 
   function cmp(a, b) {
+    if (typeof window !== "undefined" && window.DtTable && window.DtTable.cmp) return window.DtTable.cmp(a, b);
     if (typeof a === "number" && typeof b === "number") return a - b;
     return String(a || "").localeCompare(String(b || ""));
   }

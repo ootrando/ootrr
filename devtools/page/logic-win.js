@@ -200,17 +200,21 @@ function lwSwitch() {
 
 async function lwSave() {
   if (!LW.t || LW.busy) return;
-  const rule = lwNorm(LW.raw) || "True";
-  if (!LW.region) { LW.said = { text: "Pick a region first.", bad: true }; lwShow(); return; }
+  const sentRaw = LW.raw;
+  const sentRegion = LW.region;
+  const rule = lwNorm(sentRaw) || "True";
+  if (!sentRegion) { LW.said = { text: "Pick a region first.", bad: true }; lwShow(); return; }
   LW.busy = true; LW.said = { text: "Saving...", bad: false }; lwShow();
   const t = LW.t;
   try {
-    const r = await post("/api/logic-win/save", { kind: t.kind, id: t.id, region: LW.region, rule, old_region: t.region || "" });
+    const r = await post("/api/logic-win/save", { kind: t.kind, id: t.id, region: sentRegion, rule, old_region: t.region || "" });
     if (LW.t === t) {
       t.rule = r.rule; t.region = r.region; t.world_file = r.file; t.found = true;
-      lwReset();
+      const unchanged = LW.raw === sentRaw && LW.region === sentRegion;
+      if (unchanged) lwReset();
       const moved = (r.moved_from || []).length ? ` (moved from ${r.moved_from.join(", ")})` : "";
-      LW.said = { text: `Saved to ${r.file}${moved}.`, bad: false };
+      const kept = unchanged ? "" : " (kept newer edits)";
+      LW.said = { text: `Saved to ${r.file}${moved}${kept}.`, bad: false };
     }
     toast(`Saved ${t.label || t.id} to ${r.file}`);
     if (typeof window !== "undefined" && window.LogicEditor && typeof window.LogicEditor.onLogicWinSaved === "function") {

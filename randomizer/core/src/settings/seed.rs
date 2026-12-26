@@ -4,6 +4,7 @@ use std::path::Path as P;
 
 use super::digest::sha256_hex;
 use super::{Loaded, Settings};
+use crate::difficulty::Regate as Rg;
 use crate::enemy_rando::swap_plando as sp;
 use crate::error::{Error, Res};
 use crate::json::{self, Json};
@@ -34,6 +35,7 @@ pub struct SeedFile {
     pub enemies: Vec<String>,
     pub plando: bool,
     pub asked: Option<String>,
+    pub regates: Map<String, Rg>,
     /// Build-time only, never written: the locations crate::frost::prepare turned from Ice Traps
     /// into the items they look like. Logic that judges the seed (crate::slice::tier_order) reads
     /// them as junk, as the generator did.
@@ -76,6 +78,19 @@ fn game_ok(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_alphanumeric() || "._:+-".contains(c))
 }
 
+const OUT: &str = "out";
+
+fn regate_bad(k: &str) -> Error {
+    bad(&format!("changed gate {k:?} must be \"{OUT}\" or a draw number from 1 to {}", u32::MAX))
+}
+
+fn regate_json(r: Rg) -> Json {
+    match r {
+        Rg::Draw(n) => Json::Int(i64::from(n)),
+        Rg::Out => OUT.into(),
+    }
+}
+
 fn field<'a>(j: &'a Json, k: &str) -> Res<&'a str> {
     match j.get(k) {
         Some(Json::Str(s)) => Ok(s),
@@ -104,6 +119,7 @@ impl SeedFile {
             enemies: Vec::new(),
             plando: false,
             asked: None,
+            regates: Map::new(),
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -156,6 +172,14 @@ impl SeedFile {
         for (k, v) in &self.spawns {
             if !ident_ok(k) || !ident_ok(v) {
                 return Err(bad(&format!("start location {k:?} at {v:?} has an id that is empty, too long or has odd characters")));
+            }
+        }
+        for (k, v) in &self.regates {
+            if !crate::difficulty::gates::all().iter().any(|g| crate::enemy_rando::plan::gate_id(g.id) == *k) {
+                return Err(bad(&format!("changed gate {k:?} is not a gate this build knows")));
+            }
+            if *v == Rg::Draw(0) {
+                return Err(regate_bad(k));
             }
         }
         Settings::decode(&self.settings_string)
@@ -215,6 +239,13 @@ impl SeedFile {
         if let Some(a) = &self.asked {
             t.push_str(&format!("A\t{a}\n"));
         }
+        for (k, v) in &self.regates {
+            let n: String = match v {
+                Rg::Draw(n) => n.to_string(),
+                Rg::Out => OUT.to_string(),
+            };
+            t.push_str(&format!("R\t{k}\t{n}\n"));
+        }
         sha256_hex(t.as_bytes())
     }
 
@@ -264,6 +295,9 @@ impl SeedFile {
         if let Some(a) = &self.asked {
             j = j.with("asked", a.as_str().into());
         }
+        if !self.regates.is_empty() {
+            j = j.with("regates", Json::Obj(self.regates.iter().map(|(k, v)| (k.clone(), regate_json(*v))).collect()));
+        }
         j.with("checksum", self.checksum().into())
     }
 
@@ -303,6 +337,23 @@ impl SeedFile {
             return Err(bad("too many enemy plando entries"));
         }
         a.iter().map(|e| e.as_str().map(|s| s.to_string()).ok_or_else(|| bad("each enemies entry must be a string"))).collect()
+    }
+
+    fn regates_from(j: &Json) -> Res<Map<String, Rg>> {
+        let Some(v) = j.get("regates") else {
+            return Ok(Map::new());
+        };
+        let m: &[(String, Json)] = v.as_obj().ok_or_else(|| bad("field regates must be an object"))?;
+        let mut out: Map<String, Rg> = Map::new();
+        for (k, e) in m {
+            let r: Rg = match e {
+                Json::Str(s) if s.as_str() == OUT => Rg::Out,
+                Json::Int(n) => Rg::Draw(u32::try_from(*n).map_err(|_| regate_bad(k))?),
+                _ => return Err(regate_bad(k)),
+            };
+            out.insert(k.clone(), r);
+        }
+        Ok(out)
     }
 
     fn shops_from(j: &Json) -> Res<Map<String, ShopEntry>> {
@@ -411,6 +462,7 @@ impl SeedFile {
             enemies: SeedFile::enemies_from(j)?,
             plando: SeedFile::plando_from(j)?,
             asked: j.get("asked").map(|_| field(j, "asked").map(str::to_string)).transpose()?,
+            regates: SeedFile::regates_from(j)?,
             cold: Default::default(),
         };
         f.check_fields()?;
@@ -726,5 +778,101 @@ mod tests {
         assert_eq!(l.settings.items("starting_items").unwrap(), ["ocarina", "hookshot"]);
         assert!(l.warnings.is_empty());
         assert_eq!(f.to_text(), FROZEN_V1);
+    }
+
+    fn two_gates() -> (String, String) {
+        let all: &[crate::difficulty::gates::Gate] = crate::difficulty::gates::all();
+        (crate::enemy_rando::plan::gate_id(all[0].id), crate::enemy_rando::plan::gate_id(all[1].id))
+    }
+
+    fn regated() -> SeedFile {
+        let (a, b): (String, String) = two_gates();
+        let mut f: SeedFile = sample();
+        f.regates = Map::from([(a, Rg::Draw(2)), (b, Rg::Out)]);
+        f
+    }
+
+    #[test]
+    fn feat_seed_files_without_changed_gates_keep_their_bytes() {
+        let old: SeedFile = SeedFile::parse(FROZEN_V1).unwrap();
+        assert!(old.regates.is_empty());
+        assert_eq!(old.to_text(), FROZEN_V1);
+        let mut f: SeedFile = sample();
+        f.enemies = vec!["HyruleField:0cd202c9be7130c3=Enemy_Wolfos".to_string()];
+        f.entrances.insert("Deku Tree".into(), "Fire Temple".into());
+        let t: String = f.to_text();
+        assert!(!t.contains("regates"), "{t}");
+        assert_eq!(SeedFile::parse(&t).unwrap().to_text(), t);
+    }
+
+    #[test]
+    fn feat_changed_gates_survive_the_seed_file_and_its_checksum_covers_them() {
+        let (a, b): (String, String) = two_gates();
+        let f: SeedFile = regated();
+        let t: String = f.to_text();
+        assert!(t.contains(&format!("\"{a}\": 2")) && t.contains(&format!("\"{b}\": \"out\"")), "{t}");
+        let mut missed: Vec<String> = Vec::new();
+        let mut other: SeedFile = f.clone();
+        other.regates.insert(a.clone(), Rg::Draw(3));
+        let mut swapped: SeedFile = f.clone();
+        swapped.regates = Map::from([(a.clone(), Rg::Out), (b.clone(), Rg::Draw(2))]);
+        let sums: Vec<String> = vec![sample().checksum(), f.checksum(), other.checksum(), swapped.checksum()];
+        for i in 0..sums.len() {
+            for j in i + 1..sums.len() {
+                if sums[i] == sums[j] {
+                    missed.push(format!("checksum: files {i} and {j} share one"));
+                }
+            }
+        }
+        match SeedFile::parse(&t) {
+            Ok(back) if back == f && back.to_text() == t => {}
+            r => missed.push(format!("read back: {r:?}")),
+        }
+        for (find, with) in [(format!("\"{a}\": 2"), format!("\"{a}\": 3")), (format!("\"{b}\": \"out\""), format!("\"{b}\": 1"))] {
+            if !refused_naming(SeedFile::parse(&edit(&t, &find, &with)).map(|_| ()), &["checksum"]) {
+                missed.push(format!("edited file read: {with}"));
+            }
+        }
+        assert!(missed.is_empty(), "{missed:#?}");
+    }
+
+    fn refused_naming(r: Res<()>, words: &[&str]) -> bool {
+        r.err().is_some_and(|e| words.iter().all(|w| e.to_string().contains(w)))
+    }
+
+    #[test]
+    fn feat_unknown_gates_and_bad_draws_in_a_seed_file_are_refused_by_name() {
+        let (a, _): (String, String) = two_gates();
+        let f: SeedFile = regated();
+        let t: String = f.to_text();
+        let unknown: String = "extra/gate_99".to_string();
+        assert!(!crate::difficulty::gates::all().iter().any(|g| crate::enemy_rando::plan::gate_id(g.id) == unknown));
+        let mut missed: Vec<String> = Vec::new();
+        let mut odd: SeedFile = f.clone();
+        odd.regates.insert(unknown.clone(), Rg::Out);
+        if !refused_naming(odd.check_fields(), &[&unknown, "not a gate"]) {
+            missed.push("fields: unknown gate".to_string());
+        }
+        let mut zero: SeedFile = f.clone();
+        zero.regates.insert(a.clone(), Rg::Draw(0));
+        if !refused_naming(zero.check_fields(), &[&a, "draw number"]) {
+            missed.push("fields: draw 0".to_string());
+        }
+        if !refused_naming(SeedFile::parse(&edit(&t, &format!("\"{a}\""), &format!("\"{unknown}\""))).map(|_| ()), &[&unknown, "not a gate"]) {
+            missed.push("file: unknown gate".to_string());
+        }
+        for v in ["0", "-1", "4294967296", "1.5", "\"in\"", "\"Out\"", "true", "null", "[2]"] {
+            let j: Json = json::parse(&format!("{{\"regates\": {{\"{a}\": {v}}}}}")).unwrap();
+            if v != "0" && !refused_naming(SeedFile::regates_from(&j).map(|_| ()), &[&a, "draw number"]) {
+                missed.push(format!("reader: {v}"));
+            }
+            if !refused_naming(SeedFile::parse(&edit(&t, &format!("\"{a}\": 2"), &format!("\"{a}\": {v}"))).map(|_| ()), &[&a, "draw number"]) {
+                missed.push(format!("file: {v}"));
+            }
+        }
+        if !refused_naming(SeedFile::parse(&edit(&t, "\"regates\": {", "\"regates\": [], \"x\": {")).map(|_| ()), &["regates"]) {
+            missed.push("file: regates not an object".to_string());
+        }
+        assert!(missed.is_empty(), "{missed:#?}");
     }
 }

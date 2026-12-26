@@ -6,7 +6,7 @@ use crate::crowd::{MAX_KINDS as MK, SPAWNS as SP, loads as ld};
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
-const KEEP: [&str; 12] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+const KEEP: [&str; 13] = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior", "alt_spot"];
 
 fn behaviors(rows: &[Json]) -> Json {
     let mut by: Vec<(String, Vec<String>)> = Vec::new();
@@ -107,7 +107,9 @@ pub fn kinds_with_local(repo: Option<&P>, modkit: Option<&P>) -> Res<Json> {
             .with("radius", num(body.and_then(|b| b.get("radius"))))
             .with("height", num(body.and_then(|b| b.get("height"))))
             .with("hp", hp(r.get("notes"), local_kinds.and_then(|lk| lk.get(k))))
-            .with("rank", num(r.get("rank")));
+            .with("rank", num(r.get("rank")))
+            .with("can_guard", Json::Bool(r.get("can_guard").and_then(Json::as_bool).unwrap_or(true)))
+            .with("cannot_guard_reason", r.get("cannot_guard_reason").cloned().unwrap_or(Json::Null));
         out.push(o);
     }
     let mut loads: Json = Json::obj();
@@ -127,14 +129,23 @@ pub fn gates(modkit: Option<&P>, map: &str) -> Res<Json> {
     };
     let mut out: Vec<Json> = Vec::new();
     for (k, r) in rows {
-        let Some(b) = r.get("barrier") else {
+        let chest: Option<&Json> = crate::gates::chest(r);
+        let Some(b) = crate::gates::wall(r).or(chest) else {
             continue;
         };
         if k.starts_with("extra/") && b.get("map").and_then(Json::as_str) == Some(map) {
             let mut o: Json = Json::obj().with("id", k.as_str().into());
-            for f in ["name", "walls", "zone", "held", "spot"] {
-                o.put(f, b.get(f).cloned().unwrap_or(Json::Null));
-            }
+            o.put("name", b.get("name").cloned().unwrap_or(Json::Null));
+            o.put("walls", if chest.is_some() { Json::Arr(Vec::new()) } else { b.get("walls").cloned().unwrap_or(Json::Null) });
+            o.put("chest", chest.cloned().unwrap_or(Json::Null));
+            o.put("cameras", r.get("cameras").cloned().unwrap_or(Json::Null));
+            o.put("playtest", r.get("playtest").cloned().unwrap_or(Json::Null));
+            o.put("zone", crate::gates::enemies(r).and_then(|e| e.get("zone")).cloned().unwrap_or(Json::Null));
+            let is_held: bool = crate::gates::held(r);
+            o.put("held", Json::Bool(is_held));
+            o.put("can_be_used", Json::Bool(!is_held));
+            o.put("cannot_be_used_reason", crate::gates::cannot_be_used_reason(r).map(Json::from).unwrap_or(Json::Null));
+            o.put("spot", b.get("spot").cloned().unwrap_or(Json::Null));
             let watches: Vec<Json> = r
                 .get("watches")
                 .and_then(Json::as_arr)
@@ -185,12 +196,18 @@ mod tests {
         fs::create_dir_all(d.join("data")).unwrap();
         fs::write(
             d.join("data").join("gates.json"),
-            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"barrier":{"name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"held":true,"spot":[2,3,4],"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"extra/gate_02":{"opens":null,"barrier":{"map":"M2_Child"}},"Real/x":{"barrier":{"map":"M1_Child"}},"Real/y":{"opens":null}}"#,
+            r#"{"extra/gate_01":{"opens":{"exits":["a"]},"watches":[{"placement":"p1","reads":["Dead"],"counted":true}],"targets":[{"kind":"wall","style":"enemy_barrier_08","name":"N","map":"M1_Child","walls":[[[0,0,0],[1,0,0]]],"spot":[2,3,4]}],"locks":[],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":{"center":[0,0,0],"half":[1,1],"height":8,"yaw":0}}},"can_be_used":false,"cannot_be_used_reason":"test"},"extra/gate_02":{"opens":null,"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M2_Child"}]},"extra/gate_03":{"targets":[{"kind":"wall","hash":"00000000000000aa","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/x":{"targets":[{"kind":"wall","style":"enemy_barrier_08","map":"M1_Child"}]},"Real/y":{"opens":null},"extra/gate_04":{"opens":{"locations":["C"],"exits":[],"entries":[]},"watches":[],"targets":[{"kind":"chest","name":"C","map":"M1_Child","hash":"00000000000000cc","pos":[1,2,3]}],"locks":[],"can_have":{"enemies":{"guard_kind":"Enemy_Lizalfos","more_kind":null,"zone":{"center":[1,2,3],"half":[8,8],"height":8,"yaw":0}}},"can_be_used":false,"cannot_be_used_reason":"test"},"extra/gate_05":{"targets":[{"kind":"chest","name":"C","map":"M1_Adult","hash":"00000000000000cc"}]}}"#,
         )
         .unwrap();
         let j: Json = gates(Some(&d), "M1_Child").unwrap();
         let rows: &[Json] = j.get("rows").and_then(Json::as_arr).unwrap();
-        assert_eq!(rows.len(), 1);
+        assert_eq!(rows.len(), 2, "the wall gate and this age's chest gate");
+        let chest: &Json = &rows[1];
+        assert_eq!(chest.get("id").and_then(Json::as_str), Some("extra/gate_04"));
+        assert_eq!(chest.get("chest").and_then(|c| c.get("hash")).and_then(Json::as_str), Some("00000000000000cc"));
+        assert_eq!((chest.get("name").and_then(Json::as_str), chest.get("walls")), (Some("C"), Some(&Json::Arr(Vec::new()))));
+        assert!(chest.get("zone").is_some_and(|z| *z != Json::Null) && chest.get("held") == Some(&Json::Bool(true)));
+        assert_eq!(rows[0].get("chest"), Some(&Json::Null));
         assert_eq!(rows[0].get("id").and_then(Json::as_str), Some("extra/gate_01"));
         assert_eq!(rows[0].get("held").and_then(Json::as_bool), Some(true));
         assert_eq!(rows[0].get("watches"), Some(&Json::strs(["p1"])));

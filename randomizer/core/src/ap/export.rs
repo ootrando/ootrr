@@ -991,7 +991,7 @@ mod tests {
         let mut s: Settings = preset("full_shuffle");
         s.set("shuffle_silver_rupees", crate::settings::model::Value::Bool(true)).unwrap();
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
-        for r in &crate::slice::silver::ROOMS {
+        for r in crate::slice::silver::rooms().unwrap() {
             assert!(local(&b, r.item), "{}", r.item);
         }
     }

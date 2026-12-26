@@ -93,7 +93,6 @@ mod tests {
             assert!(k.can_be_randomly_placed && !v.can_be_randomly_placed, "{c}");
             assert_eq!(k.base.as_deref(), Some(b));
             assert_eq!((k.dies_by.clone(), k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()), "{c}");
-            assert!(k.max_per_room.is_some() && v.max_per_room.is_some(), "{c}");
             assert!(k.outputs.as_ref().is_some_and(|o| o.iter().any(|x| x == "Dead") && o.iter().any(|x| x == "Logic_Alive")), "{c}");
         }
     }

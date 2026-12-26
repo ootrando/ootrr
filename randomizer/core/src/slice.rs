@@ -22,6 +22,7 @@ pub mod dungeon_items;
 pub mod edit;
 pub mod fill;
 pub mod fit;
+pub(crate) mod gate_check;
 pub mod flow_pool;
 pub mod flow_rules;
 pub mod flow_wrap;

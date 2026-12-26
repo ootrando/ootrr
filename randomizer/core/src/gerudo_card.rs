@@ -254,24 +254,28 @@ pub fn schedule_path(npc: &str) -> String {
     format!("{}{npc}{}", SCHEDULE.0, SCHEDULE.1)
 }
 
-pub fn member_schedule(raw: &[u8]) -> Res<Vec<u8>> {
+pub(crate) fn rewrite_schedule(raw: &[u8], from: &str, to: &str, who: &str) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let list: &mut Vec<Node> = y
         .root
         .get_mut("ConditionalSchedule")
         .and_then(|c| c.as_arr_mut())
-        .ok_or(Error::Format("gerudo card: a schedule has no conditional list, the game files differ"))?;
+        .ok_or_else(|| Error::Msg(format!("{who}: a schedule has no conditional list, the game files differ")))?;
     let mut n: usize = 0;
     for c in list.iter_mut() {
-        if c.get("ConditionFlag").and_then(|v| v.as_str()) == Some(QUEST_EXP) {
-            c.set("ConditionFlag", Node::Str(MEMBER_EXP.to_string()));
+        if c.get("ConditionFlag").and_then(|v| v.as_str()) == Some(from) {
+            c.set("ConditionFlag", Node::Str(to.to_string()));
             n += 1;
         }
     }
     if n != 1 {
-        return Err(Error::Format("gerudo card: a schedule does not check membership once, the game files differ"));
+        return Err(Error::Msg(format!("{who}: a schedule does not check {from} once, the game files differ")));
     }
     y.write()
+}
+
+pub fn member_schedule(raw: &[u8]) -> Res<Vec<u8>> {
+    rewrite_schedule(raw, QUEST_EXP, MEMBER_EXP, "gerudo card")
 }
 
 pub const SCHEDULE_PACK: &str = "Pack/AIScheduleParam.pack.zs";

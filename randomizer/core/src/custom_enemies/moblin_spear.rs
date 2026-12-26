@@ -6,6 +6,7 @@ use crate::ainb::{retitle, Ainb};
 use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::difficulty::ambush::vec3 as v3;
+use crate::difficulty::banc_rails as br;
 use crate::enemy_rando::data::{offered, Anchor, Kind, Spot};
 use crate::difficulty::extras::{fresh, pos};
 use crate::difficulty::ground::Ground as Gr;
@@ -113,56 +114,19 @@ pub fn length(l: &Lane) -> f32 {
 }
 
 fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
-    (a[0] - b[0]).hypot(a[2] - b[2]).hypot(a[1] - b[1])
-}
-
-fn arr(p: [f32; 3]) -> Nd {
-    Nd::Arr(p.iter().map(|v| Nd::F32(*v)).collect())
-}
-
-fn point(h: u64, p: [f32; 3], prev: Option<f32>, next: Option<f32>) -> Nd {
-    let mut m: Vec<(String, Nd)> = vec![("Gyaml".to_string(), Nd::Str(NAME.to_string())), ("Hash".to_string(), Nd::U64(h))];
-    if let Some(n) = next {
-        m.push(("NextDistance".to_string(), Nd::F32(n)));
-    }
-    if let Some(n) = prev {
-        m.push(("PrevDistance".to_string(), Nd::F32(n)));
-    }
-    m.push(("Translate".to_string(), arr(p)));
-    Nd::Map(m)
+    br::dist(a, b)
 }
 
 pub fn build(l: &Lane, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (u64, Nd) {
-    let hash: u64 = fresh(seen, rng);
-    let legs: Vec<f32> = l.pts.windows(2).map(|w| dist(w[0], w[1])).collect();
-    let pts: Vec<Nd> = l
-        .pts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| point(fresh(seen, rng), *p, i.checked_sub(1).map(|j| legs[j]), legs.get(i).copied()))
-        .collect();
-    let rail: Nd = Nd::Map(vec![
-        ("Gyaml".to_string(), Nd::Str(NAME.to_string())),
-        ("Hash".to_string(), Nd::U64(hash)),
-        ("IsClosed".to_string(), Nd::Bool(false)),
-        ("Name".to_string(), Nd::Str(NAME.to_string())),
-        ("Points".to_string(), Nd::Arr(pts)),
-    ]);
-    (hash, rail)
+    br::build_rail(&l.pts, false, &mut || fresh(seen, rng))
 }
 
 pub fn attach(a: &mut Nd, rail: u64, yaw: f32) {
-    let r: Nd = Nd::Map(vec![("Dst".to_string(), Nd::U64(rail)), ("Gyaml".to_string(), Nd::Str("Reference".to_string())), ("Name".to_string(), Nd::Str("Reference".to_string()))]);
-    a.set("Rails", Nd::Arr(vec![r]));
-    a.set("Rotate", arr([0.0, yaw, 0.0]));
+    br::attach(a, rail, yaw);
 }
 
 pub fn add(root: &mut Nd, rails: Vec<Nd>) {
-    if let Some(Nd::Arr(a)) = root.get_mut("Rails") {
-        a.extend(rails);
-    } else {
-        root.set("Rails", Nd::Arr(rails));
-    }
+    br::add(root, rails);
 }
 
 pub fn static_of(f: &str, ext: &str) -> String {
@@ -348,7 +312,7 @@ mod tests {
     fn a_moblin_on_a_tilted_or_flipped_donor_is_written_upright_facing_its_rail() {
         let donors: Vec<[f32; 3]> = vec![[2.6895525, -1.1539509, -2.5632856], [std::f32::consts::PI, -1.168, std::f32::consts::PI], [-std::f32::consts::PI, 0.0, -std::f32::consts::PI], [3.101, 1.401, 3.039], [0.0, 0.7, 0.0]];
         for d in donors {
-            let mut a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str(KIND.to_string())), ("Rotate".to_string(), arr(d))]);
+            let mut a: Nd = Nd::Map(vec![("Gyaml".to_string(), Nd::Str(KIND.to_string())), ("Rotate".to_string(), br::arr(d))]);
             attach(&mut a, 7, -0.3685527);
             let r: [f32; 3] = v3(&a, "Rotate").unwrap();
             assert_eq!(r, [0.0, -0.3685527, 0.0], "{d:?}");
@@ -480,8 +444,8 @@ mod tests {
         let (mut open, mut shut): (usize, usize) = (0, 0);
         let fits: plan::Fits = plan::fits_of(d);
         for (i, p) in plan::present(d) {
-            let s: &Spot = p.spot.as_ref().unwrap_or_else(|| panic!("{}", p.id));
-            let before: bool = ed::fit_why(k, Some(s), 1.0).is_ok() && plan::holds(d, k, p);
+            let s: &Spot = ed::resolve_spot(k, p, 1.0).or_else(|| ed::resolve_spot(k, p, 0.0)).map(|r| r.spot()).or(p.spot.as_ref()).unwrap_or_else(|| panic!("{}", p.id));
+            let before: bool = ed::resolve_spot(k, p, 1.0).is_some() && plan::holds(d, k, p);
             let now: bool = fits.at[i].iter().any(|x| x.id == KIND);
             assert_eq!(now, before && room_for(s), "{}", p.id);
             assert_eq!(plan::rails(k, p), room_for(s), "{}", p.id);
@@ -501,7 +465,8 @@ mod tests {
                 let picks: Vec<Pk> = plan::plan(&format!("rail-{i}"), mix, d, &[]).unwrap();
                 for p in picks.iter().filter(|p| p.to == KIND) {
                     let pl: &Pl = d.placement(&p.id).unwrap();
-                    assert!(room_for(pl.spot.as_ref().unwrap()), "{} {mix:?}", p.id);
+                    let s: &Spot = ed::resolve_spot(k, pl, 1.0).or_else(|| ed::resolve_spot(k, pl, 0.0)).map(|r| r.spot()).or(pl.spot.as_ref()).unwrap();
+                    assert!(room_for(s), "{} {mix:?}", p.id);
                 }
             }
         }

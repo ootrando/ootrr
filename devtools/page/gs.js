@@ -165,6 +165,7 @@ function gsToggle() {
   if (next) {
     if (typeof EM !== "undefined" && EM.open && $("em-btn")) $("em-btn").click();
     if (typeof svClose === "function") svClose();
+    if (typeof hzClose === "function") hzClose();
     GS.open = true;
     if (!GS.st) gsLoad(); else { GS.mapName = ""; gsMapLoad(); }
     gsShow();

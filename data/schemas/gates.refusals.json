@@ -1,0 +1,60 @@
+{
+  "description": "Refusal fixtures for chest and wall gate records (Schema v2), read by the Rust loader tests and tools/data/check_enemy_data.py. Per case: the gates and guard placements loaded together, the record judged (id), and its expected reason code or ok. game: true marks a reason only the game files can settle.",
+  "cases": [
+    {
+      "case": "ok one age", "id": "extra/gate_40", "expect": "ok", "game": true,
+      "gates": {
+        "extra/gate_40": {"source": "extra", "setting": "enemy_gates", "map": "GerudoFortress", "room": null, "module": null, "timed": false, "opens": {"locations": ["GF Top Chest"], "exits": [], "entries": []}, "watches": [{"placement": "extra/gate/40/0", "reads": ["Dead", "Logic_Alive"], "counted": true}], "targets": [{"kind": "chest", "name": "Gerudo's Fortress, the top chest", "map": "GerudoFortress_Adult", "hash": "ab4dd26b0113ac53"}], "locks": [], "can_have": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "can_be_used": true, "cannot_be_used_reason": null}
+      },
+      "placements": [
+        {"id": "extra/gate/40/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "GerudoFortress", "room": null, "age": "adult", "kind": "Enemy_Stalfos", "scale": null, "scope": "enemy", "pos": [26.0, 131.5, -90.0], "rot_y": 0.0, "spot": null, "drop": {"location": null}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_40", "soul_exempt": false}
+      ]
+    },
+    {
+      "case": "ok both ages", "id": "extra/gate_41", "expect": "ok", "game": true,
+      "gates": {
+        "extra/gate_41": {"source": "extra", "setting": "enemy_gates", "map": "KokiriForest", "room": null, "module": null, "timed": false, "opens": {"locations": ["KF Kokiri Sword Chest"], "exits": [], "entries": []}, "watches": [{"placement": "extra/gate/41/0", "reads": ["Dead", "Logic_Alive"], "counted": true}], "targets": [{"kind": "chest", "name": "Kokiri Forest, the sword chest", "map": "KokiriForest_Child", "hash": "e89059b57059473a"}], "locks": [], "can_have": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": {"center": [-82.623, 122.263, 32.954], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": "kokiri_sword_chest", "special": null, "can_be_used": true, "cannot_be_used_reason": null},
+        "extra/gate_42": {"source": "extra", "setting": "enemy_gates", "map": "KokiriForest", "room": null, "module": null, "timed": false, "opens": {"locations": ["KF Kokiri Sword Chest"], "exits": [], "entries": []}, "watches": [{"placement": "extra/gate/42/0", "reads": ["Dead", "Logic_Alive"], "counted": true}], "targets": [{"kind": "chest", "name": "Kokiri Forest, the sword chest", "map": "KokiriForest_Adult", "hash": "e89059b57059473a"}], "locks": [], "can_have": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": {"center": [-82.623, 122.263, 32.954], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": "kokiri_sword_chest", "special": null, "can_be_used": true, "cannot_be_used_reason": null}
+      },
+      "placements": [
+        {"id": "extra/gate/41/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "KokiriForest", "room": null, "age": "child", "kind": "Enemy_Stalfos", "scale": null, "scope": "enemy", "pos": [-80.0, 122.263, 30.0], "rot_y": 0.0, "spot": null, "drop": {"location": null}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_41", "soul_exempt": false},
+        {"id": "extra/gate/42/0", "hash": null, "source": "extra", "setting": "enemy_gates", "shuffle": true, "map": "KokiriForest", "room": null, "age": "adult", "kind": "Enemy_Stalfos", "scale": null, "scope": "enemy", "pos": [-80.0, 122.263, 30.0], "rot_y": 0.0, "spot": null, "drop": {"location": null}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "always": true, "origin": "hand", "gate": "extra/gate_42", "soul_exempt": false}
+      ]
+    },
+    {
+      "case": "a wall and a chest", "id": "extra/gate_40", "expect": "shape", "base": "ok one age",
+      "set": {"targets": [{"kind": "chest", "name": "Gerudo's Fortress, the top chest", "map": "GerudoFortress_Adult", "hash": "ab4dd26b0113ac53"}, {"kind": "wall", "name": "t", "map": "GerudoFortress_Adult", "style": "enemy_barrier_08", "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false}]}
+    },
+    {"case": "no target", "id": "extra/gate_40", "expect": "shape", "base": "ok one age", "set": {"targets": []}},
+    {"case": "no lock", "id": "extra/gate_40", "expect": "no_lock", "base": "ok one age", "set": {"can_have": {}}},
+    {"case": "a lock the build does not know", "id": "extra/gate_40", "expect": "unknown_lock", "base": "ok one age", "set": {"can_have": {"key": {"guard_kind": null, "more_kind": null, "zone": null}}}},
+    {"case": "not a placed chest", "id": "extra/gate_40", "expect": "not_a_chest", "game": true, "base": "ok one age", "set": {"map": "Market", "opens": {"locations": ["Market Treasure Chest Game Reward"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "Market_Child", "hash": "ea47120466ee31ae"}]}},
+    {"case": "invisible chest", "id": "extra/gate_40", "expect": "invisible", "game": true, "base": "ok one age", "set": {"map": "BottomOfTheWell", "opens": {"locations": ["Bottom of the Well Invisible Gap Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "BottomOfTheWell", "hash": "5428ef06d6db4316"}]}},
+    {"case": "chest the game hides", "id": "extra/gate_40", "expect": "hidden_by_the_game", "game": true, "base": "ok one age", "set": {"map": "BottomOfTheWell", "opens": {"locations": ["Bottom of the Well Lens of Truth Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "BottomOfTheWell", "hash": "e721a50e0511d8be"}]}},
+    {"case": "chest a room graph names", "id": "extra/gate_40", "expect": "named_in_a_room_graph", "game": true, "base": "ok one age", "set": {"map": "BottomOfTheWell", "opens": {"locations": ["Bottom of the Well Fire Keese Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "BottomOfTheWell", "hash": "0c2484b6cc20b4cd"}]}},
+    {"case": "chest with two ids", "id": "extra/gate_40", "expect": "more_than_one_id", "base": "ok one age", "set": {"map": "KakarikoVillage", "opens": {"locations": ["Kak Windmill Roof Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "KakarikoVillage_Adult", "hash": "a58e4896b72a2f2a"}]}},
+    {
+      "case": "chest with no hidden version", "id": "extra/gate_41", "expect": "no_hidden_version", "game": true, "base": "ok both ages",
+      "set": {"map": "HyruleField", "opens": {"locations": ["HF Paradox Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "HyruleField_Child", "hash": "292e3ed6acacbe44"}]},
+      "set_other": {"extra/gate_42": {"map": "HyruleField", "opens": {"locations": ["HF Paradox Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "HyruleField_Adult", "hash": "292e3ed6acacbe44"}]}}
+    },
+    {"case": "name and id do not belong together", "id": "extra/gate_40", "expect": "not_its_id", "base": "ok one age", "set": {"targets": [{"kind": "chest", "name": "t", "map": "GerudoFortress_Adult", "hash": "e89059b57059473a"}]}},
+    {"case": "opens more than the chest", "id": "extra/gate_40", "expect": "not_its_id", "base": "ok one age", "set": {"opens": {"locations": ["GF Top Chest"], "exits": ["Gerudo Fortress -> GF Outside Gate"], "entries": []}}},
+    {"case": "the same chest twice on one map", "id": "extra/gate_40", "expect": "taken", "base": "ok one age", "copy_as": "extra/gate_43"},
+    {"case": "a chest in both ages with one record", "id": "extra/gate_41", "expect": "one_age_only", "base": "ok both ages", "remove": "extra/gate_42"},
+    {"case": "no zone", "id": "extra/gate_40", "expect": "no_zone", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_Stalfos", "more_kind": null, "zone": null}}}},
+    {"case": "no guard", "id": "extra/gate_40", "expect": "no_guard", "base": "ok one age", "set": {"watches": []}},
+    {
+      "case": "a guard in another dungeon room", "id": "extra/gate_40", "expect": "other_room", "game": true, "base": "ok one age",
+      "set": {"map": "InsideTheDekuTree", "opens": {"locations": ["Deku Tree Basement Chest"], "exits": [], "entries": []}, "targets": [{"kind": "chest", "name": "t", "map": "InsideTheDekuTree", "hash": "b2df4cb474484f29"}]},
+      "set_placement": {"map": "InsideTheDekuTree", "room": 3, "age": "child"}
+    },
+    {"case": "a guard kind with no kill rule", "id": "extra/gate_40", "expect": "no_kill_rule", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_Nobody", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
+    {"case": "nothing at that age beats the guard", "id": "extra/gate_40", "expect": "nothing_beats_it", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_C_BigOcto", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
+    {"case": "a guard only a pair of weapons beats, on the adult's map", "id": "extra/gate_40", "expect": "ok", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_C_FlareDancer", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
+    {"case": "the chest does not stand on the target's map", "id": "extra/gate_40", "expect": "not_its_id", "base": "ok one age", "set": {"targets": [{"kind": "chest", "name": "t", "map": "KokiriForest_Adult", "hash": "ab4dd26b0113ac53"}]}},
+    {"case": "guards that cannot be swapped", "id": "extra/gate_40", "expect": "guards_fixed", "base": "ok one age", "set": {"can_be_swapped": false, "cannot_be_swapped_reason": "test"}},
+    {"case": "a chest gate that opens nothing", "id": "extra/gate_40", "expect": "opens_nothing", "base": "ok one age", "set": {"opens": null}},
+    {"case": "a wall gate that opens nothing", "id": "extra/gate_40", "expect": "opens_nothing", "base": "ok one age", "set": {"opens": {"locations": [], "exits": [], "entries": []}, "targets": [{"kind": "wall", "name": "t", "map": "GerudoFortress_Adult", "style": "enemy_barrier_08", "walls": [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]], "sink": 0.0, "radius": 10.0, "loose": [], "scale": 1.0, "closed_forest_only": false}]}}
+  ]
+}

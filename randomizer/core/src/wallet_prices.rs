@@ -1033,7 +1033,7 @@ pub(crate) mod tests {
         let logic: Vec<(&str, &str)> = prep.p.logic().into_iter().filter(|(k, _)| *k != crate::slice::no_logic::LOGIC_KEY).collect();
         let want: crate::world::World = crate::slice::logic::world_for(&d, &logic, prep.lay.as_ref(), &pr).unwrap();
         let plain: crate::world::World = crate::slice::logic::world_for(&d, &logic, prep.lay.as_ref(), &[]).unwrap();
-        let real: crate::world::World = crate::slice::no_logic::real_world(&d, &prep.p, prep.lay.as_ref(), t, prep.gates.as_ref(), prep.spawn.as_ref()).unwrap();
+        let real: crate::world::World = crate::slice::no_logic::real_world(&d, &prep.p, prep.lay.as_ref(), t, &[], prep.gates.as_ref(), prep.spawn.as_ref()).unwrap();
         assert_eq!(rules_of(&real, &pr), rules_of(&want, &pr));
         assert_ne!(rules_of(&want, &pr), rules_of(&plain, &pr));
     }

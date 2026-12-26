@@ -1,6 +1,11 @@
 pub mod ambush;
+pub mod banc_rails;
+pub mod boulders;
+pub mod fire_boulders;
 pub mod fireballs;
 pub mod gates;
+pub mod hazard_data;
+pub mod hazards;
 pub mod hook;
 pub mod hurt;
 pub mod invisible;
@@ -37,6 +42,7 @@ pub mod minibosses;
 pub mod minions;
 pub mod regen;
 pub mod respawn;
+pub mod saved_flags;
 pub mod spawn;
 pub mod stats;
 pub mod surprises;
@@ -49,6 +55,8 @@ pub mod timers;
 pub mod wake;
 
 use crate::enemy_rando::{data as enemy_data, plan as enemy_plan, swap_mix, swap_plando, write as enemy_write};
+
+use std::collections::BTreeMap as BM;
 
 use crate::error::Res;
 use crate::qol::{edit_plain, edit_zs, Have};
@@ -89,6 +97,7 @@ pub const KAKARIKO: &str = crate::open_world::zelda::SKIP;
 pub const BOWLING: &str = "unbreakable_bowling_grass";
 pub const TALON: &str = "harder_talon_cuccos";
 pub const FIREBALLS: &str = "fireball_storms";
+pub const EXTRA_HAZARDS: &str = "extra_hazards";
 pub const VOLVAGIA: &str = "volvagia_roams";
 pub const MEGA_LIKE: &str = "mega_like_likes";
 pub const FUSES: &str = "random_fuses";
@@ -129,6 +138,7 @@ pub const SPAWN_COMBO_NUM: u16 = 132;
 pub const BOWLING_NUM: u16 = 139;
 pub const TALON_NUM: u16 = 155;
 pub const FIREBALLS_NUM: u16 = 140;
+pub const EXTRA_HAZARDS_NUM: u16 = 159;
 pub const VOLVAGIA_NUM: u16 = 143;
 pub const MEGA_LIKE_NUM: u16 = 144;
 pub const FUSES_NUM: u16 = 151;
@@ -150,6 +160,14 @@ pub const SPEED_STEP: i64 = 5;
 pub const ACTOR_PACKS: &str = "Pack/Actor";
 pub const MORE_RANGE: (i64, i64) = (100, 1000);
 pub const MORE_STEP: i64 = 50;
+pub const EXTRA_HAZARDS_RANGE: (i64, i64) = (0, 100);
+pub const EXTRA_HAZARDS_STEP: i64 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Regate {
+    Draw(u32),
+    Out,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Opts {
@@ -176,10 +194,9 @@ pub struct Opts {
     pub cucco: bool,
     pub bowling: bool,
     pub talon: bool,
-    pub fireballs: bool,
+    pub extra_hazards: i64,
     pub fuses: bool,
     pub spawn_combo: bool,
-    pub volvagia: bool,
     pub mega_like: bool,
     pub mix: swap_mix::Mix,
     pub groups: Option<Vec<String>>,
@@ -194,11 +211,12 @@ pub struct Opts {
     pub entrances: gates::Shuffle,
     pub timers: i64,
     pub insanity: crate::slice::support::Mode,
+    pub regates: BM<String, Regate>,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, fireballs: false, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, volvagia: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, extra_hazards: 0, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
     }
 }
 
@@ -216,11 +234,22 @@ impl Opts {
         self.health != NORMAL || self.one_hit || self.damage != NORMAL || self.hurt != hurt::Hurt::Normal || self.speed != NORMAL || self.cut().any() || self.no_target || self.no_bottles
     }
 
-    pub fn gate_list(&self) -> Vec<gates::Gate> {
+    fn fitting(&self, out: bool) -> Vec<gates::Gate> {
         if !self.gates {
             return Vec::new();
         }
-        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances)).copied().collect()
+        gates::all().iter().filter(|g| !g.held && !(self.market_open && g.id == gates::MARKET_EXIT) && gates::active(g, self.forest_open, self.mido_gone, self.entrances) && (self.regates.get(&enemy_plan::gate_id(g.id)) == Some(&Regate::Out)) == out).cloned().collect()
+    }
+
+    pub fn gate_list(&self) -> Vec<gates::Gate> {
+        self.fitting(false)
+    }
+
+    fn draw(&self, id: u8) -> u32 {
+        match self.regates.get(&enemy_plan::gate_id(id)) {
+            Some(Regate::Draw(n)) => *n,
+            _ => 0,
+        }
     }
 
     pub fn gates(&self) -> bool {
@@ -228,7 +257,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.fireballs || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.volvagia || self.timers != NORMAL || self.gates() || self.random_sizes
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.extra_hazards > 0 || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.timers != NORMAL || self.gates() || self.random_sizes
     }
 
     pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
@@ -287,7 +316,7 @@ impl Opts {
             out.push("Enemies and bosses can't be locked on to. Aim assist, people, signs and everything else still work as usual.".to_string());
         }
         if self.no_dupes {
-            out.push("A bottle won't take something another bottle already holds. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
+            out.push("A bottle won't take something another bottle already holds, except bugs. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
         }
         if self.extra > 0 {
             out.push(format!("More enemies at {}x: adds the special encounters plus a share of the extra enemy spots (all of them at 10x), with their kinds drawn at random when Random enemies is on.", (self.extra + 100) as f32 / 100.0));
@@ -315,8 +344,8 @@ impl Opts {
         if self.talon {
             out.push(talon::NOTE.to_string());
         }
-        if self.fireballs {
-            out.push(fireballs::NOTE.to_string());
+        if self.extra_hazards > 0 {
+            out.push(format!("Extra hazards at {}%.", self.extra_hazards));
         }
         if self.fuses {
             out.push(fuses::NOTE.to_string());
@@ -326,9 +355,6 @@ impl Opts {
         }
         if self.spawn_combo {
             out.push(spawn::NOTE.to_string());
-        }
-        if self.volvagia {
-            out.push(crate::custom_enemies::volvagia::NOTE.to_string());
         }
         if self.mega_like {
             out.push(crate::custom_enemies::likelike_storage::NOTE.to_string());
@@ -360,12 +386,7 @@ impl Opts {
             out.push(SIZES_NOTE.to_string());
         }
         if self.gates {
-            let names: Vec<&str> = self.gate_list().iter().map(|g| g.name).collect();
-            if names.is_empty() {
-                out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
-            } else {
-                out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", names.join(", ")));
-            }
+            out.extend(gate_lines(&self.gate_list(), &self.fitting(true)));
             if self.gate_list().iter().any(|g| g.new_kind == gates::LEEVER_GIANT) {
                 out.push(crate::custom_enemies::leevers::NOTE.to_string());
             }
@@ -378,6 +399,40 @@ impl Opts {
         }
         out
     }
+}
+
+fn gate_names(gs: &[gates::Gate], chest: bool) -> Vec<&str> {
+    let mut v: Vec<&str> = Vec::new();
+    for g in gs.iter().filter(|g| g.target.chest().is_some() == chest) {
+        if !chest || !v.contains(&g.name.as_str()) {
+            v.push(&g.name);
+        }
+    }
+    v
+}
+
+fn gate_lines(on: &[gates::Gate], left: &[gates::Gate]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let walls: Vec<&str> = gate_names(on, false);
+    let chests: Vec<&str> = gate_names(on, true);
+    let open: Vec<&str> = gate_names(left, false);
+    let shown: Vec<&str> = gate_names(left, true);
+    if !walls.is_empty() {
+        out.push(format!("A barrier blocks the way at {} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.", walls.join(", ")));
+    }
+    if !chests.is_empty() {
+        out.push(format!("Hidden until their guards are beaten: {}.", chests.join(", ")));
+    }
+    if on.is_empty() && left.is_empty() {
+        out.push("Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string());
+    }
+    if !open.is_empty() {
+        out.push(format!("No barrier at {}: its guards need an item that lies behind it and is not shuffled.", open.join(", ")));
+    }
+    if !shown.is_empty() {
+        out.push(format!("Not hidden: {}: their guards need an item that lies inside and is not shuffled.", shown.join(", ")));
+    }
+    out
 }
 
 fn chosen<'a>(r: Res<&'a str>, bad: &mut Vec<String>) -> Option<&'a str> {
@@ -408,6 +463,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
     let damage: i64 = num(DAMAGE, STAT_RANGE);
     let speed: i64 = num(SPEED, SPEED_RANGE);
     let extra: i64 = num(MORE, MORE_RANGE) - NORMAL;
+    let extra_hazards: i64 = num(EXTRA_HAZARDS, EXTRA_HAZARDS_RANGE);
     let hurt: hurt::Hurt = chosen(s.text(HURT), bad).map(hurt::Hurt::from_setting).unwrap_or(hurt::Hurt::Normal);
     let mut flag = |id: &str| -> bool {
         s.flag(id).unwrap_or_else(|e| {
@@ -415,7 +471,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), fireballs: flag(FIREBALLS), spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), volvagia: flag(VOLVAGIA), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), extra_hazards, spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -573,6 +629,48 @@ fn step(rf: &mut Romfs, outs: &mut Vec<Out>, have: Have, f: impl FnOnce(&mut Rom
     Ok(())
 }
 
+pub fn stage_hazards(rf: &mut Romfs, have: Have, sel: &hazard_data::Selection) -> Res<Vec<Out>> {
+    stage_hazards_with_mode(rf, have, sel, crate::enemy_souls::Mode::Off)
+}
+
+pub fn stage_hazards_with_mode(rf: &mut Romfs, have: Have, sel: &hazard_data::Selection, soul_mode: crate::enemy_souls::Mode) -> Res<Vec<Out>> {
+    let mut outs: Vec<Out> = Vec::new();
+    if sel.dmt_boulders {
+        step(rf, &mut outs, have, boulders::stage)?;
+    }
+    if sel.has_traps() {
+        step(rf, &mut outs, have, |rf, have| hazards::stage(rf, have, sel))?;
+    }
+    if sel.has_giant_fireball() {
+        step(rf, &mut outs, have, |rf, have| fire_boulders::stage(rf, have, sel))?;
+    }
+    if sel.has_fireball_storm() {
+        step(rf, &mut outs, have, |rf, have| fireballs::stage(rf, have, sel, soul_mode))?;
+    }
+    Ok(outs)
+}
+
+pub fn write_hazard_packs(rf: &mut Romfs, pk: &crate::modpack::Pack, rst: &mut Option<crate::rsizetable::Rst>, sel: &hazard_data::Selection) -> Res<(usize, Vec<String>)> {
+    let mut extra: usize = 0;
+    let volvagia_lines: Vec<String> = if sel.has_roaming_volvagia() {
+        let (n, l): (usize, Vec<String>) = crate::custom_enemies::volvagia::write_selection(rf, pk, rst, sel)?;
+        extra += n;
+        l
+    } else {
+        Vec::new()
+    };
+    if sel.has_giant_fireball() {
+        extra += fire_boulders::write(rf, pk, rst)?;
+    }
+    if sel.has_fake_flame_wall() {
+        extra += hazards::write_fake_flame_wall(rf, pk, rst)?;
+    }
+    if sel.has_random_fireball_storm() {
+        extra += fireballs::write_random_storms(rf, pk, rst, sel)?;
+    }
+    Ok((extra, volvagia_lines))
+}
+
 pub fn stage(rf: &mut Romfs, o: &Opts, have: Have, seed: &str) -> Res<Vec<Out>> {
     stage_noted(rf, o, have, seed, &mut Vec::new())
 }
@@ -595,8 +693,8 @@ pub fn fits<'a>(ed: &'a enemy_data::Data, o: &Opts) -> Res<enemy_plan::Fits<'a>>
 }
 
 pub fn gate_picks(o: &Opts, seed: &str, base: &[enemy_plan::Pick]) -> Res<Vec<enemy_plan::Pick>> {
-    let ids: Vec<u8> = o.gate_list().into_iter().map(|g| g.id).collect();
-    enemy_plan::extra_gate_picks_with(seed, o.mix, &ids, enemy_data::data()?, base, o.groups.as_deref())
+    let ids: Vec<(u8, u32)> = o.gate_list().into_iter().map(|g| (g.id, o.draw(g.id))).collect();
+    enemy_plan::extra_gate_picks_drawn(seed, o.mix, &ids, enemy_data::data()?, base, o.groups.as_deref())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -692,8 +790,12 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.talon {
         step(rf, &mut outs, have, talon::stage)?;
     }
-    if o.fireballs {
-        step(rf, &mut outs, have, |rf, have| fireballs::stage(rf, have, soul_mode))?;
+    if o.extra_hazards > 0 {
+        let sel: hazard_data::Selection = hazard_data::select(hazard_data::data()?, o.extra_hazards as u8, seed);
+        step(rf, &mut outs, have, |rf, have| stage_hazards_with_mode(rf, have, &sel, soul_mode))?;
+        if let Some(n) = sel.note() {
+            notes.push(n);
+        }
     }
     if o.fuses {
         step(rf, &mut outs, have, fuses::stage)?;
@@ -1217,7 +1319,11 @@ mod tests {
         assert!(bad.is_empty() && o.gates() && o.any() && !o.packs());
         let live: usize = gates::all().iter().filter(|g| !g.held).count();
         assert_eq!(o.gate_list().len(), live);
-        assert_eq!(o.notes().len(), 1);
+        let has_chest: bool = o.gate_list().iter().any(|g| g.target.chest().is_some());
+        assert_eq!(o.notes().len(), 1 + usize::from(has_chest));
+        if has_chest {
+            assert!(o.notes().iter().any(|n| n.starts_with("Hidden until their guards are beaten:")), "{:?}", o.notes());
+        }
         s.set(FOREST, Value::s("open")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.gates() && o.gate_list().len() == live - 1);
@@ -1228,13 +1334,125 @@ mod tests {
         s.set(ENTRANCES, Value::s("dungeons")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.entrances == gates::Shuffle::Dungeons && o.gates());
-        assert_eq!(o.gate_list().iter().map(|g| g.id).collect::<Vec<u8>>(), vec![3, 4, 5, 9, 11, 12, 13, 23]);
+        let expected_dungeons: Vec<u8> = gates::all().iter().filter(|g| !g.held && !g.beyond_dungeon_door).map(|g| g.id).collect();
+        assert_eq!(o.gate_list().iter().map(|g| g.id).collect::<Vec<u8>>(), expected_dungeons);
         assert!(o.notes().iter().any(|n| n.contains("dungeon entrances are shuffled")));
         s.set(ENTRANCES, Value::s("everything")).unwrap();
         let o: Opts = read(&s, &mut bad);
         assert!(o.entrances == gates::Shuffle::Wide && !o.gates());
         let off: Opts = Opts { gates: false, ..Opts::default() };
         assert!(off.gate_list().is_empty() && !off.any() && off.notes().is_empty());
+    }
+
+    fn watched(id: u8) -> Vec<String> {
+        enemy_data::data().unwrap().gates[&enemy_plan::gate_id(id)].watches.iter().map(|w| w.placement.clone()).collect()
+    }
+
+    #[test]
+    fn feat_a_left_out_gate_has_no_barrier_guards_or_logic_and_the_notes_name_it() {
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let mode: crate::enemy_souls::Mode = crate::enemy_souls::Mode::Enemies;
+        let o: Opts = Opts { gates: true, mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let full: Vec<gates::Gate> = o.gate_list();
+        let all: Vec<enemy_plan::Pick> = gate_picks(&o, "left-out", &[]).unwrap();
+        let ids: Vec<u8> = full.iter().map(|g| g.id).collect();
+        let terms: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_mode_for(&all, Some(&ids), ed, mode).unwrap();
+        let mut termed: usize = 0;
+        for g in &full {
+            let gid: String = enemy_plan::gate_id(g.id);
+            let x: Opts = Opts { regates: BM::from([(gid.clone(), Regate::Out)]), ..o.clone() };
+            let rest: Vec<gates::Gate> = full.iter().filter(|h| h.id != g.id).cloned().collect();
+            assert_eq!(x.gate_list(), rest, "{gid}");
+            let mine: Vec<String> = watched(g.id);
+            let picks: Vec<enemy_plan::Pick> = gate_picks(&x, "left-out", &[]).unwrap();
+            assert!(!mine.is_empty() && all.iter().any(|p| mine.contains(&p.id)), "{gid}");
+            assert_eq!(picks, all.iter().filter(|p| !mine.contains(&p.id)).cloned().collect::<Vec<enemy_plan::Pick>>(), "{gid}");
+            let rids: Vec<u8> = x.gate_list().iter().map(|h| h.id).collect();
+            let ts: Vec<crate::slice::enemy_rules::Term> = crate::slice::enemy_rules::terms_mode_for(&picks, Some(&rids), ed, mode).unwrap();
+            termed += usize::from(terms.iter().any(|t| t.gate == gid));
+            assert!(!ts.iter().any(|t| t.gate == gid), "{gid} still has a logic rule");
+            let notes: Vec<String> = x.notes();
+            let left: &str = if g.target.chest().is_some() { "Not hidden: " } else { "No barrier at" };
+            assert!(notes.iter().any(|n| n.starts_with(left) && n.contains(&g.name)), "{gid}: {notes:?}");
+            let named: String = format!("A barrier blocks the way at {} while", rest.iter().filter(|h| h.target.chest().is_none()).map(|h| h.name.as_str()).collect::<Vec<&str>>().join(", "));
+            assert!(notes.iter().any(|n| n.starts_with(&named)), "{gid}: {notes:?}");
+        }
+        println!("LEFT OUT gates {} with a logic rule before {termed}", full.len());
+        assert!(full.len() > 1 && termed > 0);
+        let none: Opts = Opts { regates: full.iter().map(|g| (enemy_plan::gate_id(g.id), Regate::Out)).collect(), ..o.clone() };
+        let notes: Vec<String> = none.notes();
+        assert!(none.gate_list().is_empty() && !none.gates() && gate_picks(&none, "left-out", &[]).unwrap().is_empty());
+        assert!(notes.iter().any(|n| n.starts_with("No barrier at")) && notes.iter().any(|n| n.starts_with("Not hidden: ")) && !notes.iter().any(|n| n.contains("no gate fits") || n.starts_with("A barrier blocks the way") || n.starts_with("Hidden until")), "{notes:?}");
+    }
+
+    fn chest_gate(g: &gates::Gate, name: &str) -> gates::Gate {
+        let t: crate::enemy_rando::gate_lock::Target = crate::enemy_rando::gate_lock::Target::Chest { name: name.to_string(), map: g.map.clone(), chest: 1 };
+        gates::Gate { name: name.to_string(), target: t, ..g.clone() }
+    }
+
+    #[test]
+    fn feat_the_build_report_names_each_hidden_chest_once_and_no_barrier_at_it() {
+        let walls: Vec<gates::Gate> = Opts { gates: true, ..Opts::default() }.gate_list().into_iter().filter(|g| g.target.chest().is_none()).collect();
+        let (w0, w1): (gates::Gate, gates::Gate) = (walls[0].clone(), walls[1].clone());
+        let a: gates::Gate = chest_gate(&w0, "Chest A");
+        let b: gates::Gate = chest_gate(&w1, "Chest B");
+        let c: gates::Gate = chest_gate(&w0, "Chest C");
+        let on: Vec<gates::Gate> = walls[2..].iter().cloned().chain([a.clone(), a.clone(), b.clone()]).collect();
+        let names: String = walls[2..].iter().map(|g| g.name.as_str()).collect::<Vec<&str>>().join(", ");
+        let barrier: String = format!("A barrier blocks the way at {names} while its guards are alive, and drops when they are beaten. At Zora's River the guards are Lizalfos added for this. The barrier and guards come back whenever the area reloads.");
+        let open: String = format!("No barrier at {}, {}: its guards need an item that lies behind it and is not shuffled.", w0.name, w1.name);
+        let hidden: String = "Hidden until their guards are beaten: Chest A, Chest B.".to_string();
+        let shown: String = "Not hidden: Chest C: their guards need an item that lies inside and is not shuffled.".to_string();
+        let lines: Vec<String> = gate_lines(&on, &[w0.clone(), c.clone(), c, w1.clone()]);
+        println!("{lines:#?}");
+        assert_eq!(lines, vec![barrier.clone(), hidden.clone(), open.clone(), shown]);
+        assert_eq!(gate_lines(&walls[2..], &[w0, w1]), vec![barrier, open]);
+        assert_eq!(gate_lines(&[a.clone(), b, a], &[]), vec![hidden]);
+        assert_eq!(gate_lines(&[], &[]), vec!["Enemies block the way is on, but no gate fits these entrance and forest settings, so nothing is blocked.".to_string()]);
+    }
+
+    #[test]
+    fn feat_a_redrawn_gate_in_the_options_changes_only_its_own_guards() {
+        let ed: &enemy_data::Data = enemy_data::data().unwrap();
+        let o: Opts = Opts { gates: true, mix: swap_mix::Mix::PureRandom, ..Opts::default() };
+        let g: gates::Gate = o.gate_list().into_iter().find(|g| enemy_plan::redrawable(ed, o.mix, &enemy_plan::gate_id(g.id))).unwrap();
+        let mine: Vec<String> = watched(g.id);
+        let before: Vec<enemy_plan::Pick> = gate_picks(&o, "options", &[]).unwrap();
+        let mut moved: usize = 0;
+        for n in 1..=20 {
+            let x: Opts = Opts { regates: BM::from([(enemy_plan::gate_id(g.id), Regate::Draw(n))]), ..o.clone() };
+            assert_eq!(x.gate_list(), o.gate_list());
+            let now: Vec<enemy_plan::Pick> = gate_picks(&x, "options", &[]).unwrap();
+            assert_eq!(now.len(), before.len());
+            for (a, b) in now.iter().zip(&before) {
+                if mine.contains(&a.id) {
+                    moved += usize::from(a != b);
+                } else {
+                    assert_eq!(a, b, "draw {n}");
+                }
+            }
+        }
+        println!("OPTIONS gate {}: {moved} guard draws differ from draw 0", g.id);
+        assert!(moved > 0);
+    }
+
+    #[test]
+    fn feat_a_left_out_gate_writes_no_files() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let o: Opts = Opts { gates: true, ..Opts::default() };
+        let g: gates::Gate = o.gate_list()[0].clone();
+        let x: Opts = Opts { regates: BM::from([(enemy_plan::gate_id(g.id), Regate::Out)]), ..o.clone() };
+        let tag: String = format!("{}{:02}", gates::PREFIX, g.id);
+        let with: Vec<Out> = stage(&mut rf, &o, &none, "left-out").unwrap();
+        let without: Vec<Out> = stage(&mut rf, &x, &none, "left-out").unwrap();
+        let mine: Vec<&str> = with.iter().map(|f| f.path.as_str()).filter(|p| p.contains(&tag)).collect();
+        println!("LEFT OUT gate {}: {} files of its own staged with it, {} without", g.id, mine.len(), without.iter().filter(|f| f.path.contains(&tag)).count());
+        assert!(!mine.is_empty() && !without.iter().any(|f| f.path.contains(&tag)));
+        assert!(without.len() < with.len());
     }
 
     #[test]
@@ -1276,18 +1494,20 @@ mod tests {
         s.set(HEALTH, Value::Int(250)).unwrap();
         s.set(DAMAGE, Value::Int(50)).unwrap();
         s.set(SPEED, Value::Int(200)).unwrap();
-        for id in [NO_HEARTS, NO_FAIRIES, NO_AMMO, LOSE_HEART, NO_BOTTLES, NO_TARGET, NO_DUPES, RESPAWN, MINIBOSSES, REGEN, MINIONS, FAIRY_HELPS, BACKUP, GATES, CUCCO, SPAWN_COMBO, FIREBALLS, BOWLING, TALON, MEGA_LIKE, FUSES, VOLVAGIA] {
+        for id in [NO_HEARTS, NO_FAIRIES, NO_AMMO, LOSE_HEART, NO_BOTTLES, NO_TARGET, NO_DUPES, RESPAWN, MINIBOSSES, REGEN, MINIONS, FAIRY_HELPS, BACKUP, GATES, CUCCO, SPAWN_COMBO, BOWLING, TALON, MEGA_LIKE, FUSES] {
             s.set(id, Value::Bool(true)).unwrap();
         }
+        s.set(EXTRA_HAZARDS, Value::Int(50)).unwrap();
         s.set(RANDOMIZER, Value::s("ground")).unwrap();
         s.set(MORE, Value::Int(150)).unwrap();
         let back: Settings = Settings::decode(&s.encode().unwrap()).unwrap().settings;
         let mut bad: Vec<String> = Vec::new();
         let o: Opts = read(&back, &mut bad);
         assert!(bad.is_empty());
-        assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, fireballs: true, spawn_combo: true, mix: swap_mix::Mix::PureRandom, fuses: true, mega_like: true, volvagia: true, ..Opts::default() });
+        assert_eq!(o, Opts { health: 250, damage: 50, speed: 200, no_hearts: true, no_fairies: true, no_ammo: true, lose_heart: true, no_bottles: true, no_target: true, no_dupes: true, extra: 50, respawn: true, minibosses: true, regen: true, minions: true, fairy_helps: true, backup: true, gates: true, encounters: true, cucco: true, bowling: true, talon: true, extra_hazards: 50, spawn_combo: true, mix: swap_mix::Mix::PureRandom, fuses: true, mega_like: true, ..Opts::default() });
         assert!(o.any() && o.packs());
-        assert_eq!(o.notes().len(), 31);
+        let want_notes: usize = 30 + usize::from(o.gate_list().iter().any(|g| g.target.chest().is_some()));
+        assert_eq!(o.notes().len(), want_notes);
         assert_eq!(o.notes().iter().collect::<std::collections::BTreeSet<&String>>().len(), o.notes().len());
         assert!(o.notes().iter().any(|n| n.contains("More enemies at 1.5x:")));
         assert!(Opts { extra: 100, ..Opts::default() }.any() && !Opts { extra: 100, ..Opts::default() }.packs());
@@ -1743,8 +1963,8 @@ mod tests {
             let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&at(p).z).unwrap()).unwrap();
             b.flows.iter().flat_map(|f| f.events.iter()).filter(|e| e.name.starts_with(dupes::MARK)).count()
         };
-        assert_eq!(added(&mut rf, dupes::CATCH_FILE), 5 * dupes::CATCH_ENTRIES.len());
-        assert_eq!(added(&mut rf, dupes::GIVE_FILE), 3 * dupes::GIVE_ENTRIES.len());
+        assert_eq!(added(&mut rf, dupes::CATCH_FILE), 8 * dupes::CATCH_ENTRIES.len());
+        assert_eq!(added(&mut rf, dupes::GIVE_FILE), 6 * dupes::GIVE_ENTRIES.len());
         assert_eq!(added(&mut rf, dupes::SHOP_FILE), 2 * dupes::GOODS.len(), "the shop asks for an empty bottle in one place");
         assert_eq!(dupes::SELLERS.map(|(f, _, _)| added(&mut rf, f)), [3, 1]);
         for f in respawn::files() {

@@ -287,7 +287,7 @@ impl Opts {
             out.push("Enemies and bosses can't be locked on to. Aim assist, people, signs and everything else still work as usual.".to_string());
         }
         if self.no_dupes {
-            out.push("A bottle won't take something another bottle already holds. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
+            out.push("A bottle won't take something another bottle already holds, except bugs. This covers catching things, shops, Deku Scrubs, cows, Talon and the potion shops. A refused catch can still use up what you swung at. Bottle contents from chests and other items in the seed are not blocked.".to_string());
         }
         if self.extra > 0 {
             out.push(format!("More enemies at {}x: adds the special encounters plus a share of the extra enemy spots (all of them at 10x), with their kinds drawn at random when Random enemies is on.", (self.extra + 100) as f32 / 100.0));
@@ -1743,8 +1743,8 @@ mod tests {
             let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.zs.decompress(&at(p).z).unwrap()).unwrap();
             b.flows.iter().flat_map(|f| f.events.iter()).filter(|e| e.name.starts_with(dupes::MARK)).count()
         };
-        assert_eq!(added(&mut rf, dupes::CATCH_FILE), 5 * dupes::CATCH_ENTRIES.len());
-        assert_eq!(added(&mut rf, dupes::GIVE_FILE), 3 * dupes::GIVE_ENTRIES.len());
+        assert_eq!(added(&mut rf, dupes::CATCH_FILE), 8 * dupes::CATCH_ENTRIES.len());
+        assert_eq!(added(&mut rf, dupes::GIVE_FILE), 6 * dupes::GIVE_ENTRIES.len());
         assert_eq!(added(&mut rf, dupes::SHOP_FILE), 2 * dupes::GOODS.len(), "the shop asks for an empty bottle in one place");
         assert_eq!(dupes::SELLERS.map(|(f, _, _)| added(&mut rf, f)), [3, 1]);
         for f in respawn::files() {

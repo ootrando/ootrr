@@ -994,7 +994,7 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
         crate::difficulty::invisible::Mode::Default => {}
     }
     if p.open.epona {
-        extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst)?;
+        extra += crate::open_world::write_epona_event(&mut rf, &pk, &mut rst, p.rewards.trade)?;
     }
     if p.debug_names || !key_cs.is_empty() || !flow_cs.is_empty() || !chest_cs.is_empty() {
         let mut tail: Vec<crate::staging::Out> = Vec::new();

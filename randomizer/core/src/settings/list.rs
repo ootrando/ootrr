@@ -249,7 +249,7 @@ fn difficulty() -> Vec<Setting> {
         Setting::toggle(d::NO_TARGET_NUM, d::NO_TARGET, "difficulty", "No Z-Targeting", false)
             .tip("You can't lock on to enemies."),
         Setting::toggle(d::NO_DUPES_NUM, d::NO_DUPES, "difficulty", "No Duplicate Bottle Items", false)
-            .tip("Two bottles can't hold the same thing."),
+            .tip("Two bottles can't hold the same thing, except bugs."),
         Setting::number(d::MORE_NUM, d::MORE, "difficulty", "More Enemies", d::NORMAL, d::MORE_RANGE.0, d::MORE_RANGE.1)
             .multiplier(d::MORE_STEP, d::NORMAL)
             .tip("More enemies in each area, up to 10x, including special encounters and enemies hiding in pots and grass. Towns and boss rooms stay unchanged. With Random Enemies, extras are also randomized. Untested in game."),

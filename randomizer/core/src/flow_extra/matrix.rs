@@ -176,7 +176,7 @@ mod tests {
         let mut out: BM<String, (&'static str, String)> = BM::new();
         for (loc, actor) in v.assign {
             let Some(f) = seed.placements.get(&loc).and_then(|i| sd.family(i)) else { continue };
-            if !crate::pickup_tiers::runtime(sd, &loc, f) {
+            if !crate::pickup_tiers::runtime(sd, &loc) {
                 out.insert(loc, (f, actor));
             }
         }
@@ -1310,22 +1310,19 @@ mod tests {
     }
 
     #[test]
-    fn giver_matrix_rule_fixed_spot_gives_its_own_tier() {
+    fn giver_matrix_rule_a_song_check_gives_the_next_tier_and_no_other() {
         let Some(r) = root() else { return };
         let d: crate::flow_locations::Data = crate::flow_locations::Data::load().unwrap();
-        for (loc, kind, want) in [("Song from Windmill", "prog_strength_t1", "Item_Gauntlet_Silver"), ("Song from Impa", "prog_strength_t2", "Item_Gauntlet_Goron")] {
-            let (mut b, rows): (Built, Vec<Row>) = one_cell(&r, loc, kind, "rule_fixed");
-            assert_eq!(b.fixed.get(loc).map(|x| x.1.as_str()), Some(want), "{loc}");
+        for (loc, kind) in [("Song from Windmill", "prog_strength_t1"), ("Song from Impa", "prog_strength_t2"), ("Sheik in Kakariko", "prog_ocarina_t1")] {
+            let (b, rows): (Built, Vec<Row>) = one_cell(&r, loc, kind, "rule_song_tier");
+            assert!(!b.fixed.contains_key(loc), "{loc}: {:?}", b.fixed.get(loc));
             assert_eq!(verdict(&rows), Res::Pass, "{loc}: {rows:?}");
-            let (f, _): (&'static str, String) = b.fixed[loc].clone();
-            let other: String = crate::progressive::tiers(f).unwrap().iter().find(|t| **t != want).unwrap().to_string();
-            b.fixed.insert(loc.to_string(), (f, other));
-            let l: &crate::flow_locations::Loc = d.locs.iter().find(|l| l.name == loc).unwrap();
-            assert_eq!(verdict(&cell(&r, l, &kind_of(kind), &b)), Res::Fail, "{loc}: a tier the flow does not give must fail");
+            if kind.starts_with("prog_strength") {
+                let wrong: Kind = Kind { want: vec!["Item_Gauntlet_Gold".to_string()], ..kind_of(kind) };
+                let l: &crate::flow_locations::Loc = d.locs.iter().find(|l| l.name == loc).unwrap();
+                assert_eq!(verdict(&cell(&r, l, &wrong, &b)), Res::Fail, "{loc}: a tier the flow does not give must fail");
+            }
         }
-        let k: Kind = kind_of("prog_ocarina_t1");
-        let e: String = build_with(&r, placements(&["Sheik in Kakariko"], &k), "rule_fixed_ocarina", false).err().unwrap();
-        assert!(e.contains("out of upgrade tier order") && unbuilt(&e) == Res::NotBuildable, "{e}");
     }
 
     #[test]

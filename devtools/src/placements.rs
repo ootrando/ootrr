@@ -6,7 +6,7 @@ use ootrr_web::error::Hr;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/enemy_placements.json";
-const KIND: Kind = Kind { noun: "placement", plural: "placements", keyed: false, custom: "", fresh: "extra/hand/" };
+pub(crate) const KIND: Kind = Kind { noun: "placement", plural: "placements", keyed: false, custom: "", fresh: "extra/hand/" };
 
 pub fn path(modkit: &P) -> PB {
     modkit.join(FILE)
@@ -250,9 +250,14 @@ mod tests {
         let t: String = file(&[A, B]);
         let d: PB = dir("fail", &t);
         let p: PB = path(&d);
-        fs::create_dir_all(p.with_extension("json.tmp").join("x")).unwrap();
         let v: String = version(&p);
+        let mut perms: fs::Permissions = fs::metadata(&p).unwrap().permissions();
+        perms.set_readonly(true);
+        fs::set_permissions(&p, perms).unwrap();
         let f: Fail = ask(&p, &format!("{{\"op\":\"update\",\"id\":\"b2\",\"version\":\"{v}\",\"record\":{{\"room\":9}}}}")).unwrap_err();
+        let mut rw: fs::Permissions = fs::metadata(&p).unwrap().permissions();
+        rw.set_readonly(false);
+        fs::set_permissions(&p, rw).unwrap();
         assert_eq!(f.status, 500);
         assert_eq!(on_disk(&p), t);
         fs::remove_dir_all(&d).unwrap();

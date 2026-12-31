@@ -70,6 +70,8 @@ jobs:
         run: node site/test/bulk.mjs
       - name: Setting scores
         run: node site/test/scores.mjs
+      - name: Search notes
+        run: node site/test/search.mjs
       - name: Site
         run: |
           node site/make.mjs

@@ -85,19 +85,19 @@ pub const HEAD: [Gear; 9] = [
 
 pub const BOOTS: [Gear; 2] = [boot("Armor_Adult_HeavyBoot", "IsGet.Armor_Adult_HeavyBoot"), boot("Armor_Adult_HoverBoot", "IsGet.Armor_Adult_HoverBoot")];
 
-const HOLD_CHECK: &str = "SeqQueryControllerHoldMaskChecker";
+pub(super) const HOLD_CHECK: &str = "SeqQueryControllerHoldMaskChecker";
 const TRIG_CHECK: &str = "SeqQueryControllerTrigMaskChecker";
-const GET_BOOL: &str = "SeqQueryGetNonStructGameDataBool";
-const GET_ENUM: &str = "SeqQueryGetNonStructGameDataEnum";
+pub(super) const GET_BOOL: &str = "SeqQueryGetNonStructGameDataBool";
+pub(super) const GET_ENUM: &str = "SeqQueryGetNonStructGameDataEnum";
 const EITHER: &str = "SeqQueryLogicalDisjunction";
 const PUSH: &str = "SeqOneShotPushToPouch";
 const GET_FLOAT: &str = "SeqQueryGetNonStructGameDataFloat";
-const SET_FLOAT: &str = "SeqOneShotSetNonStructGameDataFloat";
+pub(super) const SET_FLOAT: &str = "SeqOneShotSetNonStructGameDataFloat";
 const ADD_FLOAT: &str = "SeqExecuteAddNonStructGameDataFloat";
-const DUMMY: &str = "SeqExecuteGenericDummyAction";
-const IS_EQUAL: &str = "SeqQueryIsEqualU32";
+pub(super) const DUMMY: &str = "SeqExecuteGenericDummyAction";
+pub(super) const IS_EQUAL: &str = "SeqQueryIsEqualU32";
 const HASH: &str = "SeqQueryCalcStringHashMurMur3";
-const U32: &str = "const u32";
+pub(super) const U32: &str = "const u32";
 /// The default plug label of a switch, as the game's own switches name it.
 const OTHER: &str = "その他";
 
@@ -106,28 +106,28 @@ pub const DOWN: i16 = 2;
 pub const R: i16 = 8;
 pub const UP: i16 = 11;
 
-const S32: usize = 0;
-const BOOL: usize = 1;
+pub(super) const S32: usize = 0;
+pub(super) const BOOL: usize = 1;
 const F32: usize = 2;
-const STR: usize = 3;
+pub(super) const STR: usize = 3;
 const BOOL_SELECTOR: u16 = 7;
 const PARALLEL: u16 = 3;
 const F32_SWITCH: u16 = 4;
 const LIVE: u32 = 0x8000_0000;
 
-fn yes(b: bool) -> Vec<u8> {
+pub(super) fn yes(b: bool) -> Vec<u8> {
     vec![b as u8, 0, 0, 0]
 }
 
-fn int(v: i32) -> Vec<u8> {
+pub(super) fn int(v: i32) -> Vec<u8> {
     v.to_le_bytes().to_vec()
 }
 
-fn text(a: &mut Ainb, s: &str) -> Vec<u8> {
+pub(super) fn text(a: &mut Ainb, s: &str) -> Vec<u8> {
     a.pool.add(s).to_le_bytes().to_vec()
 }
 
-fn one(a: &Ainb, name: &str, what: &'static str) -> Res<usize> {
+pub(super) fn one(a: &Ainb, name: &str, what: &'static str) -> Res<usize> {
     match a.find_els(name).as_slice() {
         [i] => Ok(*i),
         _ => Err(Error::Format(what)),
@@ -170,7 +170,7 @@ fn mark_read(a: &mut Ainb, src: usize, at: i16) -> Res<()> {
     Ok(())
 }
 
-fn selector(a: &mut Ainb, seed: &str, src: usize, at: i16, yes_el: usize, no_el: usize) -> Res<usize> {
+pub(super) fn selector(a: &mut Ainb, seed: &str, src: usize, at: i16, yes_el: usize, no_el: usize) -> Res<usize> {
     let mut s: Spec = Spec::composite(BOOL_SELECTOR, seed)
         .prop(S32, "CalculateTiming", int(0))
         .prop(BOOL, "ChildFrameSync", yes(false))
@@ -183,7 +183,7 @@ fn selector(a: &mut Ainb, seed: &str, src: usize, at: i16, yes_el: usize, no_el:
     a.add_node(&s)
 }
 
-fn parallel(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
+pub(super) fn parallel(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
     let mut s: Spec = Spec::composite(PARALLEL, seed).prop(S32, "EndPolicy", int(0)).prop(S32, "ResultPolicy", int(0));
     for &k in kids {
         s = s.kid(k, "");
@@ -191,7 +191,7 @@ fn parallel(a: &mut Ainb, seed: &str, kids: &[usize]) -> Res<usize> {
     a.add_node(&s)
 }
 
-fn const_hash(a: &mut Ainb, seed: &str, s: &str) -> Res<usize> {
+pub(super) fn const_hash(a: &mut Ainb, seed: &str, s: &str) -> Res<usize> {
     let v: Vec<u8> = text(a, s);
     let mut n: Spec = Spec::node(HASH, seed).prop(BOOL, "IsCalcHashOnInit", yes(true)).prop(BOOL, "OutputOnlyOnEnter", yes(false)).constant(STR, "String", v).out_ptr("MurMur3Hash", U32);
     n.role = QUERY;

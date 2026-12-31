@@ -6,7 +6,7 @@ use ootrr_web::error::Hr;
 use crate::records::{self as rs, Kind};
 
 pub const FILE: &str = "data/gates.json";
-const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_", fresh: "" };
+pub(crate) const KIND: Kind = Kind { noun: "gate", plural: "gates", keyed: true, custom: "extra/gate_", fresh: "" };
 
 pub fn path(modkit: &P) -> PB {
     modkit.join(FILE)
@@ -18,6 +18,41 @@ pub fn list(p: &P, map: Option<&str>) -> Hr<Json> {
 
 pub fn edit(p: &P, j: &Json) -> Hr<Json> {
     rs::edit(p, KIND, j)
+}
+
+pub fn edit_checked(p: &P, j: &Json, check: &mut dyn FnMut(&str, &str) -> Hr<()>) -> Hr<Json> {
+    rs::edit_checked(p, KIND, j, check)
+}
+
+pub fn wall(rec: &Json) -> Option<&Json> {
+    rec.get("targets")?.as_arr()?.iter().find(|t| t.get("kind").and_then(Json::as_str) == Some("wall") && t.get("hash").is_none())
+}
+
+pub fn chest(rec: &Json) -> Option<&Json> {
+    match rec.get("targets")?.as_arr()? {
+        [t] if t.get("kind").and_then(Json::as_str) == Some("chest") => Some(t),
+        _ => None,
+    }
+}
+
+pub fn target_map(rec: &Json) -> Option<&str> {
+    wall(rec).or_else(|| chest(rec))?.get("map")?.as_str()
+}
+
+pub fn enemies(rec: &Json) -> Option<&Json> {
+    rec.get("can_have")?.get("enemies")
+}
+
+pub fn held(rec: &Json) -> bool {
+    rec.get("can_be_used").and_then(Json::as_bool) == Some(false)
+}
+
+pub fn cannot_be_used_reason(rec: &Json) -> Option<&str> {
+    rec.get("cannot_be_used_reason").and_then(Json::as_str)
+}
+
+fn wall_map<'a>(key: &str, rec: &'a Json) -> Option<&'a str> {
+    if key.starts_with("extra/") { target_map(rec) } else { wall(rec)?.get("map")?.as_str() }
 }
 
 pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
@@ -37,7 +72,7 @@ pub fn matches_map(key: &str, rec: &Json, map: &str) -> bool {
         {
             return false;
         }
-        if let Some(bm) = rec.get("barrier").and_then(|b| b.get("map")).and_then(Json::as_str) {
+        if let Some(bm) = wall_map(key, rec) {
             return bm == map;
         }
     }
@@ -55,7 +90,7 @@ pub fn map_mismatch_owner(key: &str, rec: &Json, map: &str) -> String {
         {
             return prefix.to_string();
         }
-        if let Some(bm) = rec.get("barrier").and_then(|b| b.get("map")).and_then(Json::as_str) {
+        if let Some(bm) = wall_map(key, rec) {
             return bm.to_string();
         }
     }
@@ -72,7 +107,7 @@ mod tests {
     use super::*;
     use crate::records::{record_text, rev};
 
-    const X: &str = " \"extra/gate_01\": {\r\n  \"source\": \"extra\",\r\n  \"map\": \"M\",\r\n  \"room\": null,\r\n  \"barrier\": {\r\n   \"radius\": 10.0,\r\n   \"zone\": {\r\n    \"center\": [\r\n     -6.4,\r\n     103.81,\r\n     -53.4\r\n    ],\r\n    \"half\": [\r\n     10.0,\r\n     10.0\r\n    ],\r\n    \"height\": 8.0,\r\n    \"yaw\": 0.0\r\n   }\r\n  },\r\n  \"notes\": {\r\n   \"why\": \"caf\u{e9} \\\"kept\\\"\"\r\n  }\r\n }";
+    const X: &str = " \"extra/gate_01\": {\r\n  \"source\": \"extra\",\r\n  \"map\": \"M\",\r\n  \"room\": null,\r\n  \"targets\": [\r\n   {\r\n    \"kind\": \"wall\",\r\n    \"style\": \"enemy_barrier_08\",\r\n    \"radius\": 10.0\r\n   }\r\n  ],\r\n  \"can_have\": {\r\n   \"enemies\": {\r\n    \"zone\": {\r\n     \"center\": [\r\n      -6.4,\r\n      103.81,\r\n      -53.4\r\n     ],\r\n     \"half\": [\r\n      10.0,\r\n      10.0\r\n     ],\r\n     \"height\": 8.0,\r\n     \"yaw\": 0.0\r\n    }\r\n   }\r\n  },\r\n  \"notes\": {\r\n   \"why\": \"caf\u{e9} \\\"kept\\\"\"\r\n  }\r\n }";
     const Y: &str = " \"extra/gate_02\": {\r\n  \"map\": \"N\",\r\n  \"timed\": false,\r\n  \"watches\": []\r\n }";
     const V: &str = " \"Stage/Stage_1\": {\r\n  \"map\": \"D\",\r\n  \"notes\": {}\r\n }";
 
@@ -132,13 +167,13 @@ mod tests {
         let d: PB = dir("update", &t);
         let p: PB = path(&d);
         let v: String = version(&p);
-        let out: Json = ask(&p, &format!("{{\"op\":\"update\",\"id\":\"extra/gate_01\",\"version\":\"{v}\",\"record\":{{\"room\":3,\"barrier\":{{\"radius\":12,\"zone\":{{\"center\":[-6,100,-53.4],\"half\":[20,10],\"height\":8,\"yaw\":0}}}}}}}}")).unwrap();
+        let out: Json = ask(&p, &format!("{{\"op\":\"update\",\"id\":\"extra/gate_01\",\"version\":\"{v}\",\"record\":{{\"room\":3,\"targets\":[{{\"kind\":\"wall\",\"style\":\"enemy_barrier_08\",\"radius\":12}}],\"can_have\":{{\"enemies\":{{\"zone\":{{\"center\":[-6,100,-53.4],\"half\":[20,10],\"height\":8,\"yaw\":0}}}}}}}}}}")).unwrap();
         let after: String = on_disk(&p);
         let (pre, post): (usize, usize) = (t.find(X).unwrap(), t.len() - t.find(X).unwrap() - X.len());
         assert_eq!(after[..pre], t[..pre]);
         assert_eq!(after[after.len() - post..], t[t.len() - post..]);
         assert!(after.contains(Y) && after.contains(V));
-        assert!(after.contains("\"radius\": 12.0,") && after.contains("-6.0,\r\n     100.0,\r\n     -53.4") && after.contains("\"room\": 3,"), "{after}");
+        assert!(after.contains("\"radius\": 12.0\r\n") && after.contains("-6.0,\r\n      100.0,\r\n      -53.4") && after.contains("\"room\": 3,"), "{after}");
         assert!(after.contains("\"notes\": {\r\n   \"why\": \"caf\u{e9} \\\"kept\\\"\"\r\n  }\r\n },\r\n \"extra/gate_02\""));
         let rec: &Json = out.get("record").unwrap();
         assert_eq!(rec.get("notes"), json::parse(X.trim_start().split_once(": ").unwrap().1).unwrap().get("notes"));
@@ -263,10 +298,118 @@ mod tests {
         fs::remove_dir_all(&d).unwrap();
     }
 
+    fn names(j: &Json, f: &str) -> Vec<String> {
+        j.get(f).and_then(Json::as_arr).unwrap_or(&[]).iter().filter_map(Json::as_str).map(str::to_string).collect()
+    }
+
+    fn keys(j: &Json) -> Vec<String> {
+        j.as_obj().unwrap_or(&[]).iter().map(|e| e.0.clone()).collect()
+    }
+
+    fn against_the_schema(rec: &Json) -> Vec<String> {
+        let s: Json = json::parse(include_str!("../../data/schemas/gates.schema.json")).unwrap();
+        let defs: &Json = s.get("$defs").unwrap();
+        let gate: &Json = defs.get("gate").unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        let extra: &Json = &gate.get("allOf").and_then(Json::as_arr).unwrap()[2];
+        assert_eq!(extra.get("if").and_then(|i| i.get("properties")).and_then(|p| p.get("source")).and_then(|x| x.get("const")).and_then(Json::as_str), Some("extra"));
+        let mut need: Vec<String> = names(gate, "required");
+        need.extend(names(extra.get("then").unwrap(), "required"));
+        let props: Vec<String> = keys(gate.get("properties").unwrap());
+        bad.extend(need.iter().filter(|f| rec.get(f).is_none()).map(|f| format!("row lacks {f}")));
+        bad.extend(keys(rec).into_iter().filter(|f| !props.contains(f)).map(|f| format!("row has {f}, which the schema does not know")));
+        if rec.get("locks").and_then(Json::as_arr).is_none_or(|l| !l.is_empty()) {
+            bad.push("a custom row's locks are not []".to_string());
+        }
+        let ts: &[Json] = rec.get("targets").and_then(Json::as_arr).unwrap_or(&[]);
+        let at: &Json = defs.get("actor_target").unwrap();
+        let built: &Json = &at.get("allOf").and_then(Json::as_arr).unwrap()[1];
+        let styles: Vec<String> = names(at.get("properties").and_then(|p| p.get("style")).unwrap(), "enum");
+        match ts {
+            [t] => {
+                let mut want: Vec<String> = names(at, "required");
+                want.extend(names(built.get("then").unwrap(), "required"));
+                want.push("style".to_string());
+                bad.extend(want.iter().filter(|f| t.get(f).is_none()).map(|f| format!("wall lacks {f}")));
+                let tp: Vec<String> = keys(at.get("properties").unwrap());
+                bad.extend(keys(t).into_iter().filter(|f| !tp.contains(f)).map(|f| format!("wall has {f}, which the schema does not know")));
+                if !t.get("style").and_then(Json::as_str).is_some_and(|x| styles.iter().any(|y| y == x)) {
+                    bad.push("wall style is not one of the enemy barriers".to_string());
+                }
+            }
+            _ => bad.push(format!("a custom row has {} targets, not 1", ts.len())),
+        }
+        let en: &Json = gate.get("properties").and_then(|p| p.get("can_have")).and_then(|c| c.get("properties")).and_then(|p| p.get("enemies")).unwrap();
+        match enemies(rec) {
+            Some(e) => {
+                bad.extend(names(en, "required").iter().filter(|f| e.get(f).is_none()).map(|f| format!("can_have.enemies lacks {f}")));
+                bad.extend(keys(e).into_iter().filter(|f| !keys(en.get("properties").unwrap()).contains(f)).map(|f| format!("can_have.enemies has {f}")));
+                let z: &Json = e.get("zone").unwrap_or(&Json::Null);
+                bad.extend(names(defs.get("zone").unwrap(), "required").iter().filter(|f| z.get(f).is_none()).map(|f| format!("zone lacks {f}")));
+            }
+            None => bad.push("can_have has no enemies".to_string()),
+        }
+        bad
+    }
+
+    #[test]
+    fn a_wall_saved_the_way_the_editor_saves_it_is_schema_v2_keeps_its_other_fields_and_still_loads() {
+        use ootrr_core::enemy_rando::data as ed;
+        let all: Json = json::parse(ed::GATES).unwrap();
+        let (id, cur): &(String, Json) = all.as_obj().unwrap().iter().find(|(k, r)| k.starts_with("extra/gate_") && wall(r).is_some()).unwrap();
+        assert_eq!(against_the_schema(cur), Vec::<String>::new(), "{id} on disk");
+        let d: PB = dir("wall-v2", ed::GATES);
+        let p: PB = path(&d);
+        let mut t: Json = wall(cur).unwrap().clone();
+        t.put("name", "the test wall".into());
+        t.put("radius", Json::Num(11.5));
+        let mut e: Json = enemies(cur).unwrap().clone();
+        let mut z: Json = e.get("zone").unwrap().clone();
+        z.put("height", Json::Num(9.0));
+        e.put("zone", z);
+        let mut can: Json = cur.get("can_have").unwrap().clone();
+        can.put("enemies", e);
+        let rec: Json = Json::obj()
+            .with("targets", Json::Arr(vec![t]))
+            .with("can_have", can)
+            .with("can_be_used", Json::Bool(!held(cur)))
+            .with("cannot_be_used_reason", cannot_be_used_reason(cur).map(Json::from).unwrap_or(Json::Null));
+        let req: Json = Json::obj().with("op", "update".into()).with("id", id.as_str().into()).with("version", version(&p).as_str().into()).with("record", rec);
+        let out: Json = edit(&p, &req).unwrap();
+        let saved: &Json = out.get("record").unwrap();
+        assert_eq!(out.get("changed"), Some(&Json::Bool(true)));
+        assert_eq!(against_the_schema(saved), Vec::<String>::new(), "{id} saved");
+        for (f, x) in cur.as_obj().unwrap() {
+            if !["targets", "can_have", "can_be_used", "cannot_be_used_reason"].contains(&f.as_str()) {
+                assert_eq!(saved.get(f), Some(x), "{f}");
+            }
+        }
+        assert_eq!(keys(saved), keys(cur));
+        assert_eq!(wall(saved).and_then(|w| w.get("style")), wall(cur).and_then(|w| w.get("style")));
+        assert_eq!(wall(saved).and_then(|w| w.get("walls")), wall(cur).and_then(|w| w.get("walls")));
+        let text: String = fs::read_to_string(&p).unwrap();
+        let left: Json = json::parse(&text).unwrap();
+        for (k, r) in all.as_obj().unwrap().iter().filter(|(k, _)| k != id) {
+            assert_eq!(left.get(k), Some(r), "{k}");
+        }
+        let loaded: ed::Data = ed::Data::parse(ed::KINDS, ed::PLACEMENTS, &text).unwrap();
+        let b: &ed::Barrier = loaded.gate(id).and_then(|g| g.barrier.as_ref()).unwrap();
+        assert_eq!((b.name.as_str(), b.radius, b.zone.as_ref().map(|z| z.height)), ("the test wall", 11.5, Some(9.0)));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_game_wall_with_a_hash_is_not_a_built_wall() {
+        let r: Json = json::parse(r#"{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_01","hash":"00000000000000aa","map":"KokiriForest_Adult"}],"can_have":{"enemies":{"guard_kind":null,"more_kind":null,"zone":null}},"can_be_used":false,"cannot_be_used_reason":"test"}"#).unwrap();
+        assert!(wall(&r).is_none());
+        assert!(enemies(&r).is_some() && held(&r));
+        assert!(matches_map("KokiriForest/x", &r, "KokiriForest_Child"));
+    }
+
     #[test]
     fn overworld_child_and_adult_gates_match_by_prefix_and_barrier_map() {
         let kf_child: Json = json::parse(r#"{"map":"KokiriForest"}"#).unwrap();
-        let kf_barrier: Json = json::parse(r#"{"map":"KokiriForest","barrier":{"map":"KokiriForest_Child"}}"#).unwrap();
+        let kf_barrier: Json = json::parse(r#"{"map":"KokiriForest","targets":[{"kind":"wall","style":"enemy_barrier_08","map":"KokiriForest_Child"}]}"#).unwrap();
         let wt: Json = json::parse(r#"{"map":"WaterTemple"}"#).unwrap();
         assert!(matches_map("KokiriForest_Child/hole_1", &kf_child, "KokiriForest_Child"));
         assert!(!matches_map("KokiriForest_Child/hole_1", &kf_child, "KokiriForest_Adult"));

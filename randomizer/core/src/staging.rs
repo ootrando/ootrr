@@ -149,7 +149,7 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         // A gold twin's actor file took the place of the game's, which is its peer.
         peers.extend(new.iter().filter_map(|e| crate::pot_slice::twin::pack::inner_peer(&e.name).filter(|p| t.get(p).is_some()).map(|p| (p, e.data.len()))));
         // The Master Sword item's own files learn from the Kokiri Sword item's, which they copy.
-        if let Some(like) = crate::master_sword::item::pack_peer(&o.path).or_else(|| crate::difficulty::gates::pack_peer(&o.path)).or_else(|| crate::difficulty::enemy_seals::pack_peer(&o.path)) {
+        if let Some(like) = crate::master_sword::item::pack_peer(&o.path).or_else(|| crate::difficulty::gates::pack_peer(&o.path)).or_else(|| crate::difficulty::enemy_seals::pack_peer(&o.path)).or_else(|| crate::new_year::pack_peer(&o.path)) {
             let old: Vec<crate::sarc::Entry> = crate::sarc::parse(&rf.read_zs(&like)?)?;
             peers.extend(old.iter().filter(|e| t.get(&e.name).is_some()).map(|e| (e.name.clone(), e.data.len())));
         }
@@ -160,7 +160,10 @@ pub fn grow_packed(rf: &mut Romfs, t: &mut Rst, o: &Out) -> Res<usize> {
         for e in &new {
             let have: Option<u32> = t.get(&e.name);
             if have.is_none() || raise {
-                let sz: u32 = crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?;
+                let sz: u32 = match crate::new_year::spare_size(t, &o.path, &e.name, e.data.len()) {
+                    Some(n) => n,
+                    None => crate::pickup_pack::sizes::file_size(t, &peers, &e.name, e.data.len())?,
+                };
                 if have.is_some_and(|h| h >= sz) {
                     continue;
                 }

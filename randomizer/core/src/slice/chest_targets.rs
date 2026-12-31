@@ -4,7 +4,7 @@ use crate::dungeon_credit::{away, key_dungeon};
 use crate::flow_locations::Choice;
 use crate::error::{Error as E, Res};
 use crate::pickup_persist::Extra;
-use crate::progressive::{guarded, needs_every_holder};
+use crate::progressive::guarded;
 use crate::settings::seed::SeedFile;
 use crate::special;
 use crate::slice::data::{Data, Ev, State};
@@ -295,10 +295,7 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
         if new.actor.is_none() && !crate::boss_souls::is_item(item) && !crate::slice::silver::is_item(item) && item != crate::triforce::ITEM {
             return Err(E::Msg(format!("{item} has no remake item actor and cannot be placed")));
         }
-        let family: Option<&'static str> = d
-            .family(item)
-            .filter(|f| !needs_every_holder(f) || d.holders(f).iter().all(|h| seed.placements.contains_key(*h) || d.wrappable(h)))
-            .filter(|_| loc != crate::slice::treasure::LOC);
+        let family: Option<&'static str> = d.family(item).filter(|f| crate::slice::tier_order::covered(d, &seed.placements, f));
         let new_actor: String = match family {
             // The chest raises its drop actor, so it holds the tier the player most likely gets
             // there (tier_order::chest_views); the chain grants the right tier either way.
@@ -339,11 +336,44 @@ pub(crate) fn targets_with(d: &Data, seed: &SeedFile, roam: bool, fixed: &BM<Str
             });
         }
     }
+    out.extend(unshuffled_holders(d, seed, &views)?);
     out.extend(unshuffled_bomb_chests(d, seed, bag));
     if bag.on() {
         out.extend(unshuffled_bag_home(d, seed));
     }
     Ok((out, same, flows))
+}
+
+/// The chests that keep their vanilla upgrade while the seed places that family elsewhere. They
+/// give the next tier the player lacks like every other spot: with a fixed tier, the Dampe race
+/// chest gave a second Hookshot to a player who had found one.
+fn unshuffled_holders(d: &Data, seed: &SeedFile, views: &BM<String, String>) -> Res<Vec<Target>> {
+    let mut out: Vec<Target> = Vec::new();
+    for f in crate::slice::tier_order::in_play(d, &seed.placements) {
+        let homes: std::collections::BTreeSet<&str> = d.holders(f).into_iter().filter(|h| !seed.placements.contains_key(*h) && crate::slice::tier_order::chained(d, h)).collect();
+        for h in homes {
+            let (Some(l), Some(item)) = (d.cat.by_name(h), d.vanilla_of(h)) else {
+                continue;
+            };
+            let new_actor: String = chest_drop(f, views.get(h).map(|s| s.as_str()))?;
+            for r in &l.refs {
+                out.push(Target {
+                    name: l.name.clone(),
+                    hash: r.hash,
+                    files: r.files.clone(),
+                    old_item: item.to_string(),
+                    new_item: item.to_string(),
+                    old_actor: l.item.clone(),
+                    new_actor: new_actor.clone(),
+                    ev: d.event_mode(r.hash),
+                    family: Some(f),
+                    key: None,
+                    heart_chest: false,
+                });
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn unshuffled_bag_home(d: &Data, seed: &SeedFile) -> Vec<Target> {

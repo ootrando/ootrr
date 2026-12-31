@@ -91,16 +91,16 @@ fn the_groups_hold_each_box_once_and_their_settings_sit_on_the_named_pages() {
                 "Always shuffled" => assert!(pages.is_empty(), "{id}: {pages:?}"),
                 "From the Shuffle and Dungeons pages" => {
                     assert!(pages.iter().all(|p| *p == "locations" || *p == "dungeon"), "{id}: {pages:?}");
-                    assert!(!pages.is_empty() || *id == "scrubs", "{id}");
+                    assert!(!pages.is_empty() || ["scrubs", "loose"].contains(id), "{id}");
                 }
                 _ => {
                     assert!(pages.iter().all(|p| *p == "experimental"), "{id}: {pages:?}");
-                    assert!(!pages.is_empty() || *id == "loose", "{id}");
+                    assert!(!pages.is_empty(), "{id}");
                 }
             }
         }
     }
-    assert_eq!(control("shuffle_freestanding_items").unwrap().page.id, "experimental");
+    assert_eq!(control("shuffle_freestanding_items").unwrap().page.id, "locations");
     assert_eq!(control("shuffle_scrubs_a").unwrap().page.id, "locations");
     assert!(control("shuffle_rewards").is_none() && control("shuffle_boss_hearts").is_none() && control("shuffle_chests").is_none());
 }
@@ -118,7 +118,7 @@ fn every_closed_box_says_how_to_open_it_from_the_defaults() {
         ("crates", "shuffle_crates", "Crates aren't shuffled. Turn on Crates, on this page."),
         ("rocks", "shuffle_rocks", "Small Rocks aren't shuffled. Set Small Rocks to Overworld only or Everywhere, on this page."),
         ("grass", "shuffle_grass", "Grass isn't shuffled. Turn on Grass, on this page."),
-        ("hives", "shuffle_beehives", "Beehives aren't shuffled. Turn on Beehives, on this page."),
+        ("hives", "shuffle_beehives", "Beehives aren't shuffled. Turn on Beehives, on the Shuffle page."),
         ("enemies", "shuffle_enemy_items", "Enemy items aren't shuffled. Turn on Shuffle Enemy Items, on this page."),
     ];
     let shut_ids: Vec<&str> = BOXES.iter().map(|b| b.0).filter(|id| !is_open(&s, id)).collect();

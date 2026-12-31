@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Extra Hazards",
+  "description": "Editor-placed environmental hazards for the Extra Hazards setting (0-100% slider).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "hazards"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "hazards": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/hazard" }
+    }
+  },
+  "$defs": {
+    "point": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number" }
+    },
+    "point2": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    },
+    "hazard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "can_be_used", "cannot_be_used_reason"],
+      "oneOf": [
+        { "required": ["map"], "not": { "required": ["maps"] } },
+        { "required": ["maps"], "not": { "required": ["map"] } }
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "can_be_used": { "const": true } } },
+          "then": { "properties": { "cannot_be_used_reason": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "can_be_used": { "const": false } } },
+          "then": { "properties": { "cannot_be_used_reason": { "type": "string", "minLength": 1 } } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "giant_fireball" } } },
+          "then": {
+            "required": ["start", "end"],
+            "properties": {
+              "speed": { "const": 7.0 },
+              "cooldown": { "const": 90.0 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "sliding_spike" } } },
+          "then": { "required": ["start", "end"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "orbit_spike" } } },
+          "then": { "required": ["center", "radius_x", "radius_z"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "flame_wall" } } },
+          "then": { "required": ["pos"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "spinning_blade" } } },
+          "then": { "required": ["pos"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "fireball_storm" } } },
+          "then": {
+            "required": ["area"],
+            "anyOf": [
+              { "required": ["radius"] },
+              { "required": ["size", "manager", "volcano", "anchors"] }
+            ]
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "roaming_volvagia" } } },
+          "then": { "required": ["center"] }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "floor_spikes" } } },
+          "then": { "required": ["pos"] }
+        }
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_]+$", "minLength": 1 },
+        "kind": {
+          "enum": [
+            "giant_fireball",
+            "sliding_spike",
+            "orbit_spike",
+            "flame_wall",
+            "spinning_blade",
+            "fireball_storm",
+            "roaming_volvagia",
+            "floor_spikes"
+          ]
+        },
+        "map": { "type": "string", "minLength": 1 },
+        "maps": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "dir": { "type": ["string", "null"], "minLength": 1 },
+        "room": { "type": ["integer", "null"] },
+        "can_be_used": { "type": "boolean" },
+        "cannot_be_used_reason": { "type": ["string", "null"], "minLength": 1 },
+        "note": { "type": ["string", "null"] },
+        "start": { "$ref": "#/$defs/point" },
+        "end": { "$ref": "#/$defs/point" },
+        "center": { "$ref": "#/$defs/point" },
+        "pos": { "$ref": "#/$defs/point" },
+        "radius_x": { "type": "number", "exclusiveMinimum": 0 },
+        "radius_z": { "type": "number", "exclusiveMinimum": 0 },
+        "yaw": { "type": "number" },
+        "speed": { "type": "number", "exclusiveMinimum": 0 },
+        "cooldown": { "type": "number", "exclusiveMinimum": 0 },
+        "reverse": { "type": "boolean" },
+        "area": { "$ref": "#/$defs/point" },
+        "size": { "$ref": "#/$defs/point" },
+        "manager": { "$ref": "#/$defs/point" },
+        "volcano": { "$ref": "#/$defs/point2" },
+        "anchors": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/point" }
+        },
+        "slug": { "oneOf": [{ "$ref": "#/$defs/point" }, { "type": "null" }] },
+        "interval": { "type": "number", "exclusiveMinimum": 0 },
+        "interval_jitter": { "type": "number", "minimum": 0 },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "pool_size": { "type": "integer", "minimum": 1, "maximum": 25 },
+        "pool_jitter": { "type": "integer", "minimum": 0, "maximum": 25 },
+        "fall": { "type": "number", "exclusiveMinimum": 0 },
+        "scale": { "type": "number", "exclusiveMinimum": 0 },
+        "lift": { "type": "number" },
+        "fake": { "type": "boolean" },
+        "playtest": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pos", "yaw"],
+              "properties": {
+                "pos": { "$ref": "#/$defs/point" },
+                "yaw": { "type": "number" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

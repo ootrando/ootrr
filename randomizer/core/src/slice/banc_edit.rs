@@ -66,7 +66,10 @@ pub fn edit_file_with(file: &str, raw: &[u8], ts: &[Target], keys: bool, small: 
                 touched.push(t.hash);
             }
             if let Some(f) = t.family {
-                if special::sized(t.hash).is_some() {
+                if t.hash == crate::slice::treasure::FIRST {
+                    // Its prize event also ends the game, so the chain wraps that event.
+                    crate::slice::treasure::route_chain(&mut y, f)?;
+                } else if special::sized(t.hash).is_some() {
                     let g: String = find(&y, file, t.hash).into_iter().next().map(|x| x.gyaml).unwrap_or_default();
                     used.push((f.to_string(), Size::of_gyaml(&g)));
                     wraps.push((t.hash, f.to_string()));

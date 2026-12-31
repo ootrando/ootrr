@@ -132,16 +132,34 @@ pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()
     Ok(())
 }
 
-/// Adds the Death Mountain Crater scrub's bag check ([`crate::scrubs_b::flow::guard_shared`]) when
-/// the scrub flow was staged. Runs after every other edit of the scrub sales.
-pub fn shared_ammo(rf: &mut Romfs, files: &mut [StagedFile], bag: crate::bombchu_bag::Bag) -> Res<()> {
+/// Adds the Death Mountain Crater scrub's tier chain when he sells an upgrade beside the menu
+/// scrubs ([`crate::scrubs_b::flow::chain_shared`]), else his bag check
+/// ([`crate::scrubs_b::flow::guard_shared`]), when the scrub flow was staged. Runs after every
+/// other edit of the scrub sales. `wraps` are the seed's wrapped gifts (slice::flow_wrap::wraps).
+pub fn shared_gives(rf: &mut Romfs, d: &Data, seed: &SeedFile, wraps: &BM<String, &'static str>, files: &mut [StagedFile], bag: crate::bombchu_bag::Bag) -> Res<()> {
+    let chain: Option<(&'static str, Vec<String>)> = wraps.iter().find(|(l, _)| crate::scrubs_b::shares_sale(d, &seed.placements, l)).map(|(l, f)| (*f, crate::ocarina_hold::forms(d, l, f)));
+    shared_sale(rf, chain, files, bag)
+}
+
+/// [`shared_gives`] with the crater scrub's upgrade family and its give forms, if he sells one.
+pub fn shared_sale(rf: &mut Romfs, chain: Option<(&'static str, Vec<String>)>, files: &mut [StagedFile], bag: crate::bombchu_bag::Bag) -> Res<()> {
     let path: String = path_of(crate::scrubs_b::flow::FILE);
     let Some(s) = files.iter_mut().find(|x| x.path == path) else {
-        return Ok(());
+        return match chain {
+            Some((f, _)) => Err(E::Msg(format!("the crater scrub sells a {f} upgrade but the scrub flow was not staged"))),
+            None => Ok(()),
+        };
     };
     let mut bf: Bf = Bf::parse(&rf.zs.decompress(&s.z)?)?;
     let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
-    if crate::scrubs_b::flow::guard_shared(f, bag)? {
+    let edited: bool = match chain {
+        Some((fam, forms)) => {
+            crate::scrubs_b::flow::chain_shared(f, fam, &forms)?;
+            true
+        }
+        None => crate::scrubs_b::flow::guard_shared(f, bag)?,
+    };
+    if edited {
         let out: Vec<u8> = bf.write()?;
         s.z = zs::compress_raw(&out, dict_id(&s.z))?;
         s.new = out.len();

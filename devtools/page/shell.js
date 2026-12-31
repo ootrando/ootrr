@@ -281,6 +281,20 @@
     if (!opts.skipHash) syncHash(!!opts.push);
   }
 
+  function reloadGraph() {
+    const f = byId("graph-frame");
+    if (!f) return;
+    graphReady = false;
+    const active = currentTab === "romfs" && romfsSub === "graph";
+    if (active) {
+      graphLoaded = true;
+      f.src = "/graph/logic-graphs.html?t=" + Date.now();
+    } else if (graphLoaded) {
+      graphLoaded = false;
+      f.src = "about:blank";
+    }
+  }
+
   function ensureGraphFrame(cb) {
     const f = byId("graph-frame");
     if (cb) pendingGraphCb = cb;
@@ -352,34 +366,176 @@
     }
     switchTab("map", { skipHash: true });
     if (!isInit && window.mapview && window.mapview.applyMapHash) window.mapview.applyMapHash();
+    const mp = r.params;
+    const targetMap = mp.get("map") || "";
+    const targetPlacement = mp.get("placement") || "";
+    const targetGate = mp.get("gate") || "";
+    const targetFocus = mp.get("focus") || "";
+    const wantEm = mp.get("em") === "1";
+    if (targetPlacement || targetGate || wantEm) {
+      const runTarget = () => {
+        if (targetPlacement) openMapPlacement(targetMap, { id: targetPlacement, hash: targetPlacement, focus: targetFocus });
+        else if (targetGate) openMapGate(targetMap, targetGate);
+        else if (wantEm && typeof window.emOpenPanel === "function") window.emOpenPanel({ clearPlace: false });
+      };
+      if (isInit) setTimeout(runTarget, 120);
+      else runTarget();
+    }
+  }
+
+  let mapJumpSeq = 0;
+
+  function resolveMapName(maps, mapName) {
+    if (!mapName) return "";
+    const list = Array.isArray(maps) ? maps : [];
+    const target = list.find(m => m.name === mapName)
+      || list.find(m => m.area === mapName)
+      || list.find(m => m.name.replace(/_(Adult|Child).*$/, "") === mapName);
+    return target ? target.name : mapName;
+  }
+
+  function showMapToast(msg) {
+    const t = byId("toast");
+    if (!t || !msg) return;
+    t.textContent = msg;
+    t.style.display = "block";
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = "none"; }, 3200);
+  }
+
+  function nextMapJumpSeq() {
+    mapJumpSeq += 1;
+    return mapJumpSeq;
+  }
+
+  function isMapJumpCurrent(seq) {
+    return seq === mapJumpSeq;
   }
 
   async function openMapActor(mapName, actorHash, opts) {
     opts = opts || {};
+    const seq = nextMapJumpSeq();
     switchTab("map", { push: true });
     if (!window.mapview) return;
     const mv = window.mapview;
-    if (mapName && (!mv.S.map || (mv.S.map.name !== mapName && mv.S.map.area !== mapName))) {
-      const target = (mv.S.maps || []).find(m => m.name === mapName) || (mv.S.maps || []).find(m => m.area === mapName);
-      if (target) await mv.openMap(target.name, undefined, true);
+    if (mapName) {
+      const want = resolveMapName(mv.S.maps, mapName);
+      const cur = mv.S.map;
+      const already = cur && (cur.name === want || cur.name === mapName || cur.area === mapName);
+      if (!already && want) {
+        await mv.openMap(want, undefined, true);
+        if (!isMapJumpCurrent(seq)) return;
+      }
     }
+    const wantPos = (opts.focusPos && opts.focusPos.length === 3) ? opts.focusPos
+      : (opts.preferPos && opts.pos && opts.pos.length === 3) ? opts.pos : null;
     if (actorHash) {
       const hStr = String(actorHash);
       const i = (mv.S.rows || []).findIndex(r => r.h === hStr);
       if (i >= 0) {
         if (typeof reveal === "function") reveal(i);
-        mv.S.t = mv.S.rows[i].p.slice();
-        mv.S.d = Math.min(mv.S.d || 30, 28);
+        mv.S.t = (wantPos || mv.S.rows[i].p).slice();
+        mv.S.d = Math.min(mv.S.d || 30, wantPos ? 18 : 28);
         mv.select(i);
+        if (wantPos && mv.draw) mv.draw();
         syncHash(false);
         return;
       }
     }
-    if (opts.pos && opts.pos.length === 3) {
-      mv.S.t = opts.pos.slice();
-      mv.S.d = Math.min(mv.S.d || 30, 28);
+    if (wantPos || (opts.pos && opts.pos.length === 3)) {
+      const pt = wantPos || opts.pos;
+      mv.S.t = pt.slice();
+      mv.S.d = Math.min(mv.S.d || 30, wantPos ? 18 : 28);
       mv.draw();
       syncHash(false);
+      return;
+    }
+    if (actorHash) showMapToast(`Actor ${actorHash} not found on ${mv.S.map ? mv.S.map.name : mapName || "this map"}.`);
+  }
+
+  async function openMapPlacement(mapName, opts) {
+    opts = opts || {};
+    if (typeof window.openMapPlacement === "function") {
+      return window.openMapPlacement(mapName, opts);
+    }
+    return openMapActor(mapName, opts.hash || "", { pos: opts.pos, preferPos: opts.focus === "alt" });
+  }
+
+  async function openMapGate(mapName, gateId) {
+    if (typeof window.openMapGate === "function") {
+      return window.openMapGate(mapName, gateId);
+    }
+    return openMapActor(mapName, null, {});
+  }
+
+  function hrefMapPlacement(mapName, opts) {
+    opts = opts || {};
+    const p = new URLSearchParams();
+    if (mapName) p.set("map", mapName);
+    const idOrHash = opts.id || opts.hex || opts.hash || "";
+    if (idOrHash) p.set("placement", String(idOrHash));
+    if (opts.focus) p.set("focus", String(opts.focus));
+    p.set("em", "1");
+    const pt = opts.pos;
+    if (Array.isArray(pt) && pt.length === 3) {
+      p.set("cam", ["orbit", ...pt.map(v => +Number(v).toFixed(3)), 12, 0.8, -0.5].join(","));
+    }
+    return "#" + p.toString();
+  }
+
+  function hrefMapGate(mapName, gateId) {
+    const p = new URLSearchParams();
+    if (mapName) p.set("map", mapName);
+    if (gateId) p.set("gate", String(gateId));
+    p.set("em", "1");
+    return "#" + p.toString();
+  }
+
+  function hrefData(sub, filter, opts) {
+    opts = opts || {};
+    const p = new URLSearchParams();
+    p.set("tab", "data");
+    if (sub) p.set("sub", String(sub));
+    if (filter) p.set("q", String(filter));
+    if (opts.exact) p.set("goal", "all");
+    else if (opts.goal) p.set("goal", String(opts.goal));
+    if (opts.map) p.set("map", String(opts.map));
+    return "#" + p.toString();
+  }
+
+  function hrefGraph(key, opts) {
+    opts = opts || {};
+    const gp = new URLSearchParams();
+    if (key) gp.set("g", String(key));
+    if (opts.map) gp.set("m", String(opts.map));
+    if (opts.actorHash) gp.set("a", String(opts.actorHash));
+    return subHash("romfs", "graph", gp.toString());
+  }
+
+  function hrefGraphKind(kind) {
+    const gp = new URLSearchParams();
+    if (kind) gp.set("k", String(kind));
+    return subHash("romfs", "graph", gp.toString());
+  }
+
+  function navLink(label, cls, href, onClick, title) {
+    const a = document.createElement("a");
+    a.className = cls || "dt-btn";
+    a.href = href || "#";
+    a.textContent = label;
+    if (title) a.title = title;
+    a.addEventListener("click", e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof onClick === "function") onClick(e);
+    });
+    return a;
+  }
+
+  function invalidateData() {
+    if (window.DataStudio && typeof window.DataStudio.invalidate === "function") {
+      window.DataStudio.invalidate();
     }
   }
 
@@ -422,7 +578,7 @@
     switchTab("romfs", { sub: "graph", push: true });
   }
 
-  function openData(sub, filter) {
+  function openData(sub, filter, opts) {
     if (sub === "checks") {
       openLogic("data_checks", filter);
       return;
@@ -436,7 +592,7 @@
     switchTab("data", { push: true, skipOpen: true, skipHash: isScore });
     if (window.DataStudio) {
       if (isScore) writeHash(SCORE_HASH, true);
-      window.DataStudio.open(sub, filter);
+      window.DataStudio.open(sub, filter, opts);
     } else if (isScore) {
       showScoreManagerFallback();
       writeHash(SCORE_HASH, true);
@@ -510,7 +666,21 @@
 
   window.DevTools = {
     switchTab,
+    resolveMapName,
+    nextMapJumpSeq,
+    isMapJumpCurrent,
+    showMapToast,
     openMapActor,
+    openMapPlacement,
+    openMapGate,
+    hrefMapPlacement,
+    hrefMapGate,
+    hrefData,
+    hrefGraph,
+    hrefGraphKind,
+    navLink,
+    invalidateData,
+    reloadGraph,
     openGraph,
     openGraphKind,
     openEventFlow,

@@ -1,11 +1,11 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ootrr_core::error::Res;
+use ootrr_web::error::Fail;
 use ootrr_web::req::{Limits, Req, read_req};
 use ootrr_web::resp::reason;
 
@@ -16,7 +16,8 @@ pub const HELLO: &str = "OOTRR stdio";
 pub const TOKEN_ENV: &str = "OOTRR_STDIO_TOKEN";
 const CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const WAIT: Duration = Duration::from_secs(10);
-const MAX: usize = 32;
+const QUEUE_WAIT: Duration = Duration::from_secs(5);
+const MAX: usize = 128;
 
 pub trait Site: Send + Sync + 'static {
     fn answer(&self, r: &Req) -> Answer;
@@ -70,24 +71,79 @@ fn client<S: Site>(mut s: TcpStream, site: &S) -> Res<()> {
     Ok(())
 }
 
+struct Pool {
+    busy: Mutex<usize>,
+    wake: Condvar,
+    max: usize,
+}
+
+struct Slot(Arc<Pool>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        let mut g: MutexGuard<usize> = self.0.busy.lock().unwrap_or_else(PoisonError::into_inner);
+        *g = g.saturating_sub(1);
+        self.0.wake.notify_one();
+    }
+}
+
+impl Pool {
+    fn new(max: usize) -> Arc<Pool> {
+        Arc::new(Pool { busy: Mutex::new(0), wake: Condvar::new(), max })
+    }
+
+    fn acquire(self: &Arc<Self>, wait: Duration) -> Option<Slot> {
+        let deadline: Instant = Instant::now() + wait;
+        let mut g: MutexGuard<usize> = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
+        while *g >= self.max {
+            let left: Duration = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            let (next, _): (MutexGuard<usize>, std::sync::WaitTimeoutResult) =
+                self.wake.wait_timeout(g, left).unwrap_or_else(PoisonError::into_inner);
+            g = next;
+        }
+        *g += 1;
+        Some(Slot(Arc::clone(self)))
+    }
+}
+
+fn send_busy(mut s: TcpStream, frames: &str) {
+    let _ = s.set_read_timeout(Some(Duration::from_millis(50)));
+    let _ = s.set_write_timeout(Some(WAIT));
+    let mut drain: [u8; 4096] = [0; 4096];
+    let _ = s.read(&mut drain);
+    let out: Vec<u8> = bytes(&Answer::fail(&Fail::new(503, "too many connections")), frames);
+    let _ = s.write_all(&out);
+    let _ = s.flush();
+    let _ = s.shutdown(std::net::Shutdown::Write);
+}
+
 pub fn listen(port: u16) -> Res<TcpListener> {
     Ok(TcpListener::bind((Ipv4Addr::LOCALHOST, port))?)
 }
 
-pub fn run<S: Site>(l: TcpListener, site: Arc<S>) -> Res<()> {
-    let busy: Arc<AtomicUsize> = Arc::new(AtomicUsize::new(0));
+fn run_with<S: Site>(l: TcpListener, site: Arc<S>, max: usize, queue_wait: Duration) -> Res<()> {
+    let pool: Arc<Pool> = Pool::new(max);
     for s in l.incoming().flatten() {
-        if busy.load(Ordering::SeqCst) >= MAX {
+        let Some(slot) = pool.acquire(queue_wait) else {
+            send_busy(s, &site.frames());
+            continue;
+        };
+        let site: Arc<S> = Arc::clone(&site);
+        if thread::Builder::new().spawn(move || {
+            let _slot: Slot = slot;
+            let _ = client(s, &*site);
+        }).is_err() {
             continue;
         }
-        let (site, busy): (Arc<S>, Arc<AtomicUsize>) = (Arc::clone(&site), Arc::clone(&busy));
-        busy.fetch_add(1, Ordering::SeqCst);
-        thread::spawn(move || {
-            let _ = client(s, &*site);
-            busy.fetch_sub(1, Ordering::SeqCst);
-        });
     }
     Ok(())
+}
+
+pub fn run<S: Site>(l: TcpListener, site: Arc<S>) -> Res<()> {
+    run_with(l, site, MAX, QUEUE_WAIT)
 }
 
 pub fn stdio<R: Read, W: Write>(inp: R, out: &mut W, api: &Api, token: &str) -> Res<()> {
@@ -159,5 +215,83 @@ mod tests {
         let mut t: String = String::new();
         s.read_to_string(&mut t).unwrap();
         assert!(t.starts_with("HTTP/1.1 200 "), "{t}");
+    }
+
+    struct SlowSite {
+        delay: Duration,
+        panic_first: std::sync::atomic::AtomicBool,
+    }
+
+    impl Site for SlowSite {
+        fn answer(&self, _r: &Req) -> Answer {
+            if self.panic_first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                panic!("simulated handler panic");
+            }
+            if !self.delay.is_zero() {
+                thread::sleep(self.delay);
+            }
+            Answer::bytes("text/plain", b"ok".to_vec())
+        }
+
+        fn frames(&self) -> String {
+            "frame-ancestors 'self'".to_string()
+        }
+    }
+
+    fn fetch(port: u16) -> String {
+        let mut s: TcpStream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        s.write_all(GET.as_bytes()).unwrap();
+        let mut t: String = String::new();
+        s.read_to_string(&mut t).unwrap();
+        t
+    }
+
+    #[test]
+    fn bug_burst_connections_wait_instead_of_dropping() {
+        let l: TcpListener = listen(0).unwrap();
+        let port: u16 = l.local_addr().unwrap().port();
+        let site: Arc<SlowSite> = Arc::new(SlowSite {
+            delay: Duration::from_millis(80),
+            panic_first: std::sync::atomic::AtomicBool::new(false),
+        });
+        thread::spawn(move || run_with(l, site, 1, Duration::from_secs(2)));
+        let h1: thread::JoinHandle<String> = thread::spawn(move || fetch(port));
+        let h2: thread::JoinHandle<String> = thread::spawn(move || fetch(port));
+        let r1: String = h1.join().unwrap();
+        let r2: String = h2.join().unwrap();
+        assert!(r1.starts_with("HTTP/1.1 200 "), "{r1}");
+        assert!(r2.starts_with("HTTP/1.1 200 "), "{r2}");
+    }
+
+    #[test]
+    fn bug_saturated_server_returns_503_instead_of_dropping() {
+        let l: TcpListener = listen(0).unwrap();
+        let port: u16 = l.local_addr().unwrap().port();
+        let site: Arc<SlowSite> = Arc::new(SlowSite {
+            delay: Duration::from_millis(250),
+            panic_first: std::sync::atomic::AtomicBool::new(false),
+        });
+        thread::spawn(move || run_with(l, site, 1, Duration::from_millis(30)));
+        let h1: thread::JoinHandle<String> = thread::spawn(move || fetch(port));
+        thread::sleep(Duration::from_millis(30));
+        let r2: String = fetch(port);
+        let r1: String = h1.join().unwrap();
+        assert!(r1.starts_with("HTTP/1.1 200 "), "{r1}");
+        assert!(r2.starts_with("HTTP/1.1 503 "), "{r2}");
+        assert!(r2.contains("too many connections"), "{r2}");
+    }
+
+    #[test]
+    fn bug_panic_in_handler_releases_slot() {
+        let l: TcpListener = listen(0).unwrap();
+        let port: u16 = l.local_addr().unwrap().port();
+        let site: Arc<SlowSite> = Arc::new(SlowSite {
+            delay: Duration::ZERO,
+            panic_first: std::sync::atomic::AtomicBool::new(true),
+        });
+        thread::spawn(move || run_with(l, site, 1, Duration::from_secs(2)));
+        let _ = fetch(port);
+        let r2: String = fetch(port);
+        assert!(r2.starts_with("HTTP/1.1 200 "), "{r2}");
     }
 }

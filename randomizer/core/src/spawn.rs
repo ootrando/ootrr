@@ -259,7 +259,7 @@ mod tests {
         for k in 0..3 {
             let g: Generated = generate_data(&d, &s, &format!("blind {k}"), &GenOpts::default()).unwrap();
             let r: Roll = Roll::from_map(&g.seed_file.spawns).unwrap().unwrap();
-            let mut real: World = crate::slice::no_logic::real_world(&d, &p, None, &g.seed_file.seed, None, None).unwrap();
+            let mut real: World = crate::slice::no_logic::real_world(&d, &p, None, &g.seed_file.seed, &[], None, None).unwrap();
             logic::apply(&mut real, &r).unwrap();
             let x: logic::Wires = logic::wires(&real).unwrap();
             let none: Placement = Placement::new(real.locs.len());

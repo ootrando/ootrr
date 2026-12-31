@@ -114,7 +114,7 @@ pub fn origin(g: &str) -> &str {
 }
 
 pub fn sources() -> Vec<String> {
-    let mut out: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+    let mut out: Vec<String> = volvagia::sources();
     out.extend(likelike_storage::sources());
     for f in &FAMILIES {
         out.extend((f.sources)());
@@ -256,7 +256,7 @@ mod tests {
             assert!(own.iter().all(|s| all.contains(s)), "{}", f.name);
             n += own.len();
         }
-        let v: Vec<String> = volvagia::sources(&volvagia::SHAPE);
+        let v: Vec<String> = volvagia::sources();
         assert!(v.iter().all(|s| all.contains(s)));
         let l: Vec<String> = likelike_storage::sources();
         assert!(l.iter().all(|s| all.contains(s)));

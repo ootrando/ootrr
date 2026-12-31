@@ -323,11 +323,11 @@ pub fn report(names: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::slice::silver::ROOMS;
+    use crate::slice::silver::rooms;
 
     #[test]
     fn every_content_name_fits() {
-        for r in &ROOMS {
+        for r in rooms().unwrap() {
             assert!(name(r.tag).len() <= MAX_NAME, "{}", r.tag);
         }
     }
@@ -362,9 +362,9 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&game).unwrap();
         let base: PB = std::env::temp_dir().join(format!("ootrr-silver-box-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
-        let tags: BS<&'static str> = ROOMS.iter().map(|r| r.tag).collect();
+        let tags: BS<&'static str> = rooms().unwrap().iter().map(|r| r.tag).collect();
         let made: Vec<String> = stage(&mut rf, &base, &tags).unwrap();
-        assert_eq!(made.len(), ROOMS.len());
+        assert_eq!(made.len(), rooms().unwrap().len());
         check(&mut rf, &base, &made).unwrap();
         let vanilla: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&pack_of(CONTENT)).unwrap()).unwrap();
         for n in &made {

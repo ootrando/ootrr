@@ -199,8 +199,11 @@ fn write_synced(tmp: &P, text: &str) -> std::io::Result<()> {
     f.sync_all()
 }
 
+static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn write_rename(path: &P, text: &str) -> Hr<()> {
-    let tmp: PB = path.with_extension("json.tmp");
+    let seq: u64 = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp: PB = path.with_extension(format!("json.{}.{seq}.tmp", std::process::id()));
     let done: std::io::Result<()> = write_synced(&tmp, text).and_then(|()| fs::rename(&tmp, path));
     if let Err(e) = done {
         let _ = fs::remove_file(&tmp);
@@ -214,6 +217,7 @@ pub fn save(data_dir: Option<&P>, body: &Json) -> Hr<Json> {
     let edits: Vec<(&'static str, f64)> = parse_edits(body)?;
     let d: &P = data_dir.ok_or_else(|| Fail::new(404, "no Data path is set"))?;
     let path: PB = d.join(SIZES_FILE);
+    let _g: crate::data_lock::FileLock = crate::data_lock::hold_for(&path)?;
     let shown: String = gs::shown(&path);
     let mut doc: Json = read_opt(&path)?.ok_or_else(|| Fail::new(404, &format!("{shown} was not found")))?;
     let mut all: Json = doc.get("kinds").filter(|k| k.as_obj().is_some()).cloned().ok_or_else(|| Fail::new(422, &format!("{shown} has no kinds object")))?;

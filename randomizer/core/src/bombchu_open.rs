@@ -12,6 +12,7 @@ pub const ALWAYS: &str = crate::always::NAME;
 /// Readers of [`GATE`] for the shops: the Bombchu Shop door (0c76) and the Bazaar keeper and
 /// the Goron next to him (d0eb). They always open from the start.
 pub const MODULES: [&str; 2] = ["Logic/Market_Child_Prefab_0c76.logic.module.ainb", "Logic/Market_Child_Prefab_d0eb.logic.module.ainb"];
+pub const SCHEDULES: [&str; 1] = ["Npc_Goron_012_Child"];
 pub const FLOWS: [(&str, &str); 1] = [("Npc_Hylia_018_Shop_Child", "Event14")];
 /// Readers of [`GATE`] for the Bombchu Bowling Alley (its door and its attendant's flow). They
 /// follow setting [`SETTING`]: untouched for Vanilla, else they read [`BOWL_EXP`].
@@ -26,7 +27,7 @@ pub const MAPS: [(&str, &[u64]); 2] = [
     ("Banc/Market/Market_Child_Static.bcett.byml.zs", &[13279196239484838949, 14705828610563193869]),
     ("Banc/Market/Market_Child_Dynamic.bcett.byml.zs", &[7765672504758317189]),
 ];
-pub const NOTE: &str = "The Bombchu Shop and the Bazaar keeper in child Castle Town act as after Dodongo's Cavern from the start. Their readers of Get_StoneOfFire_IsCompleted_Exp (two logic modules, the Bazaar keeper's flow, the Bombchu Shop keeper, its music and its closed sign in the Market maps) read Get_StoneOfFire_IsAfter_Ready_Exp, rewritten to always hold. The Bombchu Shop keeps its night only hours.";
+pub const NOTE: &str = "The Bombchu Shop and the Bazaar keeper in child Castle Town act as after Dodongo's Cavern from the start. Their readers of Get_StoneOfFire_IsCompleted_Exp (two logic modules, the Bazaar Goron's schedule, the Bazaar keeper's flow, the Bombchu Shop keeper, its music and its closed sign in the Market maps) read Get_StoneOfFire_IsAfter_Ready_Exp, rewritten to always hold. The Bombchu Shop keeps its night only hours.";
 pub const SETTING: &str = "bombchu_bowling";
 pub const NUM: u16 = 221;
 
@@ -167,9 +168,22 @@ fn module_bytes(raw: &[u8], to: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
+fn schedule_bytes(raw: &[u8], to: &str) -> Res<Vec<u8>> {
+    let out: Vec<u8> = crate::gerudo_card::rewrite_schedule(raw, GATE, to, "bombchu open")?;
+    let back: Byml = Byml::parse(&out)?;
+    if back.write()? != out {
+        return Err(Error::Format("bombchu open: the patched schedule does not read back"));
+    }
+    Ok(out)
+}
+
 pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, work: &P, bowl: Bowl) -> Res<()> {
     for m in MODULES {
         crate::staging::edit_staged(rf, more, work, m, false, |raw| module_bytes(raw, ALWAYS))?;
+    }
+    for npc in SCHEDULES {
+        let p: String = crate::gerudo_card::schedule_path(npc);
+        crate::staging::edit_staged(rf, more, work, &p, false, |raw| schedule_bytes(raw, ALWAYS))?;
     }
     for (flow, event) in FLOWS {
         crate::staging::edit_staged(rf, more, work, &format!("Event/EventFlow/{flow}.bfevfl.zs"), true, |raw| flow_bytes(raw, flow, event, ALWAYS))?;
@@ -205,7 +219,7 @@ mod tests {
         let mut more: Vec<Out> = Vec::new();
         let none: std::path::PathBuf = std::env::temp_dir().join("ootrr_bombchu_open_no_work");
         stage(&mut rf, &mut more, &none, Bowl::Vanilla).unwrap();
-        assert_eq!(more.len(), MODULES.len() + FLOWS.len() + MAPS.len());
+        assert_eq!(more.len(), MODULES.len() + SCHEDULES.len() + FLOWS.len() + MAPS.len());
         assert!(!more.iter().any(|o| o.path == BOWL_MODULE), "a vanilla alley is left alone");
         for m in MODULES {
             let o: &Out = more.iter().find(|o| o.path == m).unwrap();
@@ -222,7 +236,7 @@ mod tests {
         for bowl in [Bowl::BombBag, Bowl::BombchuBag] {
             let mut more: Vec<Out> = Vec::new();
             stage(&mut rf, &mut more, &none, bowl).unwrap();
-            assert_eq!(more.len(), MODULES.len() + FLOWS.len() + MAPS.len() + 2);
+            assert_eq!(more.len(), MODULES.len() + SCHEDULES.len() + FLOWS.len() + MAPS.len() + 2);
             let o: &Out = more.iter().find(|o| o.path == BOWL_MODULE).unwrap();
             assert!(module_bytes(&o.z, BOWL_EXP).is_err(), "the alley no longer reads the Fire stone quest");
             let mut list: Vec<Out> = Vec::new();
@@ -252,5 +266,20 @@ mod tests {
         let c: &crate::settings::model::Choice = schema.get(SETTING).unwrap().choices.iter().find(|c| c.id == "bomb_bag").unwrap();
         assert_ne!(c.label, "Bomb Bag", "the label alone reads as any Bomb Bag");
         assert!(c.tip.contains("Bomb Bag") && c.tip.contains("Bombchu Bag"), "{}", c.tip);
+    }
+
+    #[test]
+    fn bug_bazaar_goron_schedule_matches_before_dodongos_cavern() {
+        let Some(mut rf) = real() else { return };
+        let mut more: Vec<Out> = Vec::new();
+        let none: std::path::PathBuf = std::env::temp_dir().join("ootrr_bombchu_open_goron_sched");
+        stage(&mut rf, &mut more, &none, Bowl::Vanilla).unwrap();
+        let p: String = crate::gerudo_card::schedule_path("Npc_Goron_012_Child");
+        let o: &Out = more.iter().find(|o| o.path == p).unwrap();
+        let y: Byml = Byml::parse(&o.z).unwrap();
+        let cs: &[Node] = y.root.get("ConditionalSchedule").and_then(|v| v.as_arr()).unwrap();
+        assert_eq!(cs.len(), 1);
+        assert_eq!(cs[0].get("ConditionFlag").and_then(|v| v.as_str()), Some(ALWAYS));
+        assert!(schedule_bytes(&o.z, ALWAYS).is_err());
     }
 }

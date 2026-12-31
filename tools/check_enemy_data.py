@@ -43,7 +43,7 @@ def validate(v, s, root, where, out):
     An unknown keyword is an error, so a schema can never ask for more than this checks."""
     known = {"$schema", "$defs", "title", "description", "$ref", "type", "enum", "const", "required", "properties", "additionalProperties",
              "propertyNames", "items", "minItems", "maxItems", "uniqueItems", "pattern", "minLength", "minimum", "maximum", "exclusiveMinimum",
-             "anyOf", "allOf", "if", "then"}
+             "anyOf", "allOf", "not", "if", "then", "else", "minProperties", "x-from-game"}
     for k in s:
         if k not in known:
             out.append((where, "the schema uses %s, which this checker does not know" % k))
@@ -85,6 +85,8 @@ def validate(v, s, root, where, out):
         for k in s.get("required", []):
             if k not in v:
                 out.append((where, "has no %s" % k))
+        if len(v) < s.get("minProperties", 0):
+            out.append((where, "has %d fields, wanted %d or more" % (len(v), s["minProperties"])))
         props = s.get("properties", {})
         extra = s.get("additionalProperties", True)
         for k, x in v.items():
@@ -106,11 +108,17 @@ def validate(v, s, root, where, out):
             tries.append(t)
         if all(tries):
             out.append((where, "fits none of the allowed forms"))
+    if "not" in s:
+        t = []
+        validate(v, s["not"], root, where, t)
+        if not t:
+            out.append((where, "has a form that is not allowed"))
     if "if" in s:
         t = []
         validate(v, s["if"], root, where, t)
-        if not t and "then" in s:
-            validate(v, s["then"], root, where, out)
+        branch = "else" if t else "then"
+        if branch in s:
+            validate(v, s[branch], root, where, out)
 
 
 REGION = 3.0

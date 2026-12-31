@@ -12,6 +12,12 @@ pub struct Ask {
     pub at: [f64; 3],
 }
 
+#[derive(Debug, PartialEq)]
+pub struct AskAlt {
+    pub variants: Vec<String>,
+    pub at: [f64; 3],
+}
+
 fn three(v: &Json) -> Option<[f64; 3]> {
     let a: &[Json] = v.as_arr().filter(|a| a.len() == 3)?;
     Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
@@ -54,6 +60,48 @@ pub fn ask(cur: Option<&Json>, j: &Json) -> Hr<Option<Ask>> {
 pub fn with_spot(j: &Json, spot: Json) -> Json {
     let mut rec: Json = j.get("record").cloned().unwrap_or_else(Json::obj);
     rec.put("spot", spot);
+    let mut o: Json = j.clone();
+    o.put("record", rec);
+    o
+}
+
+pub fn ask_alt(cur: Option<&Json>, j: &Json) -> Hr<Option<AskAlt>> {
+    if j.get("op").and_then(Json::as_str) != Some("update") {
+        return Ok(None);
+    }
+    let (Some(c), Some(rec)) = (cur, j.get("record")) else {
+        return Ok(None);
+    };
+    let Some(alt) = rec.get("alt_spot") else {
+        return Ok(None);
+    };
+    if alt.get("spot").is_some() {
+        return Ok(None);
+    }
+    let Some(pos) = alt.get("pos") else {
+        return Ok(None);
+    };
+    let prev_pos: Option<&Json> = c.get("alt_spot").and_then(|a| a.get("pos"));
+    let has_prev_spot: bool = c.get("alt_spot").and_then(|a| a.get("spot")).is_some();
+    if has_prev_spot && same(Some(pos), prev_pos) {
+        return Ok(None);
+    }
+    let at: [f64; 3] = three(pos).ok_or_else(|| Fail::bad("field alt_spot.pos must be a list of three numbers"))?;
+    let base: &str = c.get("map").and_then(Json::as_str).ok_or_else(|| Fail::bad("this enemy has no map, so its alt_spot can't be measured"))?;
+    let age: &str = rec.get("age").or_else(|| c.get("age")).and_then(Json::as_str).unwrap_or("both");
+    let variants: Vec<String> = match body::opt_text(j, "variant")? {
+        Some(v) if place::base_of(v) == base => vec![v.to_string()],
+        Some(v) => return Err(Fail::bad(&format!("variant {v} is not a map of {base}"))),
+        None => guesses(base, age),
+    };
+    Ok(Some(AskAlt { variants, at }))
+}
+
+pub fn with_alt_spot(j: &Json, spot: Json) -> Json {
+    let mut rec: Json = j.get("record").cloned().unwrap_or_else(Json::obj);
+    let mut alt: Json = rec.get("alt_spot").cloned().unwrap_or_else(Json::obj);
+    alt.put("spot", spot);
+    rec.put("alt_spot", alt);
     let mut o: Json = j.clone();
     o.put("record", rec);
     o
@@ -110,6 +158,22 @@ mod tests {
         let j: Json = json::parse(r#"{"op":"update","id":"a","version":"v","rev":"r","record":{"pos":[4,5,6],"room":2}}"#).unwrap();
         let o: Json = with_spot(&j, Json::obj().with("offers_from", "point".into()));
         let want: Json = json::parse(r#"{"op":"update","id":"a","version":"v","rev":"r","record":{"pos":[4,5,6],"room":2,"spot":{"offers_from":"point"}}}"#).unwrap();
+        assert_eq!(o, want);
+    }
+
+    #[test]
+    fn moving_an_alt_spot_asks_for_floor_spot_and_writes_it_into_alt_spot() {
+        let mut c: Json = cur();
+        c.put("alt_spot", json::parse(r#"{"pos":[1,2,3],"spot":{"offers_from":"point"}}"#).unwrap());
+        let a: AskAlt = ask_alt(Some(&c), &json::parse(r#"{"op":"update","id":"a","variant":"KokiriForest_Child","record":{"alt_spot":{"pos":[4,5,6]}}}"#).unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(a, AskAlt { variants: vec!["KokiriForest_Child".to_string()], at: [4.0, 5.0, 6.0] });
+        assert_eq!(ask_alt(Some(&c), &json::parse(r#"{"op":"update","id":"a","record":{"alt_spot":{"pos":[1,2,3]}}}"#).unwrap()).unwrap(), None);
+        assert_eq!(ask_alt(Some(&c), &json::parse(r#"{"op":"update","id":"a","record":{"alt_spot":{"pos":[4,5,6],"spot":{"x":1}}}}"#).unwrap()).unwrap(), None);
+        let j: Json = json::parse(r#"{"op":"update","id":"a","record":{"alt_spot":{"pos":[4,5,6]}}}"#).unwrap();
+        let o: Json = with_alt_spot(&j, Json::obj().with("offers_from", "point".into()));
+        let want: Json = json::parse(r#"{"op":"update","id":"a","record":{"alt_spot":{"pos":[4,5,6],"spot":{"offers_from":"point"}}}}"#).unwrap();
         assert_eq!(o, want);
     }
 }

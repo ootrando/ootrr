@@ -28,12 +28,13 @@ label .n { margin-left: auto; color: var(--soft); font-variant-numeric: tabular-
 .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; border: 1px solid #000; }
 .soft { color: var(--soft); }
 .warn { color: var(--warn); }
+.ok { color: var(--ok); }
 .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 5px; }
 h3 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); font-weight: 600; }
 button.warpbtn { background: #1f7a4d; border-color: #2fb575; color: #fff; }
 button.teleportbtn { background: #8a4b12; border-color: #d9822b; color: #fff; }
-button.dt-linkbtn { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; font-size: 12px; }
-button.dt-linkbtn:hover { background: #2d4c73; }
+button.dt-linkbtn, a.dt-linkbtn { background: #1f3550; border: 1px solid #4f8fd6; color: #e4e8ef; font-size: 12px; border-radius: 5px; padding: 3px 8px; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
+button.dt-linkbtn:hover, a.dt-linkbtn:hover { background: #2d4c73; }
 #warpbox { margin: 6px 0; } #warpbox div:empty { display: none; } #warpbox button:disabled, .teleportbtn:disabled { opacity: .5; cursor: not-allowed; }
 
 #panel-map { display: flex; flex: 1; min-height: 0; flex-direction: column; position: relative; }
@@ -92,12 +93,23 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #em-panel.open { display: block; }
 .em-head, .sv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .em-head h3, .sv-head h3 { margin: 0; }
+.em-head-acts { display: flex; gap: 5px; align-items: center; }
 #em-panel label { padding: 3px 0; }
 #em-panel .dot.guard { background: transparent; border: 2px solid var(--warn); }
 #em-panel button:disabled { opacity: .45; cursor: not-allowed; }
-#em-gates { margin-top: 8px; } #em-gates:empty { display: none; }
-#em-info { margin-top: 10px; min-height: 3em; overflow-wrap: anywhere; }
+#em-gates { margin-top: 4px; } #em-gates:empty { display: none; }
+#em-info { margin-top: 4px; min-height: 2em; overflow-wrap: anywhere; }
 #em-place { margin-top: 6px; overflow-wrap: anywhere; }
+.em-sec { margin-top: 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); padding: 4px 8px 8px; }
+.em-sec > summary { cursor: pointer; font-weight: 600; font-size: 12px; color: var(--text); padding: 4px 0; list-style-position: inside; user-select: none; }
+.em-sec:not([open]) { padding-bottom: 4px; }
+#em-ctx { position: fixed; z-index: 9999; min-width: 190px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px #0009; padding: 4px 0; font-size: 12px; }
+#em-ctx .ctx-head { padding: 4px 10px; font-size: 11px; color: var(--soft); border-bottom: 1px solid var(--line); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+#em-ctx button { display: block; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 0; color: var(--text); padding: 5px 10px; cursor: pointer; font-size: 12px; }
+#em-ctx button:hover:not(:disabled) { background: #6aa0ff33; }
+#em-ctx button.ged-del-arm, #em-ctx button.ged-del-arm:hover { background: #7f1d1d; color: #ffe4e6; font-weight: 600; }
+#em-ctx button:disabled { opacity: .45; cursor: not-allowed; }
+#em-ctx .ctx-sep { height: 1px; background: var(--line); margin: 3px 0; }
 #em-btn.on { background: var(--hot); color: #06121f; }
 #gs-btn.on { background: #ffd23f; border-color: #ffd23f; color: #1a1400; font-weight: 600; }
 #gs-badge { font-variant-numeric: tabular-nums; }
@@ -231,6 +243,26 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 #logic-win .lw-pending { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 5px 7px; border: 1px solid var(--warn); border-radius: 5px; background: #2d2412; font-size: 12px; }
 #logic-win .lw-pending button { font-size: 11px; padding: 1px 7px; }
 #sv-btn.on { background: #7ce8ff; border-color: #7ce8ff; color: #061820; font-weight: 600; }
+#hz-btn.on { background: #ff7a45; border-color: #ff7a45; color: #1c0800; font-weight: 600; }
+#hz-badge { font-variant-numeric: tabular-nums; }
+#hz-panel { display: none; width: 470px; flex: none; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 10px; }
+#hz-panel.open { display: block; }
+#hz-list { max-height: 200px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.hz-item { display: flex; gap: 6px; align-items: center; padding: 4px 7px; cursor: pointer; border-bottom: 1px solid #242a34; }
+.hz-item:last-child { border-bottom: 0; }
+.hz-item:hover { background: #262d38; }
+.hz-item.on { background: #2d1d16; outline: 1px solid #ff7a45; }
+.hz-pill { display: inline-block; padding: 0 6px; border: 1px solid var(--line); border-radius: 9px; font-size: 11px; white-space: nowrap; }
+.hz-pill.ok { border-color: var(--ok); color: var(--ok); }
+.hz-pill.warn { border-color: var(--warn); color: var(--warn); }
+.hz-card { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px; margin-top: 8px; }
+.hz-field { margin-top: 5px; font-size: 12px; }
+.hz-banner { margin-top: 6px; padding: 5px 8px; border-radius: 5px; border: 1px solid var(--hot); background: #182230; font-size: 12px; overflow-wrap: anywhere; }
+.hz-banner.ok { border-color: var(--ok); background: #10261b; color: #b7f5d0; }
+.hz-banner.bad { border-color: #ff6b6b; background: #2d1717; color: #ffb4b4; }
+.dt-hz-reason { min-width: 170px; max-width: 260px; padding: 2px 6px; font-size: 12px; }
+.dt-hz-err { color: #ff8787; font-size: 11.5px; margin-top: 2px; }
+.dt-hz-ready-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 #edmode-wrap { display: inline-flex; gap: 4px; align-items: center; }
 #edmode-btn.on { background: #3ddc84; border-color: #3ddc84; color: #051c0f; font-weight: 600; }
 #edmode-select { font-size: 12px; }
@@ -279,10 +311,62 @@ button.dt-linkbtn:hover { background: #2d4c73; }
 .ged-item:hover { background: #262d38; }
 .ged-item.on { background: #1e2a3a; outline: 1px solid var(--hot); }
 #sv-panel .ged-item.on { background: #13323d; outline: 1px solid #7ce8ff; }
-#ged-new { margin-top: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#ged-new { margin: 4px 0 6px; }
+#ged-new-bar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+#ged-new-drawer { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+#ged-filter { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+#ged-filter button { font-size: 11px; padding: 1px 7px; }
 #ged-edit { margin-top: 6px; overflow-wrap: anywhere; }
-#ged-edit > div, #ged-new > div { margin-top: 4px; }
-#ged-edit input[type=number] { padding: 2px 4px; }
+#ged-edit input[type=number] { padding: 2px 5px; }
+.ged-det-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 7px; margin-top: 6px; background: #232a36; border: 1px solid var(--line); border-radius: 5px 5px 0 0; }
+.ged-det-title { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; min-width: 0; }
+.ged-det-sub { font-size: 11px; color: var(--soft); padding: 3px 7px; background: #191e27; border: 1px solid var(--line); border-top: 0; }
+.ged-sec { margin-top: 5px; border: 1px solid var(--line); border-radius: 4px; background: #181c24; overflow: hidden; }
+.ged-sec > summary { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #222834; cursor: pointer; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #c9d2e0; user-select: none; list-style: none; }
+.ged-sec > summary::-webkit-details-marker { display: none; }
+.ged-sec > summary::before { content: "▾"; font-size: 10px; color: var(--soft); width: 10px; display: inline-block; }
+.ged-sec:not([open]) > summary::before { content: "▸"; }
+.ged-sec-cnt { margin-left: auto; font-size: 10px; font-weight: 600; color: var(--soft); background: #14171d; border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+.ged-sec-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+.ged-prop { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 6px; align-items: center; font-size: 12px; }
+.ged-prop-k { color: var(--soft); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ged-prop-v { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
+.ged-prop-v input[type=text] { flex: 1; min-width: 80px; padding: 3px 6px; font-size: 12px; }
+.ged-vec3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.ged-vec2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 4px; width: 100%; align-items: center; }
+.ged-vcell { display: flex; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; min-width: 0; }
+.ged-vcell:focus-within { border-color: var(--hot); }
+.ged-vtag { flex: none; padding: 2px 5px; font-size: 10.5px; font-weight: 700; color: #cbd5e1; background: #202632; border-right: 1px solid var(--line); user-select: none; }
+.ged-vcell.ax-x { border-left: 3px solid #ef4444; }
+.ged-vcell.ax-y { border-left: 3px solid #22c55e; }
+.ged-vcell.ax-z { border-left: 3px solid #3b82f6; }
+.ged-vcell.ax-yaw { border-left: 3px solid #06b6d4; }
+.ged-vcell input[type=number] { width: 100%; min-width: 0; border: 0; background: transparent; padding: 2px 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ged-vcell input[type=number]:focus { outline: none; }
+.ged-icon-btn { padding: 2px 6px; font-size: 12px; line-height: 1.2; min-width: 24px; }
+.ged-wall-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px; background: var(--bg); border: 1px solid #282f3c; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ged-guard-ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.ged-guard-li { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: var(--bg); border: 1px solid #282f3c; border-radius: 4px; cursor: pointer; font-size: 12px; }
+.ged-guard-li:hover { background: #232b3a; border-color: var(--hot); }
+.ged-guard-li.bad { border-color: var(--warn); }
+.ged-guard-dot { width: 7px; height: 7px; border-radius: 50%; background: #60a5fa; flex: none; }
+.ged-guard-li.bad .ged-guard-dot { background: var(--warn); }
+.ged-guard-name { font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ged-guard-id { margin-left: auto; font-size: 10.5px; color: var(--soft); font-family: ui-monospace, Consolas, monospace; white-space: nowrap; }
+.ged-twin-same { border-color: var(--ok); color: var(--ok); background: #102a1d; }
+.ged-twin-diff { border-color: var(--warn); color: var(--warn); background: #2e200b; }
+.ged-twin-miss { border-color: var(--line); color: var(--soft); background: #1a1f28; }
+.ged-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; padding-top: 6px; border-top: 1px solid #282f3c; }
+button.ged-del-arm, button.ged-del-arm:hover { background: #7f1d1d; border-color: #ff4d4d; color: #ffe4e6; font-weight: 600; }
+.ged-zone-pill { border-color: #ff4d4d; color: #ff6b6b; background: #3a1414; font-weight: 600; }
+.ged-custom-pill { border-color: #c58bff; color: #d8b4fe; }
+.ged-vanilla-pill { border-color: var(--line); color: var(--soft); }
+.ged-autosave-pill { border-color: var(--ok); color: var(--ok); font-size: 10.5px; margin-left: 6px; }
+.ged-zone-banner { margin: 6px 0; padding: 5px 8px; border: 1px solid #ff4d4d; border-left: 3px solid #ff4d4d; border-radius: 5px; background: #2d1416; color: #ffb4b4; font-size: 12px; }
+#ged-hud { display: none; position: absolute; left: 50%; top: 44px; transform: translateX(-50%); z-index: 6; align-items: center; gap: 10px; padding: 5px 12px; background: #141923eb; border: 1px solid var(--hot); border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.55); font-size: 12px; max-width: calc(100% - 90px); }
+#ged-hud.open { display: flex; }
+#ged-hud .ged-hud-tag { font-weight: 700; color: #00e5ff; white-space: nowrap; }
+#ged-hud button { padding: 2px 8px; font-size: 11.5px; white-space: nowrap; }
 
 #view { position: relative; min-width: 0; flex: 1; min-height: 0; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -625,7 +709,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .dt-grid tbody tr.le-sel { background: #1c2a3f; }
 .dt-acts { display: flex; gap: 4px; flex-wrap: wrap; }
 .dt-btn { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; }
-.dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+a.dt-btn { display: inline-flex; align-items: center; text-decoration: none; background: var(--bg); color: var(--text); border: 1px solid var(--line); cursor: pointer; line-height: 1.3; }
+a.dt-btn:hover { border-color: var(--hot); }
+.dt-btn.hot, a.dt-btn.hot { background: #1f3550; border-color: #4f8fd6; color: #e4e8ef; }
+a.dt-btn.hot:hover { background: #2d4c73; }
 .dt-btn.danger { background: #4d191d; border-color: #ff5c66; color: #ffd4d8; font-weight: 600; }
 .dt-btn.danger:hover:not(:disabled) { background: #7a2128; border-color: #ff7b82; color: #fff; }
 .dt-pill { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; border: 1px solid var(--line); white-space: nowrap; }
@@ -1070,17 +1157,21 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
         <span id="q-lbl" class="dt-pill mk"></span>
       </span>
       <span id="qn" class="soft"></span>
+      <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
       <button data-pop="pop-checks">Checks ▾</button>
       <button data-pop="pop-show">Show ▾</button>
       <button data-pop="pop-view">View ▾</button>
       <button id="act-btn" title="Browse, filter, sort, and quick-jump to actors on this map">Actors</button>
       <span id="modbox" style="display:none"><button data-pop="pop-mods">Mods ▾</button></span>
-      <button data-pop="pop-audit">Audit ▾</button>
+      <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
       <button id="em-btn" style="display:none" title="Show every enemy placement of this map as a dot, coloured by where it came from">Enemies</button>
-      <button id="gs-btn" style="display:none" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">GS <span id="gs-badge"></span></button>
+      <button id="gs-btn" style="display:none" aria-label="Gold Skulltulas" title="Gold Skulltula pool editor: add custom spots to each area's pool, test them in game and save them to gs_positions.json">Skulltulas <span id="gs-badge"></span></button>
+      <button id="sv-btn" style="display:none" aria-label="Silver Rupees" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">Silver Rupees <span id="sv-badge"></span></button>
       <button id="lw-btn" title="Floating logic rules editor for whatever you select on the map">Rules</button>
-      <button id="sv-btn" style="display:none" title="Silver rupee room editor: capture 5 rupee spots and timer switch via Longshot 4 and save to silver_rupee_rooms.json">SR <span id="sv-badge"></span></button>
+      <button id="hz-btn" style="display:none" title="Extra Hazards map editor: place, size, orient, test in game, and save hazards to extra_hazards.json">Hazards <span id="hz-badge"></span></button>
       <span id="edmode-wrap" style="display:none"><button id="edmode-btn" title="Toggle live in-game Editor Mode across Enemies, Gates, Gold Skulltulas, and Silver Rupees">Editor Mode</button><select id="edmode-select" aria-label="Editor render mode" title="In-game preview render mode"><option value="bbox">Bounding Box</option><option value="static">Static Model</option><option value="actor">Actual Actor</option></select></span>
+      <span class="m-sep" aria-hidden="true" style="width:1px;height:18px;background:var(--line);margin:0 2px;"></span>
+      <button data-pop="pop-audit">Audit ▾</button>
       <button id="unc-btn" title="Show uncovered item-delivering actors on this map">Uncovered <span id="unc-badge"></span></button>
       <span id="map-ver-cnt" class="dt-pill dim" style="display:none" title="Verified active catalog checks on this map"></span>
       <span id="notebox" style="display:none"><button data-pop="pop-notes" id="notesum">Notes (0)</button></span>
@@ -1137,9 +1228,9 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
     <div id="map-main">
     <div id="view">
       <canvas id="gl" tabindex="0"></canvas><canvas id="labels"></canvas><canvas id="minimap" width="200" height="200" title="2D Minimap: click or drag to move camera, wheel to zoom"></canvas>
-      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="mode2d" title="True 2D orthographic top-down view (2)">2D</button><button id="top">Top down</button><button id="minimap-btn" title="Toggle 2D corner minimap in 3D view">Minimap</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
-      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on. 2D: drag pans, right/Shift+drag rotates, wheel zooms.<br>W A S D and Q E move, Shift is faster. F toggles Fly, 2 toggles 2D, T is top down, R resets.<br>Click an actor to inspect (Tab or repeated click cycles stacked actors). <b>Shift+Click</b> multiple actors to batch-name them in Logic.</div>
-      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="stack-pop"></div><div id="status">connecting...</div><div id="toast"></div>
+      <div id="bar"><button id="orbit">Orbit</button><button id="fly">Fly</button><button id="mode2d" title="True 2D orthographic top-down view (2)">2D</button><button id="top">Top down</button><button id="minimap-btn" title="Toggle 2D corner minimap in 3D view">Minimap</button><button id="reset">Start view</button><button id="link">Copy link</button><button id="campos" title="Copies where the camera is, not the point it turns round">Copy camera position</button><button id="teleport" class="teleportbtn" style="display:none" disabled title="no running game is connected">Teleport to map</button><select id="label" title="What the names in the map say. Dim: that actor has no such name, so the game's is shown."></select><select id="fov" title="Viewport vertical FOV (game cutscenes use 50°)"><option value="40">FOV 40°</option><option value="50">FOV 50° (Game)</option><option value="60" selected>FOV 60°</option><option value="75">FOV 75°</option><option value="90">FOV 90°</option></select><button id="helpbtn" title="Mouse and keyboard help">?</button></div>
+      <div id="help">Orbit: drag turns, right drag or Shift+drag slides, wheel zooms.<br>Fly: drag looks, wheel moves on. 2D: drag pans, right/Shift+drag rotates, wheel zooms.<br>W A S D and Q E move, Shift is faster. F toggles Fly, 2 toggles 2D, T is top down, R resets.<br>Click an actor to inspect (Tab or repeated click cycles stacked actors). <b>Shift+Click</b> multiple actors to batch-name them in Logic.<br><b>Enemies &amp; Gates:</b> open <b>Enemies</b> to add (pick kind + click floor or right-click), move (drag floor/axes or amber <code>alt_spot</code> diamonds), rotate (cyan ring or <code>Q</code>/<code>E</code>), delete (<code>Del</code>), or select a gate &rarr; <b>Edit guards</b> (<code>guard_kind</code> = default guard kind). Click <b>?</b> in the Enemies panel for all shortcuts.</div>
+      <div id="none"></div><div id="sheet"></div><div id="card"></div><div id="stack-pop"></div><div id="status">connecting...</div><div id="toast"></div><div id="ged-hud"></div>
       <div id="logic-win"></div>
       <div id="cutbox" title="Height slice: shows only what lies between the top handle (pale) and the floor handle (blue). Drag a handle, or the band between them to move both. Tick the box or drag to switch it on.">
         <span id="cutv">off</span>
@@ -1152,19 +1243,29 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
       </div>
     </div>
     <div id="em-panel">
-      <div class="em-head"><h3>Enemies on this map</h3><button type="button" id="em-help-btn" class="gs-help-btn" title="Reads from: RomFS, &lt;longshot_mod&gt;/data/{enemy_kinds,enemy_placements,gates,goal-rules}.json, enemy_extras/*.tsv.zs; Writes to: &lt;longshot_mod&gt;/data/{enemy_placements,gates}.json">?</button></div>
+      <div class="em-head"><h3>Enemies on this map</h3><div class="em-head-acts"><button type="button" id="em-undo-btn" class="gs-help-btn" disabled title="Nothing to undo (Ctrl+Z)">Undo</button><button type="button" id="em-help-btn" class="gs-help-btn" title="Shortcuts &amp; Sources">?</button></div></div>
       <div id="em-help" class="gs-help" hidden></div>
-      <div id="em-fill-wrap" class="row" style="margin:0 0 8px"><label for="em-fill" style="padding:0">Preview fill:</label><select id="em-fill" title="Preview one of the 10 pre-baked extra-enemy fills (read-only, not stored in enemy_placements.json)"><option value="">None</option></select><span id="em-fill-note" class="soft"></span></div>
-      <div id="em-origins"></div>
-      <h3 style="margin-top:10px">Marks</h3>
-      <div id="em-marks"></div>
-      <div id="em-gates"></div>
-      <div id="em-info" class="soft"></div>
-      <div id="em-place"></div>
-      <div id="em-pal"></div>
+      <details id="em-sec-place" class="em-sec" open>
+        <summary>Placement</summary>
+        <div id="em-info" class="soft"></div>
+        <div id="em-place"></div>
+      </details>
+      <details id="em-sec-gates" class="em-sec" open>
+        <summary>Gates</summary>
+        <div id="em-gates"></div>
+      </details>
+      <details id="em-sec-extra" class="em-sec">
+        <summary>Extra Enemies</summary>
+        <div id="em-fill-wrap" class="row" style="margin:4px 0 8px"><label for="em-fill" style="padding:0">Preview fill:</label><select id="em-fill" title="Preview one of the 10 pre-baked extra-enemy fills (read-only, not stored in enemy_placements.json)"><option value="">None</option></select><span id="em-fill-note" class="soft"></span></div>
+        <div id="em-origins"></div>
+        <h3 style="margin-top:10px">Marks</h3>
+        <div id="em-marks"></div>
+        <div id="em-pal"></div>
+      </details>
     </div>
     <div id="gs-panel"></div>
     <div id="sv-panel"></div>
+    <div id="hz-panel"></div>
     <div id="unc-panel"></div>
     <div id="act-panel"></div>
     </div>
@@ -1172,7 +1273,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 
   <div id="panel-data">
     <div id="dt-bar">
-      <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Enemy Placements</button><button data-sub="gates">Gates</button><button data-sub="enemy_rando_difficulty">Enemy Rando Difficulty</button><button data-sub="score_manager">Score Manager</button></div>
+      <div id="dt-subtabs"><button class="on" data-sub="kinds">Enemy Kinds</button><button data-sub="placements">Enemy Placements</button><button data-sub="gates">Gates</button><button data-sub="hazards">Hazards</button><button data-sub="enemy_rando_difficulty">Enemy Rando Difficulty</button><button data-sub="score_manager">Score Manager</button></div>
       <input id="dt-q" type="search" placeholder="Filter rows (kind, map, hash, module...)">
       <select id="dt-map" aria-label="Filter by map"><option value="">All maps</option></select>
       <button id="dt-clear">Clear</button>
@@ -1606,6 +1707,8 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
   </div>
 </div>
 <script src="api.js"></script>
+<script src="dom.js"></script>
+<script src="table.js"></script>
 <script src="kinds.js"></script>
 <script src="query.js"></script>
 <script src="app.js"></script>
@@ -1624,6 +1727,7 @@ label.uie-field input { display: block; width: 100%; color: #e6e8ea; background:
 <script src="gate-edit.js"></script>
 <script src="undo.js"></script>
 <script src="move.js"></script>
+<script src="hazard-edit.js"></script>
 <script src="copy.js"></script>
 <script src="gs.js"></script>
 <script src="logic-win.js"></script>

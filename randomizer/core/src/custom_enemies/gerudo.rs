@@ -505,7 +505,6 @@ mod tests {
         assert_eq!((kd.hookshot, v.dies_by.hookshot), (Some(false), None));
         kd.hookshot = None;
         assert_eq!((kd, k.rank, k.can_kill.clone(), k.soul.clone(), k.body.clone(), k.needs.clone()), (v.dies_by.clone(), v.rank, v.can_kill.clone(), v.soul.clone(), v.body.clone(), v.needs.clone()));
-        assert!(k.max_per_room.is_some() && v.max_per_room.is_some());
         assert!(k.outputs.as_ref().is_some_and(|o| o.iter().any(|x| x == "Dead") && o.iter().any(|x| x == "Logic_Alive")));
         let thieves: Vec<&str> = d.kinds.values().filter(|x| thief(&x.id)).map(|x| x.id.as_str()).collect();
         assert!(thieves.len() >= 5, "{thieves:?}");

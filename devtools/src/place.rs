@@ -15,7 +15,7 @@ use crate::crowd::{self as ec, MAX_KINDS as MK};
 use crate::horde::room_near;
 use crate::land::Land;
 use crate::library::Library;
-use crate::one_spot::{r3, spot_for};
+use crate::one_spot::{alt_spot_for, r3, spot_for};
 
 const FAR: f64 = 1.0e6;
 
@@ -130,6 +130,12 @@ fn rooms_of(lib: &mut Library, land: &Land) -> Res<Vec<([f32; 3], i32)>> {
     Ok(rooms)
 }
 
+pub fn measure_floor(lib: &mut Library, variant: &str, at: [f64; 3], parent_spot: Option<&Json>) -> Res<Json> {
+    let land: Land = Land::of(lib, variant)?;
+    let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
+    Ok(alt_spot_for(p, land.nav.as_ref(), parent_spot))
+}
+
 pub fn measure(lib: &mut Library, variant: &str, k: &Kind, at: [f64; 3]) -> Res<(Option<Json>, Option<i32>)> {
     let land: Land = Land::of(lib, variant)?;
     let p: [f32; 3] = [at[0] as f32, at[1] as f32, at[2] as f32];
@@ -203,6 +209,7 @@ pub fn record(c: &Click, p: &Put, base: &str, age: &str, spot: Json, room: Optio
         .with("spot", spot)
         .with("drop", Json::obj().with("location", Json::Null))
         .with("can_be_swapped", Json::Bool(true))
+        .with("spot_geometry_status", "verified".into())
         .with("always", Json::Bool(false))
 }
 
@@ -282,7 +289,7 @@ mod tests {
         };
         assert_eq!(
             keys,
-            ["hash", "source", "origin", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "drop", "can_be_swapped", "always"]
+            ["hash", "source", "origin", "setting", "shuffle", "map", "room", "age", "kind", "scale", "scope", "pos", "rot_y", "spot", "drop", "can_be_swapped", "spot_geometry_status", "always"]
         );
         assert_eq!(r.get("origin").and_then(Json::as_str), Some("hand"));
         assert_eq!(r.get("always"), Some(&Json::Bool(false)));

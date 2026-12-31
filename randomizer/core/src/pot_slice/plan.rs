@@ -12,7 +12,6 @@ pub struct Drops {
     pub rocks: Mode,
     pub grass: Mode,
     pub remake: Mode,
-    pub strict: bool,
 }
 
 pub const HIVES: &str = "shuffle_beehives";
@@ -50,7 +49,6 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Drops {
         rocks: mode_of(s, ROCKS, bad),
         grass: mode_of(s, GRASS, bad),
         remake: Mode::Off,
-        strict: crate::pot_slice::strict::read(s, bad),
     }
     .with_remake()
 }
@@ -62,7 +60,7 @@ impl Drops {
     }
 
     pub fn off() -> Drops {
-        Drops { pots: Mode::Off, crates: Mode::Off, hives: Mode::Off, rocks: Mode::Off, grass: Mode::Off, remake: Mode::Off, strict: false }
+        Drops { pots: Mode::Off, crates: Mode::Off, hives: Mode::Off, rocks: Mode::Off, grass: Mode::Off, remake: Mode::Off }
     }
 
     pub fn any(&self) -> bool {
@@ -71,10 +69,6 @@ impl Drops {
 
     pub fn wild(&self) -> bool {
         self.rocks != Mode::Off || self.grass != Mode::Off
-    }
-
-    pub fn strict_logic(&self) -> bool {
-        self.strict && (self.any() || self.wild())
     }
 
     pub fn notes(&self) -> Vec<String> {

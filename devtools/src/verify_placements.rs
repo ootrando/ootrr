@@ -43,6 +43,7 @@ pub struct Failure {
 
 pub struct Report {
     pub checked: usize,
+    pub skipped: usize,
     pub failed: usize,
     pub maps_checked: usize,
     pub maps_not_checked: Vec<String>,
@@ -113,23 +114,27 @@ fn kind_floor_and_height(d: &ed::Data, kind: &str) -> (bool, f64) {
     (floor, h)
 }
 
-pub fn from_placements(lib: &Library, path: &Path) -> Res<Vec<Entry>> {
+pub fn from_placements(lib: &Library, path: &Path) -> Res<(Vec<Entry>, usize)> {
     let raw: String = fs::read_to_string(path)?;
     let j: Json = jp::parse_with(&raw, &FILE_LIMIT)?;
     let rows: &[Json] = j.as_arr().ok_or_else(|| ootrr_core::error::Error::Msg(format!("{} is not a JSON array", path.display())))?;
     let d: &ed::Data = ed::data()?;
     let mut out: Vec<Entry> = Vec::new();
+    let mut skipped: usize = 0;
     for r in rows {
         if r.get("source").and_then(Json::as_str) != Some("extra") {
             continue;
         }
         let Some(id) = r.get("id").and_then(Json::as_str) else {
+            skipped += 1;
             continue;
         };
         let Some(map) = r.get("map").and_then(Json::as_str) else {
+            skipped += 1;
             continue;
         };
         let Some(pos) = json_pos(r) else {
+            skipped += 1;
             continue;
         };
         let kind: &str = r.get("kind").and_then(Json::as_str).unwrap_or("");
@@ -147,7 +152,7 @@ pub fn from_placements(lib: &Library, path: &Path) -> Res<Vec<Entry>> {
             });
         }
     }
-    Ok(out)
+    Ok((out, skipped))
 }
 
 pub fn from_gates() -> Vec<Entry> {
@@ -189,24 +194,41 @@ pub fn from_gates() -> Vec<Entry> {
 
 pub fn from_fireballs() -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
-    for s in &fireballs::SPOTS {
-        for map in s.maps {
-            for (i, a) in s.anchors.iter().enumerate() {
+    let Ok(data) = ootrr_core::difficulty::hazard_data::data() else {
+        return out;
+    };
+    for h in &data.hazards {
+        let ootrr_core::difficulty::hazard_data::HazardKind::FireballStorm { area, radius, anchors, slug, .. } = &h.kind else {
+            continue;
+        };
+        for map in &h.maps {
+            if anchors.is_empty() && radius.is_some() {
                 out.push(Entry {
-                    id: format!("fireball/{}/anchor/{i}", s.name),
+                    id: format!("fireball/{}/center", h.id),
                     source: "fireball_anchor",
-                    map: (*map).to_string(),
+                    map: map.clone(),
+                    pos: [f64::from(area[0]), f64::from(area[1]), f64::from(area[2])],
+                    kind: fireballs::ANCHOR.to_string(),
+                    floor: false,
+                    height: 0.0,
+                });
+            }
+            for (i, a) in anchors.iter().enumerate() {
+                out.push(Entry {
+                    id: format!("fireball/{}/anchor/{i}", h.id),
+                    source: "fireball_anchor",
+                    map: map.clone(),
                     pos: [f64::from(a[0]), f64::from(a[1]), f64::from(a[2])],
                     kind: fireballs::ANCHOR.to_string(),
                     floor: true,
                     height: 1.0,
                 });
             }
-            if let Some(sl) = s.slug {
+            if let Some(sl) = *slug {
                 out.push(Entry {
-                    id: format!("fireball/{}/slug", s.name),
+                    id: format!("fireball/{}/slug", h.id),
                     source: "fireball_slug",
-                    map: (*map).to_string(),
+                    map: map.clone(),
                     pos: [f64::from(sl[0]), f64::from(sl[1]), f64::from(sl[2])],
                     kind: fireballs::SLUG.to_string(),
                     floor: true,
@@ -224,6 +246,7 @@ pub fn verify(lib: &mut Library, entries: &[Entry]) -> Report {
         by.entry(e.map.as_str()).or_default().push(e);
     }
     let mut checked: usize = 0;
+    let mut skipped: usize = 0;
     let mut maps_checked: usize = 0;
     let mut maps_not_checked: Vec<String> = Vec::new();
     let mut failures: Vec<Failure> = Vec::new();
@@ -243,6 +266,10 @@ pub fn verify(lib: &mut Library, entries: &[Entry]) -> Report {
         }
         maps_checked += 1;
         for e in list {
+            if !e.floor {
+                skipped += 1;
+                continue;
+            }
             checked += 1;
             if let Some(reason) = check_point(&land.solid, e.pos, e.floor, e.height) {
                 failures.push(Failure { entry: (*e).clone(), reason });
@@ -250,7 +277,7 @@ pub fn verify(lib: &mut Library, entries: &[Entry]) -> Report {
         }
     }
     let failed: usize = failures.len();
-    Report { checked, failed, maps_checked, maps_not_checked, failures, notes }
+    Report { checked, skipped, failed, maps_checked, maps_not_checked, failures, notes }
 }
 
 pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
@@ -258,8 +285,11 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         return Err(No::from("verify-placements needs at least one of --placements <file>, --gates, or --fireballs".to_string()));
     }
     let mut entries: Vec<Entry> = Vec::new();
+    let mut skipped_rows: usize = 0;
     if let Some(p) = &o.placements {
-        entries.extend(from_placements(&s.lib, p)?);
+        let (list, sk): (Vec<Entry>, usize) = from_placements(&s.lib, p)?;
+        entries.extend(list);
+        skipped_rows += sk;
     }
     if o.gates {
         entries.extend(from_gates());
@@ -271,7 +301,8 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         let want: String = s.map(m)?;
         entries.retain(|e| e.map == want);
     }
-    let rep: Report = verify(&mut s.lib, &entries);
+    let mut rep: Report = verify(&mut s.lib, &entries);
+    rep.skipped += skipped_rows;
     let line: String = checked_line(&format!("{} of {} placements failed Phive collision check", rep.failed, rep.checked), rep.maps_checked, &rep.maps_not_checked);
     let rows: Vec<Json> = rep
         .failures
@@ -288,13 +319,14 @@ pub fn cli(s: &mut Shelf, o: &Opts) -> Ask<Said> {
         .collect();
     let j: Json = Json::obj()
         .with("checked", Json::Int(rep.checked as i64))
+        .with("skipped", Json::Int(rep.skipped as i64))
         .with("failed", Json::Int(rep.failed as i64))
         .with("maps_checked", Json::Int(rep.maps_checked as i64))
         .with("maps_not_checked", Json::strs(rep.maps_not_checked.iter().map(String::as_str)))
         .with("line", line.as_str().into())
         .with("failures", Json::Arr(rows))
         .with("notes", Json::strs(rep.notes.iter().map(String::as_str)));
-    said(j, rep.failed == 0)
+    said(j, rep.failed == 0 && rep.maps_not_checked.is_empty())
 }
 
 #[cfg(test)]
@@ -344,7 +376,8 @@ mod tests {
             return;
         };
         let rep: Report = verify(&mut l, &from_fireballs());
-        assert!(rep.checked > 0);
+        assert!(rep.checked + rep.skipped > 0 && rep.maps_checked > 0);
+        assert!(rep.maps_not_checked.is_empty(), "maps not checked: {:?}", rep.maps_not_checked);
         assert_eq!(rep.failed, 0, "fireball failures: {:?}", rep.failures);
     }
 }

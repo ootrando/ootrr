@@ -186,10 +186,10 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let mut bad: Vec<String> = Vec::new();
         for (kind, mine) in wanted() {
-            let g: gates::Gate = *gates::all().iter().find(|g: &&gates::Gate| !g.held && gates::makes(g)).unwrap();
+            let g: gates::Gate = gates::all().iter().find(|g: &&gates::Gate| !g.held && gates::makes(g)).unwrap().clone();
             let id: String = format!("extra/gate/{:02}/0", g.id);
             let over: Map<String, String> = Map::from([(id.clone(), kind.to_string())]);
-            let (outs, puts): (Vec<Out>, Vec<crate::enemy_rando::write::Put>) = gates::stage_with_puts(&mut rf, &|_: &str| None, &[g], &over).unwrap();
+            let (outs, puts): (Vec<Out>, Vec<crate::enemy_rando::write::Put>) = gates::stage_with_puts(&mut rf, &|_: &str| None, std::slice::from_ref(&g), &over).unwrap();
             let p: &crate::enemy_rando::write::Put = puts.iter().find(|p| p.id == id).unwrap();
             let z: &[u8] = &outs.iter().find(|o: &&Out| o.path == p.file).unwrap().z;
             let got: Vec<Row> = rows(&mut rf, z, p.hashes[0]);

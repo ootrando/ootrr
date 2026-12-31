@@ -316,9 +316,8 @@ fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch, hash: Option<&[usize]>) -
     let (Some(title), Some(common)) = (p.files.iter().find(|f| f.contains("/Title.")), p.files.iter().find(|f| f.contains("/Common."))) else {
         return Ok(None);
     };
-    let layout = |f: &str| f.replace(".bntx.zs", ".blarc.zs");
     let out = |f: &str| mod_root.join("romfs").join(f);
-    if [title.clone(), common.clone(), layout(title), layout(common)].iter().any(|f| out(f).is_file()) {
+    if [title.clone(), common.clone()].iter().any(|f| out(f).is_file()) {
         return Ok(None);
     }
     let mut raw: Vec<u8> = rf.read_zs(title)?;
@@ -350,10 +349,18 @@ fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch, hash: Option<&[usize]>) -
         return Ok(None);
     };
     let mut layouts: Vec<(String, Vec<u8>)> = Vec::new();
-    for f in [layout(common), layout(title)] {
-        let mut b: Vec<u8> = rf.read_zs(&f)?;
+    for f in [layout_of(common), layout_of(title)] {
+        let mut b: Vec<u8> = if out(&f).is_file() {
+            let b: Vec<u8> = rf.zs.decompress(&fs::read(out(&f))?).map_err(|e| E::Msg(format!("title logo: the mod's own {f} could not be read: {e}")))?;
+            if b.len() != rf.read_zs(&f)?.len() {
+                return Ok(None);
+            }
+            b
+        } else {
+            rf.read_zs(&f)?
+        };
         let n: usize = swap_name(&mut b, &p.texture, &new);
-        if n == 0 && f == layout(common) {
+        if n == 0 && f == layout_of(common) {
             return Ok(None);
         }
         if n > 0 {
@@ -374,7 +381,8 @@ fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch, hash: Option<&[usize]>) -
         notes.push(format!("Title logo: {f} written ({:.1} MB)", mb(z.len())));
         fs::write(&o, z)?;
     }
-    notes.push(format!("Title logo: the Randomizer line is drawn only in the Title archive, as {new}, and the title screen layouts point at it; the Common archive stays the game's."));
+    let point: &str = if layouts.iter().any(|(f, _)| *f == layout_of(title)) { "layouts point" } else { "layout points" };
+    notes.push(format!("Title logo: the Randomizer line is drawn only in the Title texture archive, as {new}, and the title screen {point} at it; the Common texture archive stays the game's."));
     Ok(Some(notes))
 }
 
@@ -590,6 +598,63 @@ mod tests {
             let outside: bool = raw.chunks(BLOCK).zip(old.chunks(BLOCK)).enumerate().any(|(k, (a, b))| a != b && (k * BLOCK < t.off || k * BLOCK >= t.off + t.size));
             assert!(!outside, "{f}");
         }
+    }
+
+    #[test]
+    fn a_layout_the_build_already_wrote_still_takes_the_title_line() {
+        let root: PB = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {}", root.display());
+            return;
+        }
+        let p: Patch = patch().unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let title: &String = p.files.iter().find(|f| f.contains("/Title.")).unwrap();
+        let common: &String = p.files.iter().find(|f| f.contains("/Common.")).unwrap();
+        let common_layout: String = layout_of(common);
+        let dir: PB = std::env::temp_dir().join(format!("ootrr_logo_qol_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut qol: Vec<u8> = rf.read_zs(&common_layout).unwrap();
+        assert!(ootrr_game::sarc::parse(&qol).is_ok());
+        let marker: usize = qol.len() / 2;
+        qol[marker] ^= 0x5a;
+        let written: PB = dir.join("romfs").join(&common_layout);
+        fs::create_dir_all(written.parent().unwrap()).unwrap();
+        let dict: Option<u32> = ootrr_game::zs::dict_of(&rf.read(&common_layout).unwrap());
+        fs::write(&written, ootrr_game::zs::compress_raw(&qol, dict).unwrap()).unwrap();
+        let notes: Vec<String> = title_only(&dir, &mut rf, &p, None).unwrap().expect("the line goes into the Title archive alone");
+        assert!(!notes.is_empty());
+        assert!(!dir.join("romfs").join(common).is_file(), "the Common texture archive stays the game's");
+        assert!(dir.join("romfs").join(title).is_file(), "the Title texture archive takes the line");
+        let now: Vec<u8> = rf.zs.decompress(&fs::read(&written).unwrap()).unwrap();
+        assert_eq!(now.len(), qol.len());
+        assert_eq!(now[marker], qol[marker], "the other option's edit to the layout stays");
+        assert!(ootrr_game::sarc::parse(&now).is_ok(), "the stacked layout is still the archive it was");
+        assert!(!now.windows(b"Logo_USEU_00".len()).any(|w| w == b"Logo_USEU_00"), "the layout points at the renamed texture");
+        assert!(NEW_NAMES.iter().any(|n| now.windows(n.len()).any(|w| w == n.as_bytes())));
+        let _ = fs::remove_dir_all(&dir);
+        let other: PB = std::env::temp_dir().join(format!("ootrr_logo_len_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&other);
+        let short: PB = other.join("romfs").join(&common_layout);
+        fs::create_dir_all(short.parent().unwrap()).unwrap();
+        fs::write(&short, compress(b"not the layout").unwrap()).unwrap();
+        assert!(title_only(&other, &mut rf, &p, None).unwrap().is_none(), "a layout the build wrote another way is not stacked on");
+        let _ = fs::remove_dir_all(&other);
+    }
+
+    #[test]
+    fn a_texture_archive_the_build_wrote_keeps_the_line_in_both() {
+        let p: Patch = patch().unwrap();
+        let dir: PB = std::env::temp_dir().join(format!("ootrr_logo_bntx_{}", std::process::id()));
+        for f in &p.files {
+            let _ = fs::remove_dir_all(&dir);
+            let o: PB = dir.join("romfs").join(f);
+            fs::create_dir_all(o.parent().unwrap()).unwrap();
+            fs::write(&o, b"x").unwrap();
+            let mut rf: Romfs = Romfs::bare(&std::env::temp_dir());
+            assert!(title_only(&dir, &mut rf, &p, None).unwrap().is_none(), "{f} already written: both archives get the line");
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

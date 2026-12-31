@@ -944,20 +944,24 @@ mod tests {
         assert!(done >= 10, "only {done} rolled settings exported");
     }
 
-    /// Song from Royal Familys Tomb is a sale spot without the tier wrapper, so the build gives
-    /// an upgrade there one fixed tier and refused the slot when the order did not hold. The
-    /// export now keeps upgrades off every spot the build would give a fixed tier.
+    /// The song checks once gave an upgrade one fixed tier, so the export kept upgrades off them.
+    /// They ask for the next tier now (slice::flow_wrap), as chests do whatever the chest setting.
     #[test]
-    fn upgrades_stay_off_every_spot_that_gives_a_fixed_tier() {
+    fn upgrades_are_welcome_at_songs_and_chests_whatever_the_chest_setting() {
         let d: Data = Data::load().unwrap();
-        let mut s: Settings = preset("default");
-        s.set("shuffle_songs", crate::settings::model::Value::s("anywhere")).unwrap();
-        let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
-        let items: &[Json] = arr(b.get("world").unwrap(), "items");
-        let deny: Vec<&str> = arr(row(&b, "Song from Royal Familys Tomb"), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap()).collect();
-        assert!(deny.contains(&"Bomb Bag"), "{deny:?}");
-        let chest: Vec<&str> = arr(row(&b, "KF Midos Top Left Chest"), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap()).collect();
-        assert!(!chest.contains(&"Bomb Bag"));
+        for chests in ["all", "overworld"] {
+            let mut s: Settings = preset("default");
+            s.set("shuffle_songs", crate::settings::model::Value::s("anywhere")).unwrap();
+            s.set("shuffle_chests", crate::settings::model::Value::s(chests)).unwrap();
+            let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
+            let items: &[Json] = arr(b.get("world").unwrap(), "items");
+            for loc in ["Song from Royal Familys Tomb", "KF Midos Top Left Chest"] {
+                let deny: Vec<&str> = arr(row(&b, loc), "deny").iter().map(|i| items[i.as_i64().unwrap() as usize].get("name").unwrap().as_str().unwrap()).collect();
+                for up in ["Bomb Bag", "Progressive Hookshot", "Progressive Strength Upgrade"] {
+                    assert!(!deny.contains(&up), "{chests} {loc}: {deny:?}");
+                }
+            }
+        }
     }
 
     #[test]
@@ -991,7 +995,7 @@ mod tests {
         let mut s: Settings = preset("full_shuffle");
         s.set("shuffle_silver_rupees", crate::settings::model::Value::Bool(true)).unwrap();
         let b: Json = export(&d, &s.finish().unwrap(), "custom").unwrap();
-        for r in &crate::slice::silver::ROOMS {
+        for r in crate::slice::silver::rooms().unwrap() {
             assert!(local(&b, r.item), "{}", r.item);
         }
     }

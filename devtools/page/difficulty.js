@@ -973,6 +973,9 @@
       const msg = `Saved weights${rankNote}${res.weights_path ? ` (${res.weights_path})` : ""}${tail}`;
       setActionStatus(msg, rem > 0 ? "warn" : "ok");
       if (typeof toast === "function") toast(msg);
+      if (typeof window !== "undefined" && window.DataStudio && typeof window.DataStudio.invalidate === "function") {
+        window.DataStudio.invalidate();
+      }
       renderAll({ rebuildInputs: weightsMatch, rebuildEnemies: ranksMatch, syncJson: weightsMatch && ranksMatch });
       return res;
     } catch (e) {
@@ -1084,7 +1087,7 @@
       mk(
         "div",
         { className: "eq-card-title" },
-        mk("span", {}, "Expected Spawn Share % & Count per Rank ", mk("small", { textContent: "(count × weight / total mass; excludes spot-anchor & max_per_room filtering)" })),
+        mk("span", {}, "Expected Spawn Share % & Count per Rank ", mk("small", { textContent: "(count × weight / total mass; excludes spot-anchor & joint-budget filtering)" })),
         rankCountsLabel
       ),
       mk(
@@ -1378,9 +1381,36 @@
     return null;
   }
 
+  function invalidateKinds(savedEdits) {
+    if (!runtime.loaded || !runtime.st) {
+      runtime.loaded = false;
+      return;
+    }
+    const dirty = countChanges(runtime.st.kinds, runtime.st.savedRanks, runtime.st.ranks, runtime.st.savedWeights, runtime.st.weights);
+    if (dirty === 0) {
+      runtime.loaded = false;
+      runtime.loadPromise = null;
+      runtime.ui = null;
+      return;
+    }
+    if (!savedEdits || typeof savedEdits !== "object") return;
+    for (const [id, fields] of Object.entries(savedEdits)) {
+      if (!fields || fields.rank === undefined) continue;
+      const r = Number(fields.rank);
+      if (!Number.isFinite(r)) continue;
+      const wasUnsaved = runtime.st.ranks[id] !== runtime.st.savedRanks[id];
+      runtime.st.savedRanks[id] = r;
+      if (!wasUnsaved) runtime.st.ranks[id] = r;
+      const k = runtime.st.kinds.find(x => x.id === id);
+      if (k) k.rank = r;
+      if (runtime.data && runtime.data.all_kind_ranks) runtime.data.all_kind_ranks[id] = r;
+    }
+  }
+
   const api = {
     render,
     reload,
+    invalidateKinds,
     OPTIONS,
     WEIGHTED_OPTS,
     WEIGHTED_KEYS,

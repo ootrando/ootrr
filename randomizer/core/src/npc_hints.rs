@@ -682,6 +682,7 @@ mod tests {
             enemies: Vec::new(),
             plando: false,
             asked: None,
+            regates: BTreeMap::new(),
             cold: Default::default(),
         }
     }

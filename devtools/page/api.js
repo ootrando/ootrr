@@ -6,12 +6,27 @@ const LIVE_BASE = "";
 async function said(r) {
   let e = `the viewer answered ${r.status}`;
   try { e = (await r.json()).error || e; } catch { e = `the viewer answered ${r.status}`; }
-  return new Error(e);
+  const err = new Error(e);
+  err.status = r.status;
+  return err;
 }
 async function get(url, kind = "json") {
   const r = await fetch(url);
   if (!r.ok) throw await said(r);
   return kind === "json" ? r.json() : r.arrayBuffer();
+}
+async function fetchTiles(name, ids, ok, delays = [150, 400]) {
+  const url = `/api/tiles?map=${encodeURIComponent(name)}&ids=${encodeURIComponent(ids.join(","))}`;
+  for (let i = 0; ; i++) {
+    try {
+      return unpackTiles(await get(url, "buffer"));
+    } catch (e) {
+      const retryable = !e || !e.status || e.status >= 500;
+      if (!retryable || i >= delays.length || (ok && !ok())) throw e;
+      await new Promise(r => setTimeout(r, delays[i]));
+      if (ok && !ok()) throw e;
+    }
+  }
 }
 async function post(url, body) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

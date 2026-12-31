@@ -1165,7 +1165,7 @@ mod tests {
         ("selection c", "4765e1f7d0ae6e4126dab5d1f48d4e095c6d428f483a0fd4b1af37d2449ebc47 a5af954f"),
         ("keys a", "1ad99c01c872930de4f3d3708ed606dc8e63ff5b73ecc7b7c66eda916dd877e6 83b17911"),
         ("keys b", "646656bae5e587cc90f22ee3157d7f96d43566f16dac83306289e8f3f9cd8ef5 7074884e"),
-        ("keys c", "7700876cbf30187f7e25c079e347c9fc1b8a023ceba6d49d0262abb6f6d848d5 6b1ab254"),
+        ("keys c", "e15230ff1ce27f9d814fcc6196f6d7d1d62727e02367eacd57078af5bdefb8f1 8d7c56d0"),
     ];
 
     #[test]

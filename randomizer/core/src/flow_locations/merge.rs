@@ -28,7 +28,7 @@ const SHOWS: &str = "display";
 
 /// How a change hands its item out, when that takes the bag check here: the parameter that names
 /// the item and, for a sale, the flag a purchase sets. The crater scrub's shared sale event stays
-/// plain and takes its check last (scrubs_b::shared_ammo). The cows take theirs with their once
+/// plain and takes its check last (scrubs_b::shared_gives). The cows take theirs with their once
 /// grant (flow_extra::apply_op).
 fn hands_out(d: &Data, c: &Change) -> Option<(String, Option<&'static str>)> {
     if crate::scrubs_b::flow::is_sale(c.index, &c.event) {
@@ -259,7 +259,7 @@ mod tests {
                     continue;
                 }
             };
-            crate::scrubs_b::shared_ammo(&mut rf, &mut staged.files, crate::bombchu_bag::Bag::One).unwrap();
+            crate::scrubs_b::shared_sale(&mut rf, None, &mut staged.files, crate::bombchu_bag::Bag::One).unwrap();
             let mut found: bool = false;
             for f in &staged.files {
                 let b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();

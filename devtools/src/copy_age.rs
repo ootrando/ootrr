@@ -48,9 +48,20 @@ pub fn radians(origin: &str, rot: f64) -> f64 {
 pub fn plan(rows: &[Json], j: &Json) -> Hr<Plan> {
     let from: &str = body::text(j, "map")?;
     let id: &str = body::text(j, "id")?;
-    let to: String = other_variant(from).ok_or_else(|| Fail::new(404, &format!("{from} has no other age: it is one map for both ages")))?;
-    let r: &Json = rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some(id)).ok_or_else(|| Fail::new(404, &format!("no placement has id {id}")))?;
     let base: &str = place::base_of(from);
+    let to: String = match j.get("to").and_then(Json::as_str).filter(|s| !s.is_empty()) {
+        Some(t) => {
+            if t == from {
+                return Err(Fail::bad(&format!("cannot copy {from} onto itself")));
+            }
+            if place::base_of(t) != base {
+                return Err(Fail::bad(&format!("{t} is not a variant of {base}")));
+            }
+            t.to_string()
+        }
+        None => other_variant(from).ok_or_else(|| Fail::new(404, &format!("{from} has no other age: it is one map for both ages")))?,
+    };
+    let r: &Json = rows.iter().find(|r| r.get("id").and_then(Json::as_str) == Some(id)).ok_or_else(|| Fail::new(404, &format!("no placement has id {id}")))?;
     let age: &str = place::age_of(&to);
     let own: &str = r.get("age").and_then(Json::as_str).unwrap_or("both");
     if r.get("map").and_then(Json::as_str) != Some(base) {
@@ -151,6 +162,18 @@ mod tests {
         assert_eq!(ask("KokiriForest_Child", "b").err().map(|f| f.status), Some(409));
         assert_eq!(ask("KokiriForest_Adult", "a").err().map(|f| f.status), Some(409));
         assert_eq!(ask("Market_Child", "a").err().map(|f| f.status), Some(400));
+        let same: Json = ootrr_core::json::parse(r#"{"map":"KokiriForest_Adult","to":"KokiriForest_Adult","id":"c"}"#).unwrap();
+        assert_eq!(plan(&rows(), &same).err().map(|f| f.status), Some(400));
+        let other: Json = ootrr_core::json::parse(r#"{"map":"KokiriForest_Adult","to":"Market_Adult","id":"c"}"#).unwrap();
+        assert_eq!(plan(&rows(), &other).err().map(|f| f.status), Some(400));
+    }
+
+    #[test]
+    fn an_explicit_target_variant_copies_within_the_same_base_map() {
+        let gv: Vec<Json> = ootrr_core::json::parse(r#"[{"id":"g1","map":"GerudoValley","age":"adult","kind":"Enemy_Stalfos","origin":"hand","pos":[1,2,3],"rot_y":0.5}]"#).unwrap().as_arr().unwrap().to_vec();
+        let req: Json = ootrr_core::json::parse(r#"{"map":"GerudoValley_Adult","to":"GerudoValley_Adult_FixedBridge","id":"g1"}"#).unwrap();
+        let p: Plan = plan(&gv, &req).unwrap();
+        assert_eq!((p.from.as_str(), p.to.as_str(), p.base.as_str(), p.age), ("GerudoValley_Adult", "GerudoValley_Adult_FixedBridge", "GerudoValley", "adult"));
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::search::{explore, Search};
 use crate::settings::seed::SeedFile;
 use crate::settings::Settings;
 use crate::slice::data::Data;
-use crate::slice::generate::{prepare, Prep};
+use crate::slice::generate::{prepare_by, unmet, Prep, Unmet};
 use crate::world::{LocId, Placement, World};
 
 use super::item::{Foreign, LABEL};
@@ -261,6 +261,10 @@ fn traps(d: &Data, s: &Settings, p: &Patch, excluded: &[String], seed: &mut Seed
 }
 
 pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
+    check_by(d, p, &unmet)
+}
+
+fn check_by(d: &Data, p: &Patch, find: &Unmet) -> Res<Checked> {
     crate::open_world::trade_shuffle::refuse_old(&p.settings)?;
     let loaded = Settings::decode(&p.settings)?;
     // A random starting age is rolled from the seed, as the room's export rolled it.
@@ -268,7 +272,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     if crate::ganon_trials::unsettled(&s) {
         return Err(E::Msg(crate::ganon_trials::NO_AP.to_string()));
     }
-    let Prep { w, vanilla, pk, gates, bosses, spawn, lay, p: plan, .. } = prepare(d, &s, &p.seed, &[])?;
+    let Prep { w, vanilla, pk, gates, bosses, spawn, lay, p: plan, .. } = prepare_by(d, &s, &p.seed, &[], &[], find)?;
     let free: BS<&str> = pk.free.iter().map(|l| w.locs[*l].name.as_str()).collect();
     let given: BS<&str> = p.placements.keys().map(|k| k.as_str()).collect();
     if free != given {
@@ -308,6 +312,7 @@ pub fn check(d: &Data, p: &Patch) -> Res<Checked> {
     }
     let mut seed: SeedFile = SeedFile::new(&p.seed, &s, &d.scan.game, own)?;
     seed.asked = (s != loaded.settings).then(|| loaded.settings.encode()).transpose()?;
+    seed.regates = plan.difficulty.regates.clone();
     if let Some(mut l) = lay {
         crate::shops::layout::fill_deals(&mut l, &seed.placements)?;
         seed.shops = crate::shops::seed::entries(&l);
@@ -376,6 +381,21 @@ mod tests {
             start: Vec::new(),
             location_ids: BM::new(),
         }
+    }
+
+    #[test]
+    fn feat_an_archipelago_slot_keeps_the_gates_its_generation_changed() {
+        use crate::difficulty::Regate as RG;
+        use crate::slice::generate::tests::{bad_until, gate_settings, gates_by, generated_bad_until};
+        use crate::slice::generate::Generated;
+        let d: Data = Data::load().unwrap();
+        let s: Settings = gate_settings(false);
+        let gid: String = gates_by(&s, true).remove(0);
+        let m: BM<String, Option<u32>> = BM::from([(gid.clone(), Some(1))]);
+        let g: Generated = generated_bad_until(&d, &s, super::super::export::SEED, m.clone());
+        assert_eq!(g.seed_file.regates, BM::from([(gid, RG::Draw(1))]));
+        let c: Checked = check_by(&d, &solo(&s, &g), &bad_until(m)).unwrap();
+        assert_eq!(c.seed.regates, g.seed_file.regates);
     }
 
     fn shop_settings(level: &str) -> Settings {

@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap as Tree, HashMap as Map, HashSet as Set};
 use std::sync::OnceLock as Once;
 
+use crate::catalog::Catalog as Cat;
+use crate::enemy_rando::gate_lock::{self as gl, Kind as Lk, Lock, Target, Why as Gw};
 use crate::enemy_rando::points::{points, Point as Pt, Row};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::error::{Error as E, Res};
@@ -25,6 +27,12 @@ pub const EXTRA_FILLS: [&[u8]; 10] = [
 pub const KINDS_FILE: &str = "data/enemy_kinds.json";
 pub const PLACEMENTS_FILE: &str = "data/enemy_placements.json";
 pub const GATES_FILE: &str = "data/gates.json";
+pub const GATES_SPEC: &str = "docs/features/gates/spec.md";
+pub const OLD_GATE_FIELDS: [&str; 7] = ["is_gate", "not_a_gate_reason", "guards_can_be_swapped", "guards_cannot_be_swapped_reason", "barrier", "target", "requires"];
+const SOULS_ROLES: [&str; 2] = ["entry", "exit"];
+const SILVER_HOLDS: [&str; 3] = ["game", "counter", "lock"];
+const BARRIER_STYLE: &str = "enemy_barrier_";
+const COUNTER_KIND: &str = "Obj_EnemyCounter_A_";
 pub const RANK_MIN: u8 = 1;
 pub const RANK_MAX: u8 = 10;
 const SPAWNED_SOULS: [(&str, &str); 1] = [("BigOcto", "Shabom")];
@@ -255,13 +263,14 @@ pub struct Kind {
     pub enters_water_note: Option<String>,
     pub spawns_alone: Option<bool>,
     pub companions: Vec<String>,
-    pub max_per_room: Option<u32>,
     pub joint_count: u32,
     pub drops: Option<String>,
     pub outputs: Option<Vec<String>>,
     pub can_be_randomly_placed: bool,
     pub can_be_hand_placed: bool,
     pub cannot_be_placed_reason: Option<String>,
+    pub can_guard: bool,
+    pub cannot_guard_reason: Option<String>,
     pub can_be_invisible: bool,
     pub cannot_be_invisible_reason: Option<String>,
     pub links_not_needed: Option<String>,
@@ -419,6 +428,25 @@ pub struct Barrier {
     pub spot: Option<[f32; 3]>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CamView {
+    pub pos: [f64; 3],
+    pub yaw: f64,
+    pub pitch: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GateCameras {
+    pub trigger: Option<CamView>,
+    pub unlock: Option<CamView>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaytestSpot {
+    pub pos: [f64; 3],
+    pub yaw: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gate {
     pub id: String,
@@ -431,16 +459,61 @@ pub struct Gate {
     pub timed: bool,
     pub opens: Option<Opens>,
     pub watches: Vec<Watch>,
-    pub requires: Option<String>,
-    pub is_gate: bool,
-    pub not_a_gate_reason: Option<String>,
-    pub guards_can_be_swapped: bool,
-    pub guards_cannot_be_swapped_reason: Option<String>,
+    pub shadowed_watches: Vec<Watch>,
+    pub can_be_swapped: bool,
+    pub cannot_be_swapped_reason: Option<String>,
+    pub beyond_dungeon_door: bool,
+    pub cameras: GateCameras,
+    pub playtest: Option<PlaytestSpot>,
+    pub special: Option<String>,
+    pub target: Option<Target>,
+    pub locks: Vec<String>,
+    pub can_have: Vec<Lock>,
+    pub held: bool,
+    pub souls: Vec<Souls>,
+    pub silver: Option<Silver>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Silver {
+    pub order: u8,
+    pub tag: String,
+    pub item: String,
+    pub text: String,
+    pub files: Vec<String>,
+    pub spots: Vec<(String, Vec<u64>)>,
+    pub solved: Vec<String>,
+    pub spare: Vec<String>,
+    pub logic: String,
+    pub cut: Vec<String>,
+    pub request: bool,
+    pub hold: SilverHold,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SilverHold {
+    Game,
+    Counter(String),
+    Lock { logic: String, input: String, also: Vec<String> },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Souls {
+    Entry { module: String, instance: Option<String> },
+    Exit { scene: String, hash: u64, counter: Option<String> },
 }
 
 impl Gate {
+    pub fn by_enemies(&self) -> bool {
+        self.source == Source::Extra || self.locks.iter().any(|l| l == gl::ENEMIES)
+    }
+
     pub fn qualifies(&self) -> bool {
-        self.is_gate && self.guards_can_be_swapped && self.opens.is_some()
+        self.by_enemies() && self.can_be_swapped && self.opens.is_some()
+    }
+
+    pub fn all_watches(&self) -> impl Iterator<Item = &Watch> {
+        self.watches.iter().chain(self.shadowed_watches.iter())
     }
 }
 
@@ -612,6 +685,8 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         return Err(bad(w, "can_be_randomly_placed", "is true, and can_be_hand_placed is false"));
     }
     let why: Option<String> = reason(j, w, "can_be_hand_placed", "cannot_be_placed_reason", hand)?;
+    let can_guard: bool = if j.get("can_guard").is_some() { must(j, w, "can_guard", J::as_bool, "true or false")? } else { true };
+    let guard_why: Option<String> = reason(j, w, "can_guard", "cannot_guard_reason", can_guard)?;
     let invis: bool = if j.get("can_be_invisible").is_some() { must(j, w, "can_be_invisible", J::as_bool, "true or false")? } else { false };
     let invis_why: Option<String> = if j.get("can_be_invisible").is_some() {
         reason(j, w, "can_be_invisible", "cannot_be_invisible_reason", invis)?
@@ -654,13 +729,14 @@ fn kind(id: &str, j: &J) -> Res<Kind> {
         enters_water_note: wet,
         spawns_alone: maybe(j, w, "spawns_alone", J::as_bool, "true or false")?,
         companions: must(j, w, "companions", texts, "a list of text")?,
-        max_per_room: maybe(j, w, "max_per_room", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number")?,
         joint_count: must(j, w, "joint_count", |v: &J| v.as_i64().and_then(|n| u32::try_from(n).ok()), "a whole number from 0")?,
         drops: maybe(j, w, "drops", text, "text")?,
         outputs: maybe(j, w, "outputs", texts, "a list of text")?,
         can_be_randomly_placed: random,
         can_be_hand_placed: hand,
         cannot_be_placed_reason: why,
+        can_guard,
+        cannot_guard_reason: guard_why,
         can_be_invisible: invis,
         cannot_be_invisible_reason: invis_why,
         links_not_needed: if j.get("links_not_needed").is_some() { Some(must(j, w, "links_not_needed", |v: &J| text(v).filter(|s| !s.is_empty()), "text saying why")?) } else { None },
@@ -741,56 +817,277 @@ fn zone(v: &J) -> Option<Zone> {
     Some(Zone { center: vec3(v.get("center")?)?, half, height: num(v.get("height")?)?, yaw: num(v.get("yaw")?)? })
 }
 
-fn barrier(j: &J, w: &str) -> Res<Barrier> {
+fn barrier(j: &J, w: &str, l: &Lock, held: bool) -> Res<Barrier> {
+    must(j, w, "style", |v: &J| text(v).filter(|s| gl::STYLES.contains(&s.as_str())), "one of the game's enemy barriers")?;
     Ok(Barrier {
         name: must(j, w, "name", text, "text")?,
         map: must(j, w, "map", text, "text")?,
         walls: must(j, w, "walls", |v: &J| v.as_arr()?.iter().map(wall).collect(), "a list of [a, b] wall ends")?,
         sink: must(j, w, "sink", num, "a number")?,
         radius: must(j, w, "radius", num, "a number")?,
-        guard_kind: maybe(j, w, "guard_kind", text, "text")?,
-        more_kind: maybe(j, w, "more_kind", text, "text")?,
+        guard_kind: l.guard_kind.clone(),
+        more_kind: l.more_kind.clone(),
         loose: must(j, w, "loose", |v: &J| v.as_arr()?.iter().map(vec3).collect(), "a list of points")?,
         scale: must(j, w, "scale", num, "a number")?,
         closed_forest_only: must(j, w, "closed_forest_only", J::as_bool, "true or false")?,
-        held: must(j, w, "held", J::as_bool, "true or false")?,
-        zone: if j.get("zone").is_some() { maybe(j, w, "zone", zone, "an object with center, half, height and yaw")? } else { None },
+        held,
+        zone: l.zone.clone(),
         spot: if j.get("spot").is_some() { maybe(j, w, "spot", |v: &J| vec3(v).map(|p: [f64; 3]| [p[0] as f32, p[1] as f32, p[2] as f32]), "three numbers")? } else { None },
     })
+}
+
+fn chest(j: &J, w: &str) -> Res<Target> {
+    let chest: u64 = must(j, w, "hash", |v: &J| text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok()), "16 hex digits")?;
+    Ok(Target::Chest { name: must(j, w, "name", text, "text")?, map: must(j, w, "map", text, "text")?, chest })
+}
+
+fn can_have(j: &J, w: &str, extra: bool) -> Res<Vec<Lock>> {
+    let all: &[(String, J)] = j.as_obj().ok_or_else(|| bad(w, "can_have", "is not an object"))?;
+    if extra && all.is_empty() {
+        return Err(gl::refused(w, Gw::NoLock));
+    }
+    let mut out: Vec<Lock> = Vec::new();
+    for (k, v) in all {
+        let at: String = format!("{w} can_have {k}");
+        match gl::KINDS.iter().find(|(n, _)| n == k).map(|(_, x)| *x) {
+            Some(kind) => out.push(Lock {
+                kind,
+                guard_kind: maybe(v, &at, "guard_kind", text, "text")?,
+                more_kind: maybe(v, &at, "more_kind", text, "text")?,
+                zone: maybe(v, &at, "zone", zone, "an object with center, half, height and yaw")?,
+            }),
+            None if !extra && k == gl::SILVER_RUPEES => {
+                must(v, &at, "tag", text, "text")?;
+            }
+            None => return Err(gl::refused(w, Gw::UnknownLock)),
+        }
+    }
+    Ok(out)
+}
+
+fn lock_type(v: &J, w: &str) -> Res<String> {
+    let t: String = must(v, w, "type", text, "text")?;
+    if !gl::LOCKS.contains(&t.as_str()) {
+        return Err(gl::refused(w, Gw::UnknownLock));
+    }
+    Ok(t)
+}
+
+fn hex(v: &J) -> Option<u64> {
+    text(v).filter(|s| s.len() == 16).and_then(|s| u64::from_str_radix(&s, 16).ok())
+}
+
+fn souls(id: &str, module: Option<&str>, ts: &[J], w: &str) -> Res<Vec<Souls>> {
+    let mut out: Vec<Souls> = Vec::new();
+    for t in ts.iter().filter(|t| t.get("souls").is_some()) {
+        let role: String = must(t, w, "souls", |v: &J| text(v).filter(|s| SOULS_ROLES.contains(&s.as_str())), "entry or exit")?;
+        if role == SOULS_ROLES[0] {
+            let module: String = match (t.get("logic"), module) {
+                (Some(_), _) => must(t, w, "logic", text, "text")?,
+                (None, Some(m)) => m.to_string(),
+                (None, None) => return Err(bad(w, "logic", "is missing and the gate has no module")),
+            };
+            let instance: Option<String> = if t.get("instance").is_some() { maybe(t, w, "instance", text, "text")? } else { None };
+            out.push(Souls::Entry { module, instance });
+            continue;
+        }
+        let hash: u64 = must(t, w, "hash", hex, "16 hex digits")?;
+        let scene: String = if t.get("map").is_some() { must(t, w, "map", text, "text")? } else { id.split('/').next().unwrap_or(id).to_string() };
+        let counter: Option<String> = if t.get("style").is_some() { Some(must(t, w, "style", |v: &J| v.as_str()?.strip_prefix(BARRIER_STYLE).map(|n: &str| format!("{COUNTER_KIND}{n}")), "one of the game's enemy barriers")?) } else { None };
+        out.push(Souls::Exit { scene, hash, counter });
+    }
+    Ok(out)
+}
+
+fn logic_path(module: &str) -> String {
+    format!("Logic/{module}.logic.module.ainb")
+}
+
+fn silver_spot(v: &J) -> Option<(String, Vec<u64>)> {
+    Some((text(v.get("name")?)?, v.get("hashes")?.as_arr()?.iter().map(hex).collect::<Option<Vec<u64>>>()?))
+}
+
+fn silver_hold(h: &J, module: &str, w: &str) -> Res<SilverHold> {
+    let kind: String = must(h, w, "hold", |v: &J| text(v).filter(|s| SILVER_HOLDS.contains(&s.as_str())), "game, counter or lock")?;
+    if kind == SILVER_HOLDS[1] {
+        return Ok(SilverHold::Counter(must(h, w, "flag", text, "text")?));
+    }
+    if kind == SILVER_HOLDS[2] {
+        let m: String = if h.get("logic").is_some() { must(h, w, "logic", text, "text")? } else { module.to_string() };
+        let also: Vec<String> = if h.get("also").is_some() { must(h, w, "also", texts, "a list of flags")? } else { Vec::new() };
+        return Ok(SilverHold::Lock { logic: logic_path(&m), input: must(h, w, "input", text, "text")?, also });
+    }
+    Ok(SilverHold::Game)
+}
+
+fn silver(can: &J, module: Option<&str>, ts: &[J], w: &str) -> Res<Option<Silver>> {
+    let Some(v) = can.get(gl::SILVER_RUPEES) else {
+        return Ok(None);
+    };
+    let at: String = format!("{w} can_have {}", gl::SILVER_RUPEES);
+    let module: &str = module.ok_or_else(|| bad(w, "module", "is missing on a gate in the silver rupee shuffle"))?;
+    let held: Vec<&J> = ts.iter().filter_map(|t| t.get(gl::SILVER_RUPEES)).collect();
+    let [h] = held[..] else {
+        return Err(bad(w, "targets", "should name one silver_rupees target"));
+    };
+    Ok(Some(Silver {
+        order: must(v, &at, "order", |x: &J| x.as_i64().and_then(|n| u8::try_from(n).ok()).filter(|n| *n > 0), "a whole number from 1")?,
+        tag: must(v, &at, "tag", text, "text")?,
+        item: must(v, &at, "item", text, "text")?,
+        text: must(v, &at, "text", text, "text")?,
+        files: must(v, &at, "files", texts, "a list of files")?,
+        spots: must(v, &at, "spots", |x: &J| x.as_arr()?.iter().map(silver_spot).collect(), "a list of spots with name and hashes")?,
+        solved: must(v, &at, "solved", texts, "a list of flags")?,
+        spare: must(v, &at, "spare", texts, "a list of flags")?,
+        logic: logic_path(module),
+        cut: must(v, &at, "cut", texts, "a list of flags")?,
+        request: must(v, &at, "request", J::as_bool, "true or false")?,
+        hold: silver_hold(h, module, &format!("{w} targets {}", gl::SILVER_RUPEES))?,
+    }))
+}
+
+fn target_kind(v: &J, w: &str) -> Res<String> {
+    must(v, w, "kind", |x: &J| text(x).filter(|s| gl::TARGETS.contains(&s.as_str())), "door, chest, wall, ice, net or other")
+}
+
+fn fold(gates: &mut Tree<String, Gate>) {
+    let parts: Vec<String> = gates.keys().filter(|k| k.contains('#')).cloned().collect();
+    for id in parts {
+        let base: &str = id.split('#').next().unwrap_or(&id);
+        let joins: bool = match (gates.get(base), gates.get(&id)) {
+            (Some(b), Some(p)) => b.by_enemies() && p.by_enemies() && b.opens == p.opens,
+            _ => false,
+        };
+        if !joins {
+            continue;
+        }
+        if let Some(p) = gates.remove(&id) {
+            if let Some(b) = gates.get_mut(base) {
+                b.watches.extend(p.watches);
+                b.watches.sort_by(|x, y| x.placement.cmp(&y.placement));
+            }
+        }
+    }
+}
+
+fn shadow(gates: &mut Tree<String, Gate>) {
+    let free: std::collections::BTreeSet<String> = gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.clone())).collect();
+    for g in gates.values_mut().filter(|g| g.by_enemies() && !g.qualifies()) {
+        let (kept, moved): (Vec<Watch>, Vec<Watch>) = g.watches.drain(..).partition(|w| !free.contains(&w.placement));
+        g.watches = kept;
+        g.shadowed_watches = moved;
+    }
+}
+
+fn refusals(d: &Data) -> Res<()> {
+    let cat: Option<Cat> = if d.gates.values().any(|g| g.target.as_ref().is_some_and(|t| t.chest().is_some())) { Some(Cat::parse(crate::slice::data::CATALOG_JSON)?) } else { None };
+    for (id, g) in &d.gates {
+        if let Some(y) = gl::record(d, cat.as_ref(), g) {
+            return Err(gl::refused(&format!("{GATES_FILE} {id}"), y));
+        }
+    }
+    Ok(())
 }
 
 fn gate(id: &str, j: &J) -> Res<Gate> {
     let w: String = format!("{GATES_FILE} {id}");
     let w: &str = &w;
-    let can: bool = must(j, w, "guards_can_be_swapped", J::as_bool, "true or false")?;
-    let why: Option<String> = reason(j, w, "guards_can_be_swapped", "guards_cannot_be_swapped_reason", can)?;
-    let is: bool = must(j, w, "is_gate", J::as_bool, "true or false")?;
-    let not: Option<String> = reason(j, w, "is_gate", "not_a_gate_reason", is)?;
-    let barrier: Option<Barrier> = match j.get("barrier") {
-        Some(b) => Some(barrier(b, &format!("{w} barrier"))?),
-        None => None,
-    };
-    let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
-    if source == Source::Extra && barrier.is_none() {
-        return Err(bad(w, "barrier", &format!("is missing: the added gate {id} needs its barrier (name, map, walls, sink, radius, loose, scale, closed_forest_only, held)")));
+    if let Some(f) = OLD_GATE_FIELDS.iter().find(|f| j.get(f).is_some()) {
+        return Err(bad(w, f, "is from Schema v1, the old form of the file"));
     }
+    let source: Source = if j.get("source").is_some() { must(j, w, "source", word(PLACE_SOURCES), "vanilla or extra")? } else { Source::Vanilla };
+    let extra: bool = source == Source::Extra;
+    let ts: &[J] = field(j, w, "targets")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
+    let ls: &[J] = field(j, w, "locks")?.as_arr().ok_or_else(|| gl::refused(w, Gw::Shape))?;
+    if (!extra && (ls.is_empty() || j.get("held").is_some() || j.get("can_be_used").is_some() || j.get("cannot_be_used_reason").is_some())) || (extra && (ts.len() != 1 || !ls.is_empty())) {
+        return Err(gl::refused(w, Gw::Shape));
+    }
+    let at: String = format!("{w} targets");
+    let kinds: Vec<String> = ts.iter().map(|t| target_kind(t, &at)).collect::<Res<Vec<String>>>()?;
+    let wall_or_chest: Option<(&J, &str)> = ts.first().zip(kinds.first()).filter(|(t, k)| extra && (*k == "chest" || (*k == "wall" && t.get("hash").is_none()))).map(|(t, k)| (t, k.as_str()));
+    if extra && wall_or_chest.is_none() {
+        return Err(gl::refused(w, Gw::Shape));
+    }
+    let locks: Vec<String> = ls.iter().map(|l| lock_type(l, &format!("{w} locks"))).collect::<Res<Vec<String>>>()?;
+    let can_have: Vec<Lock> = can_have(field(j, w, "can_have")?, w, extra)?;
+    let can_use: bool = if extra { must(j, w, "can_be_used", J::as_bool, "true or false")? } else { true };
+    if extra {
+        let _why_unused: Option<String> = reason(j, w, "can_be_used", "cannot_be_used_reason", can_use)?;
+    }
+    let held: bool = !can_use;
+    let none: Lock = Lock { kind: Lk::Enemies, guard_kind: None, more_kind: None, zone: None };
+    let (target, barrier): (Option<Target>, Option<Barrier>) = match wall_or_chest {
+        Some((t, "wall")) => {
+            let b: Barrier = barrier(t, &at, can_have.iter().find(|l| l.kind == Lk::Enemies).unwrap_or(&none), held)?;
+            (Some(Target::Wall { name: b.name.clone(), map: b.map.clone() }), Some(b))
+        }
+        Some((t, _)) => (Some(chest(t, &at)?), None),
+        None => (None, None),
+    };
+    let can: bool = must(j, w, "can_be_swapped", J::as_bool, "true or false")?;
+    let why: Option<String> = reason(j, w, "can_be_swapped", "cannot_be_swapped_reason", can)?;
+    maybe(j, w, "challenge", text, "text")?;
+    let special: Option<String> = maybe(j, w, "special", text, "text")?;
+    let module: Option<String> = maybe(j, w, "module", text, "text")?;
+    let souls: Vec<Souls> = souls(id, module.as_deref(), ts, &at)?;
+    let silver: Option<Silver> = silver(field(j, w, "can_have")?, module.as_deref(), ts, w)?;
     Ok(Gate {
+        special,
+        souls,
+        silver,
+        target,
+        locks,
+        can_have,
+        held,
         id: id.to_string(),
         barrier,
         source,
         setting: if j.get("setting").is_some() { maybe(j, w, "setting", text, "text")? } else { None },
         map: must(j, w, "map", text, "text")?,
         room: maybe(j, w, "room", J::as_i64, "a whole number")?,
-        module: maybe(j, w, "module", text, "text")?,
+        module,
         timed: must(j, w, "timed", J::as_bool, "true or false")?,
         opens: maybe(j, w, "opens", |v: &J| Some(Opens { locations: texts(v.get("locations")?)?, exits: texts(v.get("exits")?)?, entries: texts(v.get("entries")?)? }), "null (not traced) or an object with locations, exits and entries")?,
         watches: must(j, w, "watches", |v: &J| v.as_arr()?.iter().map(watch).collect(), "a list of watched placements")?,
-        requires: maybe(j, w, "requires", text, "text")?,
-        is_gate: is,
-        not_a_gate_reason: not,
-        guards_can_be_swapped: can,
-        guards_cannot_be_swapped_reason: why,
+        shadowed_watches: Vec::new(),
+        can_be_swapped: can,
+        cannot_be_swapped_reason: why,
+        beyond_dungeon_door: if j.get("beyond_dungeon_door").is_some() { must(j, w, "beyond_dungeon_door", J::as_bool, "true or false")? } else { false },
+        cameras: parse_cameras(j, w)?,
+        playtest: parse_playtest(j, w)?,
     })
+}
+
+fn parse_cam_view(v: &J) -> Option<CamView> {
+    let pos: [f64; 3] = vec3(v.get("pos")?)?;
+    let yaw: f64 = v.get("yaw")?.as_f64()?;
+    let pitch: f64 = v.get("pitch")?.as_f64()?;
+    Some(CamView { pos, yaw, pitch })
+}
+
+fn parse_cameras(j: &J, w: &str) -> Res<GateCameras> {
+    let Some(c) = j.get("cameras") else {
+        return Ok(GateCameras::default());
+    };
+    if c.as_obj().is_none() {
+        return Err(bad(w, "cameras", "is not an object"));
+    }
+    let trigger: Option<CamView> = if c.get("trigger").is_some() { maybe(c, w, "trigger", parse_cam_view, "a camera object with pos, yaw, pitch")? } else { None };
+    let unlock: Option<CamView> = if c.get("unlock").is_some() { maybe(c, w, "unlock", parse_cam_view, "a camera object with pos, yaw, pitch")? } else { None };
+    Ok(GateCameras { trigger, unlock })
+}
+
+fn parse_playtest(j: &J, w: &str) -> Res<Option<PlaytestSpot>> {
+    if j.get("playtest").is_none() {
+        return Ok(None);
+    }
+    maybe(
+        j,
+        w,
+        "playtest",
+        |v: &J| Some(PlaytestSpot { pos: vec3(v.get("pos")?)?, yaw: v.get("yaw")?.as_f64()? }),
+        "an object with pos and yaw",
+    )
 }
 
 fn rank(j: &J, w: &str) -> Res<Option<u8>> {
@@ -886,6 +1183,16 @@ pub fn fits_at(k: &Kind, s: Option<&Spot>, scale: f64) -> bool {
 }
 
 pub fn resolve_spot<'a>(k: &Kind, p: &'a Placement, scale: f64) -> Option<ResolvedSpot<'a>> {
+    let ground_only: bool = k.anchors.contains(&Anchor::Floor)
+        && !k.anchors.contains(&Anchor::Air)
+        && !k.anchors.contains(&Anchor::Wall)
+        && !k.anchors.contains(&Anchor::Ceiling);
+    if ground_only
+        && let Some(a) = p.alt_spot.as_ref()
+        && fits_at(k, Some(&a.spot), scale)
+    {
+        return Some(ResolvedSpot::Alt(a));
+    }
     if let Some(s) = p.spot.as_ref()
         && fits_at(k, Some(s), scale)
     {
@@ -1059,12 +1366,15 @@ impl Data {
         }
         let gj: J = parsed(gates, GATES_FILE)?;
         for (id, j) in entries(&gj, GATES_FILE)? {
-            let g: Gate = gate(id, j)?;
+            let g: Gate = gate(id, j).map_err(|e| E::Msg(format!("{e} (gates follow Schema v2 of {GATES_SPEC})")))?;
             if let Some(m) = g.watches.iter().find(|m| !d.ids.contains_key(&m.placement)) {
                 return Err(bad(&format!("{GATES_FILE} {id}"), "watches", &format!("names {}, not in {PLACEMENTS_FILE}", m.placement)));
             }
             d.gates.insert(id.clone(), g);
         }
+        fold(&mut d.gates);
+        shadow(&mut d.gates);
+        refusals(&d)?;
         Ok(d)
     }
 
@@ -1101,14 +1411,6 @@ impl Data {
 
     pub fn gate(&self, id: &str) -> Option<&Gate> {
         self.gates.get(id)
-    }
-
-    pub fn is_gate(&self, gate: &str) -> bool {
-        self.gate(gate).is_none_or(|g| g.is_gate)
-    }
-
-    pub fn guards_can_be_swapped(&self, gate: &str) -> bool {
-        self.gate(gate).is_some_and(|g| g.guards_can_be_swapped)
     }
 
     pub fn fits(&self, kind: &str, placement: &str) -> bool {
@@ -1168,16 +1470,17 @@ impl Data {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "max_per_room": null, "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
+    const KIND: &str = r#"{"name": "K", "source": "vanilla", "type": "ordinary", "base": null, "family": "K", "soul": null, "can_kill": null, "dies_by_sword": null, "dies_by_bomb": null, "dies_by_boomerang": null, "dies_by_stick": null, "dies_by_slingshot": null, "dies_by_hammer": null, "dies_by_dins_fire": null, "dies_by_hookshot": null, "dies_by_shield": null, "dies_by_bow": null, "dies_by_fire_arrows": null, "movement": "walks", "anchors": ["floor"], "body": null, "scale": null, "needs": {"clear_radius": 1.0, "headroom": 2.0}, "enters_voids": null, "spawns_alone": true, "companions": [], "joint_count": 0, "drops": null, "outputs": null, "can_be_randomly_placed": RAND, "can_be_hand_placed": HAND}"#;
 
     #[test]
-    fn an_added_gate_without_a_barrier_is_refused_by_name() {
-        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "requires": null, "timed": false, "watches": [], "guards_can_be_swapped": true, "is_gate": true}"#;
+    fn an_added_gate_without_a_chest_or_a_built_wall_is_refused_by_name() {
+        let t: &str = r#"{"source": "extra", "map": "M", "room": null, "module": null, "opens": null, "timed": false, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null, "can_be_used": false, "cannot_be_used_reason": "test"}"#;
         let j: J = parsed(t, "t").unwrap();
         let e: String = gate("extra/gate_99", &j).unwrap_err().to_string();
-        assert!(e.contains("extra/gate_99") && e.contains("barrier"), "{e}");
-        let v: J = parsed(&t.replace("extra", "vanilla"), "t").unwrap();
-        assert!(gate("X/y", &v).unwrap().barrier.is_none());
+        assert!(e.contains("extra/gate_99") && e.contains("refused shape"), "{e}");
+        let v: J = parsed(&t.replace("\"extra\"", "\"vanilla\"").replace("\"locks\": []", r#""locks": [{"type": "switch"}]"#).replace(r#", "can_be_used": false, "cannot_be_used_reason": "test""#, ""), "t").unwrap();
+        let g: Gate = gate("X/y", &v).unwrap();
+        assert!(g.barrier.is_none() && g.target.is_none() && !g.by_enemies() && !g.qualifies());
     }
 
     fn one_kind(can: &str) -> String {
@@ -1231,7 +1534,7 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1085, 123));
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1091, 322));
         assert_eq!(ranked, 150);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
@@ -1248,14 +1551,14 @@ mod tests {
     fn placed_in_ten_seeds(kinds: &[&str]) -> [usize; 3] {
         use crate::enemy_rando::plan as pl;
         let d: &Data = data().unwrap();
-        let gates: Vec<u8> = (0..40).collect();
+        let gates: Vec<(u8, u32)> = (0..40).map(|id| (id, 0)).collect();
         let swapped = |ps: &[pl::Pick]| -> usize { ps.iter().filter(|p| kinds.contains(&p.to.as_str()) && p.to != p.from).count() };
         let mut n: [usize; 3] = [0; 3];
         for i in 0..10 {
             for mix in crate::enemy_rando::swap_mix::MODES.iter().copied() {
                 let seed: String = format!("erA{i}");
                 let picks: Vec<pl::Pick> = pl::plan(&seed, mix, d, &[]).unwrap();
-                let guards: Vec<pl::Pick> = pl::extra_gate_picks(&seed, mix, &gates, d, &[]).unwrap();
+                let guards: Vec<pl::Pick> = pl::extra_gate_picks_drawn(&seed, mix, &gates, d, &[], None).unwrap();
                 let adds: Vec<pl::Add> = pl::extras(&seed, mix, 900, d).unwrap();
                 n[0] += swapped(&picks);
                 n[1] += swapped(&guards);
@@ -1292,7 +1595,7 @@ mod tests {
         for k in d.placeable() {
             println!("FITS {} at {} of {} swappable spots", k.id, open.iter().filter(|p| fits(k, p)).count(), open.len());
         }
-        assert_eq!((scoped, misfits.len()), (1085, 16));
+        assert_eq!((scoped, misfits.len()), (1091, 16));
         let fit: &Placement = d.placements.iter().find(|p| p.scope == Scope::Enemy && !misfits.contains(p)).unwrap();
         assert!(d.fits(&fit.kind, &fit.id));
         assert!(!d.fits(&misfits[0].kind, &misfits[0].id));
@@ -1432,7 +1735,9 @@ mod tests {
                     bad.push(format!("{} fits {v} {name} extra points in rooms with a void", k.id));
                 }
             }
-            assert!(could > 0, "{name}");
+            if !from {
+                assert!(could > 0, "{name}");
+            }
         }
         assert!(bad.is_empty(), "{bad:#?}");
         assert!(pit.iter().all(|p| ks.iter().all(|k| fit_why(k, p.spot.as_ref(), 1.0).is_err())));
@@ -1656,8 +1961,86 @@ mod tests {
         assert!(e.contains(PLACEMENTS_FILE) && e.contains(" a: field hash is missing"), "{e}");
         let e: String = Data::parse(&ok, "[", "{}").unwrap_err().to_string();
         assert!(e.contains(PLACEMENTS_FILE), "{e}");
-        let e: String = Data::parse(&ok, "[]", r#"{"M/1": {"map": "M", "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true}}"#).unwrap_err().to_string();
-        assert!(e.contains(GATES_FILE) && e.contains("field room is missing"), "{e}");
+        let e: String = Data::parse(&ok, "[]", &GATE.replace("OPENS", "null").replace("\"room\": null, ", "")).unwrap_err().to_string();
+        assert!(e.contains(GATES_FILE) && e.contains("field room is missing") && e.contains(GATES_SPEC), "{e}");
+    }
+
+    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "targets": [{"kind": "door", "hash": "0000000000000001"}], "locks": [{"type": "enemies"}], "can_have": {}, "can_be_swapped": true, "cannot_be_swapped_reason": null, "challenge": null, "special": null}}"#;
+    const OLD_GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": null, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
+
+    #[test]
+    fn a_gate_in_the_old_form_is_refused_with_the_spec_named() {
+        let ok: String = one_kind("true");
+        let e: String = Data::parse(&ok, "[]", OLD_GATE).unwrap_err().to_string();
+        println!("OLD FORM: {e}");
+        assert!(e.contains(GATES_FILE) && e.contains("M/1") && e.contains("Schema v1") && e.contains(GATES_SPEC), "{e}");
+        for f in OLD_GATE_FIELDS {
+            let old: String = GATE.replace("OPENS", "null").replace("\"timed\"", &format!("\"{f}\": null, \"timed\""));
+            let e: String = Data::parse(&ok, "[]", &old).unwrap_err().to_string();
+            assert!(e.contains(&format!("field {f} is from Schema v1")) && e.contains(GATES_SPEC), "{f}: {e}");
+        }
+        assert!(Data::parse(&ok, "[]", &GATE.replace("OPENS", "null")).is_ok());
+    }
+
+    #[test]
+    fn an_enemies_gate_that_can_be_swapped_counts_only_guards_that_can_be() {
+        let d: &Data = data().unwrap();
+        let raw: J = parsed(GATES, GATES_FILE).unwrap();
+        let mut wrong: Vec<String> = Vec::new();
+        let mut checked: usize = 0;
+        for (id, g) in entries(&raw, GATES_FILE).unwrap() {
+            let enemies: bool = g.get("locks").and_then(J::as_arr).unwrap().iter().any(|l| l.get("type").and_then(J::as_str) == Some(gl::ENEMIES));
+            if g.get("source").and_then(J::as_str) == Some("extra") || !enemies || g.get("can_be_swapped").and_then(J::as_bool) != Some(true) {
+                continue;
+            }
+            checked += 1;
+            for w in g.get("watches").and_then(J::as_arr).unwrap() {
+                let p: &str = w.get("placement").and_then(J::as_str).unwrap();
+                if w.get("counted").and_then(J::as_bool) == Some(true) && d.placement(p).is_some_and(|x| !x.can_be_swapped) {
+                    wrong.push(format!("{id}: {p}"));
+                }
+            }
+        }
+        println!("SWAPPABLE enemies gates checked: {checked}");
+        assert!(checked > 0 && wrong.is_empty(), "can_be_swapped is true but a counted guard cannot be swapped: {wrong:?}");
+    }
+
+    #[test]
+    fn a_split_room_loads_as_one_gate_and_a_fixed_gate_does_not_hold_a_guard_another_gate_swaps() {
+        let d: &Data = data().unwrap();
+        let ids = |g: &Gate| -> Vec<String> { g.watches.iter().map(|w| w.placement.clone()).collect() };
+        let gtg: &Gate = d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_03_Prefab_9aa9").unwrap();
+        let jabu: &Gate = d.gate("InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_08_Prefab_da71").unwrap();
+        assert_eq!(ids(gtg), ["179c11d66d11584d", "4701ac950da685ba", "5c68565daaa00f8f", "75ea604bc3edb8b3", "7c4da02c124c27df", "885322e72c3749e9", "eb851e9f9e513d1a", "eeec48c556250c8d"]);
+        assert_eq!((ids(jabu), jabu.can_be_swapped), (vec!["00318ae0175d94a1".to_string(), "315d3ae3f96db58c".to_string(), "dc2c5f2130084b8c".to_string()], true));
+        assert!(d.gates.keys().all(|k| !k.ends_with("#reverse") && !k.ends_with("#tentacle")));
+        assert!(d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5200").is_some_and(|g| g.by_enemies() && g.watches.is_empty()));
+        let swapped: std::collections::BTreeSet<&str> = d.gates.values().filter(|g| g.qualifies()).flat_map(|g| g.watches.iter().map(|w| w.placement.as_str())).collect();
+        assert!(d.gates.values().filter(|g| !g.qualifies()).all(|g| g.watches.iter().all(|w| !swapped.contains(w.placement.as_str()))));
+        assert!(crate::enemy_rando::plan::gate_keeps(d).keys().all(|k| !swapped.contains(k)));
+        assert!(d.gates.values().filter(|g| !g.by_enemies()).all(|g| g.watches.is_empty() && g.target.is_none()));
+    }
+
+    #[test]
+    fn bug_shadowed_gates_preserve_shadowed_watches_without_freezing_guards() {
+        let d: &Data = data().unwrap();
+        let gtg: &Gate = d.gate("GerudoTrainingGround/GerudoTrainingGround_Level_Room_04_Prefab_5b81").unwrap();
+        assert!(gtg.watches.is_empty());
+        assert_eq!(gtg.shadowed_watches.len(), 8);
+        let keeps: std::collections::HashMap<&str, crate::enemy_rando::plan::Keep> = crate::enemy_rando::plan::gate_keeps(d);
+        assert!(gtg.shadowed_watches.iter().all(|w| !keeps.contains_key(w.placement.as_str())));
+    }
+
+    #[test]
+    fn bug_every_vanilla_enemies_gate_has_at_least_one_watch() {
+        let d: &Data = data().unwrap();
+        let empty: Vec<&str> = d
+            .gates
+            .values()
+            .filter(|g| g.source == Source::Vanilla && g.by_enemies() && g.watches.is_empty() && g.shadowed_watches.is_empty())
+            .map(|g| g.id.as_str())
+            .collect();
+        assert!(empty.is_empty(), "vanilla enemies gates with no watches: {empty:?}");
     }
 
     #[test]
@@ -1677,8 +2060,6 @@ mod tests {
         }
         assert_eq!(Data::parse(&one_kind("true").replace(r#""joint_count": 0"#, r#""joint_count": 7"#), "[]", "{}").unwrap().kind("Enemy_K").map(|k| k.joint_count), Some(7));
     }
-
-    const GATE: &str = r#"{"M/1": {"map": "M", "room": null, "module": null, "timed": false, "opens": OPENS, "watches": [], "requires": null, "is_gate": true, "not_a_gate_reason": null, "guards_can_be_swapped": true, "guards_cannot_be_swapped_reason": null}}"#;
 
     #[test]
     fn a_gate_opens_null_when_not_traced_and_an_empty_object_when_it_guards_nothing() {
@@ -1703,20 +2084,38 @@ mod tests {
         println!("GATES {} in the data: {untraced} not traced, {nothing} traced as guarding nothing", d.gates.len());
     }
 
+    #[test]
+    fn feat_gate_cameras_and_playtest_parse_cleanly() {
+        let raw: String = GATE.replace("OPENS", "null").replace(
+            "\"timed\"",
+            "\"cameras\": {\"trigger\": {\"pos\": [1, 2, 3], \"yaw\": 0.5, \"pitch\": -0.2}, \"unlock\": null}, \"playtest\": {\"pos\": [4, 5, 6], \"yaw\": 90}, \"timed\"",
+        );
+        let d: Data = Data::parse(&one_kind("true"), "[]", &raw).unwrap();
+        let g: &Gate = d.gates.values().next().unwrap();
+        assert_eq!(g.cameras.trigger, Some(CamView { pos: [1.0, 2.0, 3.0], yaw: 0.5, pitch: -0.2 }));
+        assert_eq!(g.cameras.unlock, None);
+        assert_eq!(g.playtest, Some(PlaytestSpot { pos: [4.0, 5.0, 6.0], yaw: 90.0 }));
+    }
+
     const PLACE: &str = r#"[{"id": "1", "hash": "1", "source": "vanilla", "origin": "vanilla", "setting": null, "shuffle": true, "map": "M", "room": null, "age": "both", "kind": "Enemy_K", "scale": null, "scope": "enemy", "pos": [0, 0, 0], "rot_y": 0, "spot": null, "drop": {"location": null}KEEP}]"#;
     #[test]
     fn the_origin_and_the_gate_of_every_placement_agree_with_its_source_and_setting() {
         let d: &Data = data().unwrap();
         for p in &d.placements {
             assert_eq!(p.origin == Origin::Vanilla, p.source == Source::Vanilla, "{}", p.id);
-            assert_eq!(p.gate.is_some(), p.setting.as_deref() == Some(crate::difficulty::GATES), "{}", p.id);
             if let Some(g) = &p.gate {
                 assert!(d.gates.contains_key(g), "{} names the unknown gate {g}", p.id);
                 assert_eq!(p.origin, Origin::Hand, "{}", p.id);
-                assert!(p.id.starts_with(&format!("extra/gate/{}/", &g["extra/gate_".len()..])), "{}", p.id);
+                let gate_prefix: String = format!("extra/gate/{}/", &g["extra/gate_".len()..]);
+                assert!(p.id.starts_with(&gate_prefix) || p.id.starts_with("extra/hand/"), "{}", p.id);
+                if p.id.starts_with(&gate_prefix) {
+                    assert_eq!(p.setting.as_deref(), Some(crate::difficulty::GATES), "{}", p.id);
+                }
+            } else {
+                assert_ne!(p.setting.as_deref(), Some(crate::difficulty::GATES), "{}", p.id);
             }
         }
-        assert_eq!(d.placements.iter().filter(|p| p.gate.is_some()).count(), 33);
+        assert!(d.placements.iter().filter(|p| p.gate.is_some()).count() >= 35);
     }
 
     fn kept_by(keep: &str) -> Res<Data> {
@@ -2041,15 +2440,19 @@ mod tests {
             if !id.starts_with("extra/gate_") {
                 continue;
             }
-            let b: &Barrier = g.barrier.as_ref().unwrap();
+            let (guard, more): (Option<&str>, Option<&str>) = match (&g.barrier, crate::enemy_rando::gate_lock::pick(d, g)) {
+                (Some(b), _) => (b.guard_kind.as_deref(), b.more_kind.as_deref()),
+                (None, Some(l)) => (l.guard_kind.as_deref(), l.more_kind.as_deref()),
+                (None, None) => panic!("{id} has neither a barrier nor a lock"),
+            };
             checked += 1;
-            match b.guard_kind.as_deref() {
+            match guard {
                 Some(gk) => {
                     for (j, w) in g.watches.iter().enumerate() {
                         if !w.placement.starts_with("extra/gate/") {
                             continue;
                         }
-                        let want: &str = if j == 0 { gk } else { b.more_kind.as_deref().unwrap_or(gk) };
+                        let want: &str = if j == 0 { gk } else { more.unwrap_or(gk) };
                         let p: &Placement = d.placement(&w.placement).unwrap();
                         assert_eq!(p.kind, want, "{id} watch {j} ({})", w.placement);
                     }

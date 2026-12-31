@@ -2,7 +2,8 @@
 //! like the game's own card that names a place when Link walks into it.
 //!
 //! Link's scheduler graph (`AI/Player.scheduler.root.ainb`, the same file in the child, adult
-//! and base player packs) runs on every frame, so it watches the music. For each title the seed plays, a
+//! and base player packs in the game, though the enemy spawn combo edits only the child and adult
+//! copies) runs on every frame, so it watches the music. For each title the seed plays, a
 //! bool selector reads whether any area music event playing that title is active
 //! (`QuerySoundIsActiveBgm`). When one starts, its branch waits a little, so the place card
 //! goes first, then asks for the small location card (`OneShotRequestOpenLocationUI`) of a
@@ -30,7 +31,7 @@ use crate::sarc::{self, Entry};
 use crate::zs;
 
 pub const SCHEDULER: &str = "AI/Player.scheduler.root.ainb";
-/// Every pack holding the scheduler graph; the copies must stay the same, so all are edited.
+/// Every pack holding the scheduler graph; all are edited, each copy on top of what it holds.
 pub const PACKS: [&str; 3] = ["Pack/Actor/Player_Adult.pack.zs", "Pack/Actor/Player_Base.pack.zs", "Pack/Actor/Player_Child.pack.zs"];
 pub const TABLE: &str = "RSDB/Location.Product.111.rstbl.byml.zs";
 pub const TEXT: &str = "LocationMsg/Location.msbt";
@@ -243,6 +244,28 @@ pub fn graft(raw: &[u8], cs: &[Card]) -> Res<Vec<u8>> {
     a.write()
 }
 
+/// The player packs' scheduler graphs (in `PACKS` order) with the cards added to each. The game
+/// ships one graph in all three packs, but earlier stages of a seed may graft into some copies
+/// only: the enemy spawn combo edits the child and adult copies and leaves the base one as the
+/// game's. So each different copy gets the cards on top of what it holds, and copies that were
+/// the same stay the same.
+pub fn graft_each(olds: &[Vec<u8>], cs: &[Card]) -> Res<Vec<Vec<u8>>> {
+    let mut done: Vec<(&[u8], Vec<u8>)> = Vec::new();
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    for old in olds {
+        let new: Vec<u8> = match done.iter().find(|d| d.0 == old.as_slice()) {
+            Some(d) => d.1.clone(),
+            None => {
+                let g: Vec<u8> = graft(old, cs)?;
+                done.push((old, g.clone()));
+                g
+            }
+        };
+        out.push(new);
+    }
+    Ok(out)
+}
+
 fn row_id(name: &str) -> String {
     format!("Work/Location/{name}.game__location__Location.gyml")
 }
@@ -303,22 +326,19 @@ pub fn apply(mod_root: &P, romfs: &P, heard: &[Heard]) -> Res<Vec<String>> {
         Ok(b) if !b.is_empty() => Rst::parse(&rf.zs.decompress(&b)?)?,
         _ => rsizetable::load(&mut rf)?,
     };
-    // The packs hold the same graph, so all get the same new one and its size row grows once.
-    let mut graph: Option<(Vec<u8>, Vec<u8>)> = None;
+    let mut packs: Vec<(&str, Vec<u8>, Vec<u8>, Vec<Entry>)> = Vec::new();
+    let mut olds: Vec<Vec<u8>> = Vec::new();
     for rel in PACKS {
         let (z, raw) = read(mod_root, &mut rf, rel)?;
-        let mut es: Vec<Entry> = sarc::parse(&raw)?;
-        let old: Vec<u8> = sarc::get(&es, SCHEDULER).ok_or_else(|| E::Msg(format!("song card: {rel} has no scheduler graph")))?.data.clone();
-        let new: Vec<u8> = match &graph {
-            Some((was, g)) if *was == old => g.clone(),
-            Some(_) => return Err(E::Format("song card: the player packs hold different scheduler graphs")),
-            None => {
-                let g: Vec<u8> = graft(&old, &cs)?;
-                t.grow(SCHEDULER, old.len() as u64, g.len() as u64, MARGIN)?;
-                graph = Some((old, g.clone()));
-                g
-            }
-        };
+        let es: Vec<Entry> = sarc::parse(&raw)?;
+        olds.push(sarc::get(&es, SCHEDULER).ok_or_else(|| E::Msg(format!("song card: {rel} has no scheduler graph")))?.data.clone());
+        packs.push((rel, z, raw, es));
+    }
+    let news: Vec<Vec<u8>> = graft_each(&olds, &cs)?;
+    // One size row serves every copy, so it grows to fit the biggest.
+    let most = |gs: &[Vec<u8>]| gs.iter().map(|g| g.len() as u64).max().unwrap_or(0);
+    t.grow(SCHEDULER, most(&olds), most(&news), MARGIN)?;
+    for ((rel, z, raw, mut es), new) in packs.into_iter().zip(news) {
         sarc::set(&mut es, SCHEDULER, new);
         let out: Vec<u8> = sarc::write(&es)?;
         t.grow(rel, raw.len() as u64, out.len() as u64, MARGIN)?;
@@ -346,7 +366,11 @@ pub fn apply(mod_root: &P, romfs: &P, heard: &[Heard]) -> Res<Vec<String>> {
 
 /// The cosmetics, then the song card when it is asked for.
 pub fn cosmetics(mod_root: &P, romfs: &P, c: &Cosmetics) -> Res<Vec<String>> {
+    let new_year: bool = crate::new_year::built(mod_root, romfs)?;
     let (mut notes, heard): (Vec<String>, Vec<Heard>) = cosmetic::apply_heard(mod_root, romfs, c)?;
+    if new_year {
+        crate::new_year::keep_boom(mod_root, romfs)?;
+    }
     if c.now_playing {
         notes.extend(apply(mod_root, romfs, &heard)?);
     }
@@ -539,6 +563,50 @@ mod tests {
             assert!(now as usize >= g, "the scheduler graph's own size row");
         }
         assert!(apply(&d, &root_dir, &heard).is_err(), "a seed that already has the cards is refused");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Seed qcxtx8qjrc33 failed with "the player packs hold different scheduler graphs": the
+    /// enemy spawn combo had grafted into the child and adult copies of the graph, not the base one.
+    #[test]
+    fn a_real_seed_with_the_spawn_combo_gets_the_cards_on_every_copy() {
+        let Some(mut rf) = real() else {
+            return;
+        };
+        let root_dir: PB = ootrr_game::test_romfs::path();
+        let d: PB = std::env::temp_dir().join(format!("ootrr_now_playing_spawn_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let outs: Vec<crate::staging::Out> = crate::difficulty::spawn::stage(&mut rf, &none).unwrap();
+        let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+        for o in &outs {
+            crate::staging::grow_out(&mut rf, &mut t, o).unwrap();
+            write(&d, &o.path, &o.z).unwrap();
+        }
+        write(&d, rsizetable::TABLE_PATH, &t.to_zs().unwrap()).unwrap();
+        let graph_in = |rf: &mut Romfs, z: &[u8]| -> Vec<u8> { sarc::get(&sarc::parse(&rf.zs.decompress(z).unwrap()).unwrap(), SCHEDULER).unwrap().data.clone() };
+        let olds: Vec<Vec<u8>> = PACKS
+            .iter()
+            .map(|rel| {
+                let z: Vec<u8> = read(&d, &mut rf, rel).unwrap().0;
+                graph_in(&mut rf, &z)
+            })
+            .collect();
+        assert!(olds.iter().any(|g| *g != olds[0]), "the spawn combo leaves the player packs' graphs different");
+
+        let cs: Vec<Card> = cards(&[h("BGM_KokiriForest", "Goron City")]);
+        let heard: Vec<Heard> = vec![h("BGM_KokiriForest", "Goron City")];
+        apply(&d, &root_dir, &heard).unwrap();
+        let t: Rst = Rst::parse(&rf.zs.decompress(&fs::read(d.join("romfs").join(rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        for (rel, old) in PACKS.iter().zip(&olds) {
+            let z: Vec<u8> = fs::read(d.join("romfs").join(rel)).unwrap();
+            let new: Vec<u8> = graph_in(&mut rf, &z);
+            assert_eq!(new, graft(old, &cs).unwrap(), "{rel}: the cards go on top of the copy it held");
+            let a: Ainb = Ainb::parse(&new).unwrap();
+            assert!(!a.find_els(ACTIVE).is_empty(), "{rel} watches the music");
+            assert_eq!(a.find_els(crate::difficulty::spawn::CREATE).is_empty(), *rel == "Pack/Actor/Player_Base.pack.zs", "{rel} keeps the spawn combo it had, the base copy had none");
+            assert!(t.get(SCHEDULER).unwrap() as usize >= new.len(), "{rel}: the scheduler graph's size row");
+        }
         let _ = fs::remove_dir_all(&d);
     }
 

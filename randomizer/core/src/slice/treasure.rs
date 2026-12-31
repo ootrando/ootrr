@@ -18,7 +18,7 @@ pub const VIEW: &str = "DropViewActor";
 
 pub const VANILLA: &str = "Obj_Heart_Piece";
 
-pub const NOTE: &str = "The Treasure Chest Game reward is shuffled. The first win gives the shuffled item once (its chest stays open) and every later win gives the vanilla red rupee. An upgrade there gives the tier fixed for it in the spoiler. Bombs, arrows or seeds there give rupees to a player without their bag, as in any chest.";
+pub const NOTE: &str = "The Treasure Chest Game reward is shuffled. The first win gives the shuffled item once (its chest stays open) and every later win gives the vanilla red rupee. An upgrade there gives the next tier the player lacks. Bombs, arrows or seeds there give rupees to a player without their bag, as in any chest.";
 
 pub const REPEAT_OPEN: &str = "IsEnableRepeatOpen";
 
@@ -132,8 +132,36 @@ fn guard_entry_name(actor: &str) -> String {
     format!("{ENTRY}_AmmoGuard_{actor}")
 }
 
+/// The event the first reward chest starts when it holds an upgrade: a copy of the prize event
+/// whose entry asks which tier the player lacks (crate::progressive::wrap_entry) and then runs the
+/// prize entry with it, so the game still ends as cleared.
+pub fn chain_event(family: &str) -> String {
+    format!("OOTRR_TCG_Prog_{family}")
+}
+
+fn chain_entry_name(family: &str) -> String {
+    format!("{ENTRY}_Prog_{family}")
+}
+
+pub fn chain_flow(b: &mut Bf, family: &str) -> Res<()> {
+    let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(Error::Format("treasure: the prize flow is missing"))?;
+    crate::progressive::wrap_entry(f, &chain_entry_name(family), ENTRY, family)
+}
+
+pub fn stage_chain(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, family: &str) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, FLOW, |b| chain_flow(b, family))?;
+    stage_rows(rf, late, work, &chain_event(family), &chain_entry_name(family))
+}
+
+pub fn route_chain(y: &mut Byml, family: &str) -> Res<usize> {
+    route_to(y, chain_event(family))
+}
+
 pub fn route_guard(y: &mut Byml, actor: &str) -> Res<usize> {
-    let want: String = guard_event(actor);
+    route_to(y, guard_event(actor))
+}
+
+fn route_to(y: &mut Byml, want: String) -> Res<usize> {
     let Some(list) = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()) else {
         return Ok(0);
     };
@@ -160,17 +188,17 @@ pub fn guard_flow(b: &mut Bf, actor: &str, bag: crate::bombchu_bag::Bag) -> Res<
     crate::progressive::guard_entry(f, &guard_entry_name(actor), ENTRY, actor, bag)
 }
 
-pub fn guard_rows(y: &mut Byml, actor: &str, analyzed: bool) -> Res<usize> {
-    let entry: Option<String> = if analyzed { None } else { Some(guard_entry_name(actor)) };
-    crate::progressive::add_rows(y, EVENT, &[(guard_event(actor), entry)])
-}
 
 pub fn stage_guard(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, actor: &str, bag: crate::bombchu_bag::Bag) -> Res<()> {
     crate::story_skip::stage_late(rf, late, work, FLOW, |b| guard_flow(b, actor, bag))?;
+    stage_rows(rf, late, work, &guard_event(actor), &guard_entry_name(actor))
+}
+
+fn stage_rows(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path, event: &str, entry: &str) -> Res<()> {
     for (table, analyzed) in [(crate::progressive::SETTING_TABLE, false), (crate::progressive::ANALYZED_TABLE, true)] {
         crate::story_skip::stage_late_file(rf, late, work, table, |raw: &[u8]| {
             let mut y: Byml = Byml::parse(raw)?;
-            guard_rows(&mut y, actor, analyzed)?;
+            crate::progressive::add_rows(&mut y, EVENT, &[(event.to_string(), (!analyzed).then(|| entry.to_string()))])?;
             y.write()
         })?;
     }
@@ -340,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn an_upgrade_on_the_reward_drops_its_fixed_tier_and_keeps_the_clear_event() {
+    fn an_upgrade_on_the_reward_asks_for_the_next_tier_and_still_clears_the_game() {
         const WATER: &str = "Water Temple Longshot Chest";
         let d: Data = Data::load().unwrap();
         let go = |x: &str| GenOpts { plando: vec![crate::slice::plando::parse(x).unwrap()], ..GenOpts::default() };
@@ -350,17 +378,51 @@ mod tests {
         assert_eq!(g.seed_file.placements[LOC], "Progressive Hookshot");
         assert!(crate::slice::tier_order::fixed_spot(&d, LOC));
         let order: crate::slice::tier_order::Verdict = crate::slice::tier_order::fixed_actors(&d, &g.seed_file).unwrap();
-        let tier: &String = order.assign.get(LOC).unwrap();
-        assert!(["Item_Hookshot", "Item_Longshot"].contains(&tier.as_str()), "{tier}");
+        assert!(!order.assign.contains_key(LOC), "{order:?}");
         let built: Data = with(Data::load().unwrap(), true);
         let mut only: crate::settings::seed::SeedFile = g.seed_file.clone();
         only.placements.retain(|l, _| l == LOC || l == WATER);
         let (ts, _, _) = crate::slice::chest_targets::targets_with(&built, &only, false, &order.assign, &crate::pickup_persist::Extra::default()).unwrap();
         let t: &Target = ts.iter().find(|t| t.name == LOC).unwrap_or_else(|| panic!("{:?}", ts.iter().map(|t| &t.name).collect::<Vec<_>>()));
-        assert_eq!(&t.new_actor, tier);
-        assert!(t.family.is_none(), "the chain would replace the clear event");
+        assert_eq!(t.family, Some("Hookshot"));
+        assert!(["Item_Hookshot", "Item_Longshot"].contains(&t.new_actor.as_str()), "{}", t.new_actor);
         let h: Generated = generate_data(&d, &on(), "p", &go(&format!("{LOC}=Megaton Hammer"))).unwrap();
         assert_eq!(h.seed_file.placements[LOC], "Megaton Hammer");
+    }
+
+    #[test]
+    fn the_prize_chain_runs_the_prize_entry_with_the_first_tier_the_player_lacks() {
+        use crate::bfevfl::{Kind, Val};
+        let Some(root) = real() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{FLOW}.bfevfl.zs")).unwrap();
+        for (family, tiers) in crate::progressive::FAMILIES.iter().copied() {
+            let mut b: Bf = Bf::parse(&raw).unwrap();
+            chain_flow(&mut b, family).unwrap();
+            let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+            let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
+            let main: u16 = f.entries.iter().find(|e| e.name == chain_entry_name(family)).unwrap().main;
+            let owners: &[&str] = crate::progressive::owners(family).unwrap();
+            for held in 0..=tiers.len() {
+                let mut at: u16 = main;
+                let form: String = loop {
+                    match &f.events[usize::from(at)].kind {
+                        Kind::Switch { cases, params: Some(c), .. } => {
+                            let Some(Val::Str(asked)) = c.get("ActorName") else { panic!("{family}: {c:?}") };
+                            let owned: bool = owners[..held].contains(&asked.as_str());
+                            at = cases.iter().find(|c| c.val == u32::from(!owned)).unwrap().ev;
+                        }
+                        Kind::Sub { entry, params: Some(c), .. } => {
+                            assert_eq!(entry, ENTRY);
+                            let Some(Val::Str(x)) = c.get("ContentName") else { panic!("{family}: {c:?}") };
+                            break x.clone();
+                        }
+                        k => panic!("{family}: {k:?}"),
+                    }
+                };
+                assert_eq!(form, crate::ocarina_hold::chest_form(tiers[held.min(tiers.len() - 1)]), "{family} holding {held}");
+            }
+        }
     }
 
     #[test]

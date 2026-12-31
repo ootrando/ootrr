@@ -1,3 +1,4 @@
+use std::collections::BTreeMap as BM;
 use std::path::PathBuf as PB;
 
 use super::volvagia_die as vd;
@@ -6,6 +7,8 @@ pub use crate::custom_enemies::pack::{actor_file, pack_of, table_file};
 use crate::custom_enemies::pack::{self, current, work};
 use crate::cow_clone::rows::heap;
 use crate::difficulty::ambush::{actor, fresh, vec3};
+use crate::difficulty::extras::ROOM;
+use crate::difficulty::hazard_data::{self, Hazard, HazardKind, Selection};
 use crate::difficulty::respawn;
 use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
@@ -49,25 +52,6 @@ pub const WAIT: &str = "IsWaitForSignal";
 pub const BEATEN: &str = "HavePlayedEvent.Dm_FireTemple_BossOut";
 pub const PRESENCE: &str = "Presence";
 pub const NOTE: &str = "Volvagia roams Hyrule Field: as an adult, a copy of Volvagia under its own actor name flies over the open middle of Hyrule Field, coming out of the ground and diving back in at eight spots around one point, and breathes fire at you. It has no boss music, no intro scene and no death scene: beating it drops a purple rupee (50 rupees) as she dives underground and hides, and changes no story flag. A beaten one is never written down, so she returns the next time the field loads, and stops appearing once you have beaten the real Volvagia in the Fire Temple (the flag that the Fire Temple victory scene has played). The Fire Temple fight is unchanged.";
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Arena {
-    pub name: &'static str,
-    pub file: &'static str,
-    pub at: [f32; 3],
-}
-
-pub const TEST: Arena = Arena { name: "ruined Market plaza (test only)", file: "Banc/Market/Market_Adult_Static.bcett.byml.zs", at: [-1.9, 100.07, 12.4] };
-pub const FIELD: Arena = Arena { name: "adult Hyrule Field", file: "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs", at: [-36.0, 148.2, 120.0] };
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Shape {
-    pub arena: Arena,
-    pub lift: f32,
-    pub scale: f32,
-}
-
-pub const SHAPE: Shape = Shape { arena: FIELD, lift: 0.0, scale: 1.0 };
 
 pub fn boss_file(name: &str) -> String {
     format!("Game/DungeonBossCommonParam/{name}.game__enemy__DungeonBossCommonParam.bgyml")
@@ -301,24 +285,40 @@ pub fn presence() -> Node {
     Node::Map(vec![("FlagName".to_string(), Node::Str(BEATEN.to_string())), ("IsCheckLazy".to_string(), Node::Bool(false)), ("IsNegation".to_string(), Node::Bool(true))])
 }
 
-pub fn place(y: &mut Byml, r: &Ring, s: &Shape, raws: &[&[u8]]) -> Res<Vec<u64>> {
+pub fn place_hazard(y: &mut Byml, r: &Ring, h: &Hazard, map: &str, raws: &[&[u8]]) -> Res<Vec<u64>> {
+    let HazardKind::RoamingVolvagia { center: c, scale, lift } = h.kind else {
+        return Err(E::Format("volvagia roams: expected roaming_volvagia hazard"));
+    };
     let mut taken: Vec<u64> = Vec::new();
-    let seed: String = format!("{SEED} {}", s.arena.file);
+    for a in y.root.get("Actors").and_then(|a| a.as_arr()).unwrap_or(&[]) {
+        taken.extend(hash_of(a));
+    }
+    let file: String = h.banc_file(map, "Static");
+    let seed: String = format!("{SEED} {file} {}", h.id);
     let body: u64 = next(raws, &mut taken, &format!("{seed} body"));
-    let c: [f32; 3] = s.arena.at;
     let mut nodes: Vec<Node> = Vec::new();
     let mut links: Vec<Node> = Vec::new();
     let mut all: Vec<u64> = vec![body];
     for (name, off) in &r.points {
-        let h: u64 = next(raws, &mut taken, &format!("{seed} {name}"));
-        let at: [f32; 3] = [c[0] + off[0] * s.scale, c[1] + s.lift, c[2] + off[2] * s.scale];
-        let mut a: Node = actor(ANCHOR, h, at, [0.0; 3]);
+        let ah: u64 = next(raws, &mut taken, &format!("{seed} {name}"));
+        let at: [f32; 3] = [c[0] + off[0] * scale, c[1] + lift, c[2] + off[2] * scale];
+        let mut a: Node = actor(ANCHOR, ah, at, [0.0; 3]);
         a.remove("Rotate");
+        if let Some(rm) = h.room {
+            let mut adyn: Node = Node::Map(Vec::new());
+            adyn.set(ROOM, Node::I32(rm));
+            a.set("Dynamic", adyn);
+        }
         nodes.push(a);
-        links.push(link(body, h, name));
-        all.push(h);
+        links.push(link(body, ah, name));
+        all.push(ah);
     }
-    let mut b: Node = actor(CLASS, body, [c[0] + r.start[0] * s.scale, c[1] + s.lift, c[2] + r.start[2] * s.scale], [0.0; 3]);
+    let mut b: Node = actor(CLASS, body, [c[0] + r.start[0] * scale, c[1] + lift, c[2] + r.start[2] * scale], [0.0; 3]);
+    if let Some(rm) = h.room {
+        let mut bdyn: Node = Node::Map(Vec::new());
+        bdyn.set(ROOM, Node::I32(rm));
+        b.set("Dynamic", bdyn);
+    }
     b.set(PRESENCE, presence());
     b.set("Links", Node::Arr(links));
     let acts: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("volvagia roams: the map has no actor list"))?;
@@ -327,7 +327,7 @@ pub fn place(y: &mut Byml, r: &Ring, s: &Shape, raws: &[&[u8]]) -> Res<Vec<u64>>
     all.sort();
     for g in GROUPS {
         if let Some(l) = y.root.get_mut(g).and_then(|a| a.as_arr_mut()) {
-            l.push(Node::Arr(all.iter().map(|h| Node::U64(*h)).collect()));
+            l.push(Node::Arr(all.iter().map(|x| Node::U64(*x)).collect()));
         }
     }
     Ok(all)
@@ -340,7 +340,24 @@ pub struct Made {
     pub lines: Vec<String>,
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, s: &Shape) -> Res<Made> {
+pub fn stage_selection(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, sel: &Selection) -> Res<Made> {
+    let entries: Vec<&Hazard> = sel.hazards.iter().filter(|h| matches!(h.kind, HazardKind::RoamingVolvagia { .. })).collect();
+    if entries.is_empty() {
+        return Ok(Made::default());
+    }
+    let mut pack_scale: Option<f32> = None;
+    for h in &entries {
+        if let HazardKind::RoamingVolvagia { scale, .. } = h.kind {
+            match pack_scale {
+                None => pack_scale = Some(scale),
+                Some(first) if (scale - first).abs() > 1e-4 => {
+                    return Err(E::Msg(format!("volvagia roams: selected roaming_volvagia entries have mismatched scales ({first} vs {scale})")));
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    let pack_scale: f32 = pack_scale.ok_or(E::Format("volvagia roams: no roaming_volvagia scale"))?;
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("volvagia roams: the game already ships {CLASS}")));
@@ -349,7 +366,7 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let es: Vec<Entry> = build(&base, s.scale)?;
+    let es: Vec<Entry> = build(&base, pack_scale)?;
     let raw: Vec<u8> = sarc::write(&es)?;
     let near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
     for p in own() {
@@ -380,15 +397,26 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, 
     m.sizes.push((death_table(), file_size(rst, &peers, &death_table(), dt.len())?));
     m.outs.push(Out { path: death_table(), old: 0, new: dt.len(), z: dt });
     let r: Ring = ring(&rf.read_byml(STAGE)?)?;
-    let (mraw, mid): (Vec<u8>, u32) = current(rf, have, s.arena.file)?;
-    let dynamic: String = s.arena.file.replace("_Static.", "_Dynamic.");
-    let land: Vec<u8> = current(rf, have, &dynamic).map(|x| x.0).unwrap_or_default();
-    let mut y: Byml = Byml::parse(&mraw)?;
-    let placed: Vec<u64> = place(&mut y, &r, s, &[&mraw, &land])?;
-    let mout: Vec<u8> = y.write()?;
-    m.outs.push(Out { path: s.arena.file.to_string(), z: zs::compress_raw(&mout, Some(mid))?, old: mraw.len(), new: mout.len() });
     m.lines.push(format!("{CLASS}: new actor class, pack {} bytes with {} files ({} of its own) and its own death table, not placed once {BEATEN} is set", raw.len(), es.len(), own().len()));
-    m.lines.push(format!("{}: {CLASS} and {} anchors placed around {:?}, lift {}, scale {} (actor {})", s.arena.file, placed.len() - 1, s.arena.at, s.lift, s.scale, placed.first().map(|h| h.to_string()).unwrap_or_default()));
+    let mut by_file: BM<String, Vec<(&Hazard, &str)>> = BM::new();
+    for h in &entries {
+        for map in &h.maps {
+            by_file.entry(h.banc_file(map, "Static")).or_default().push((h, map.as_str()));
+        }
+    }
+    for (file, list) in by_file {
+        let (mraw, mid): (Vec<u8>, u32) = current(rf, have, &file)?;
+        let dynamic: String = file.replace("_Static.", "_Dynamic.");
+        let land: Vec<u8> = current(rf, have, &dynamic).map(|x| x.0).unwrap_or_default();
+        let mut y: Byml = Byml::parse(&mraw)?;
+        for (h, map) in list {
+            let HazardKind::RoamingVolvagia { center, scale, lift } = h.kind else { continue };
+            let placed: Vec<u64> = place_hazard(&mut y, &r, h, map, &[&mraw, &land])?;
+            m.lines.push(format!("{file}: {CLASS} ({}) and {} anchors placed around {center:?}, lift {lift}, scale {scale} (actor {})", h.id, placed.len() - 1, placed.first().map(|x| x.to_string()).unwrap_or_default()));
+        }
+        let mout: Vec<u8> = y.write()?;
+        m.outs.push(Out { path: file, z: zs::compress_raw(&mout, Some(mid))?, old: mraw.len(), new: mout.len() });
+    }
     Ok(m)
 }
 
@@ -404,17 +432,33 @@ pub fn sized(rf: &mut Romfs, t: &mut Rst, m: &Made) -> Res<usize> {
     Ok(n)
 }
 
-pub fn sources(s: &Shape) -> Vec<String> {
-    vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), respawn::file(DEATH_TABLE_PARENT), STAGE.to_string(), s.arena.file.to_string()]
+pub fn sources() -> Vec<String> {
+    let mut out: Vec<String> = vec![pack_of(BASE), ACTOR_INFO.to_string(), GAME_ACTOR_INFO.to_string(), TAG.to_string(), respawn::file(DEATH_TABLE_BASE), respawn::file(DEATH_TABLE_PARENT), STAGE.to_string()];
+    if let Ok(d) = hazard_data::data() {
+        for h in &d.hazards {
+            if matches!(h.kind, HazardKind::RoamingVolvagia { .. }) {
+                for m in &h.maps {
+                    let f: String = h.banc_file(m, "Static");
+                    if !out.contains(&f) {
+                        out.push(f);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<(usize, Vec<String>)> {
+pub fn write_selection(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, sel: &Selection) -> Res<(usize, Vec<String>)> {
+    if !sel.has_roaming_volvagia() {
+        return Ok((0, Vec::new()));
+    }
     let root: PB = pk.work.join("romfs");
     if rst.is_none() {
         *rst = Some(rsizetable::load(rf)?);
     }
     let t: &mut Rst = rst.as_mut().ok_or(E::Format("volvagia roams: no size table"))?;
-    let m: Made = crate::staging::with_staged(&root, |have| stage(rf, have, t, &SHAPE))?;
+    let m: Made = crate::staging::with_staged(&root, |have| stage_selection(rf, have, t, sel))?;
     for o in &m.outs {
         pk.write_romfs(&o.path, &o.z)?;
     }
@@ -446,9 +490,19 @@ mod tests {
         c.as_str().unwrap_or("").to_string()
     }
 
+    fn field_hazard() -> Hazard {
+        hazard_data::data().unwrap().hazards.iter().find(|h| matches!(h.kind, HazardKind::RoamingVolvagia { .. })).unwrap().clone()
+    }
+
+    fn one_sel(h: Hazard) -> Selection {
+        Selection { pct: 100, total: 1, hazards: vec![h], dmt_boulders: false }
+    }
+
     #[test]
     fn the_shipped_shape_is_the_field_unlifted_and_unscaled() {
-        assert_eq!(SHAPE, Shape { arena: FIELD, lift: 0.0, scale: 1.0 });
+        let fh: Hazard = field_hazard();
+        assert_eq!(fh.maps, vec!["HyruleField_Adult".to_string()]);
+        assert_eq!(fh.kind, HazardKind::RoamingVolvagia { center: [-36.0, 148.2, 120.0], scale: 1.0, lift: 0.0 });
         assert_eq!(work("Actor/X.engine__actor__ActorParam.bgyml"), "Work/Actor/X.engine__actor__ActorParam.gyml");
         assert_eq!(own().len(), 9);
         assert!(death_table().ends_with("_game__death__DeathReasonProcedures.pp__CombinationDataTableData.bgyml") && death_table().contains(CLASS));
@@ -459,8 +513,7 @@ mod tests {
         assert!(!NOTE.contains("red rupee") && !NOTE.contains("planned") && !NOTE.contains(';') && !NOTE.contains('\u{2014}'));
         assert!(NOTE.contains("purple rupee") && NOTE.contains("50 rupees"));
         assert!(CLASS.len() <= BASE.len() && !CLASS.starts_with(BASE));
-        assert!(sources(&SHAPE).contains(&respawn::file(DEATH_TABLE_PARENT)));
-        assert_eq!(TEST.file.replace("_Static.", "_Dynamic."), "Banc/Market/Market_Adult_Dynamic.bcett.byml.zs");
+        assert!(sources().contains(&respawn::file(DEATH_TABLE_PARENT)));
     }
 
     #[test]
@@ -578,13 +631,48 @@ mod tests {
     fn each_stage_places_one_volvagia_with_its_own_anchors_and_sizes_every_new_file() {
         let Some(r) = root() else { return };
         let none = |_: &str| -> Option<Vec<u8>> { None };
-        for (arena, lift, scale) in [(TEST, 0.0, 1.0), (FIELD, 12.0, 2.0)] {
+        let cases: Vec<(Hazard, &str, [f32; 3], f32, f32)> = vec![
+            (
+                Hazard {
+                    id: "market_test_volvagia".to_string(),
+                    maps: vec!["Market_Adult".to_string()],
+                    dir: Some("Market".to_string()),
+                    room: None,
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    playtest: None,
+                    kind: HazardKind::RoamingVolvagia { center: [-1.9, 100.07, 12.4], scale: 1.0, lift: 0.0 },
+                },
+                "Banc/Market/Market_Adult_Static.bcett.byml.zs",
+                [-1.9, 100.07, 12.4],
+                0.0,
+                1.0,
+            ),
+            (
+                Hazard {
+                    id: "hf_scaled_volvagia".to_string(),
+                    maps: vec!["HyruleField_Adult".to_string()],
+                    dir: Some("HyruleField".to_string()),
+                    room: None,
+                    can_be_used: true,
+                    cannot_be_used_reason: None,
+                    note: None,
+                    playtest: None,
+                    kind: HazardKind::RoamingVolvagia { center: [-36.0, 148.2, 120.0], scale: 2.0, lift: 12.0 },
+                },
+                "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs",
+                [-36.0, 148.2, 120.0],
+                12.0,
+                2.0,
+            ),
+        ];
+        for (h, file, at, lift, scale) in cases {
             let mut rf: Romfs = Romfs::open(&r).unwrap();
             let t: Rst = rsizetable::load(&mut rf).unwrap();
-            let sh: Shape = Shape { arena, lift, scale };
-            let m: Made = stage(&mut rf, &none, &t, &sh).unwrap();
+            let m: Made = stage_selection(&mut rf, &none, &t, &one_sel(h)).unwrap();
             let paths: Vec<&str> = m.outs.iter().map(|o| o.path.as_str()).collect();
-            assert_eq!(paths, vec![pack_of(CLASS).as_str(), ACTOR_INFO, GAME_ACTOR_INFO, TAG, death_table().as_str(), arena.file]);
+            assert_eq!(paths, vec![pack_of(CLASS).as_str(), ACTOR_INFO, GAME_ACTOR_INFO, TAG, death_table().as_str(), file]);
             assert_eq!(m.sizes.len(), 11);
             for (p, sz) in &m.sizes {
                 assert!(*sz > 0 && t.get(p).is_none(), "{p}");
@@ -596,9 +684,9 @@ mod tests {
             let info_out: Byml = Byml::parse(&rf.zs.decompress(&a_out.z).unwrap()).unwrap();
             let info_plain: Byml = rf.read_byml(ACTOR_INFO).unwrap();
             assert!(rows::own_heap(&info_out, CLASS).unwrap() >= rows::own_heap(&info_plain, BASE).unwrap() + vd::HEAP_ROOM);
-            let o: &Out = m.outs.iter().find(|o| o.path == arena.file).unwrap();
+            let o: &Out = m.outs.iter().find(|o| o.path == file).unwrap();
             let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-            let old: Byml = rf.read_byml(arena.file).unwrap();
+            let old: Byml = rf.read_byml(file).unwrap();
             let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
             assert_eq!(acts.len(), old.root.get("Actors").unwrap().as_arr().unwrap().len() + 10);
             let b: Vec<&Node> = acts.iter().filter(|a| text(a, "Gyaml") == CLASS).collect();
@@ -618,8 +706,8 @@ mod tests {
                 let a: &Node = acts.iter().find(|a| hash_of(a) == dst(l)).unwrap();
                 assert_eq!(text(a, "Gyaml"), ANCHOR);
                 let p: [f32; 3] = vec3(a, "Translate").unwrap();
-                assert!((p[1] - arena.at[1] - lift).abs() < 0.01);
-                far = far.max(((p[0] - arena.at[0]).powi(2) + (p[2] - arena.at[2]).powi(2)).sqrt());
+                assert!((p[1] - at[1] - lift).abs() < 0.01);
+                far = far.max(((p[0] - at[0]).powi(2) + (p[2] - at[2]).powi(2)).sqrt());
             }
             assert!(far > 10.0 * scale && far < 16.0 * scale, "{far}");
             let mut hs: Vec<u64> = acts.iter().filter_map(hash_of).collect();
@@ -639,11 +727,13 @@ mod tests {
 
     #[test]
     fn the_field_spot_is_adult_only_flat_open_ground_far_from_the_other_features() {
-        assert!(FIELD.file.contains("HyruleField_Adult") && !FIELD.file.contains("Child"));
+        let fh: Hazard = field_hazard();
+        let file: String = fh.banc_file(&fh.maps[0], "Static");
+        assert!(file.contains("HyruleField_Adult") && !file.contains("Child"));
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let g: crate::difficulty::ground::Ground = crate::difficulty::ground::load(&mut rf, "HyruleField_Adult").unwrap().unwrap();
-        let c: [f32; 3] = FIELD.at;
+        let HazardKind::RoamingVolvagia { center: c, .. } = fh.kind else { panic!() };
         let (y, _): (f32, u32) = g.floor_near(c[0], c[1], c[2], 1.0, 1.0).unwrap();
         assert!((y - c[1]).abs() < 0.5, "{y}");
         assert!(g.clear(c) >= 12.0);
@@ -688,7 +778,7 @@ mod tests {
         let staged: Out = outs.into_iter().find(|x| x.path == pack_of(BASE)).unwrap();
         let t: Rst = rsizetable::load(&mut rf).unwrap();
         let have = |p: &str| -> Option<Vec<u8>> { if p == pack_of(BASE) { Some(staged.z.clone()) } else { None } };
-        let m: Made = stage(&mut rf, &have, &t, &Shape { arena: FIELD, lift: 0.0, scale: 1.0 }).unwrap();
+        let m: Made = stage_selection(&mut rf, &have, &t, &one_sel(field_hazard())).unwrap();
         let clone: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
         let plain: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap();
         let life: String = format!("{}Enemy_DungeonBoss_Volvagia{}", crate::difficulty::stats::LIFE_DIR, crate::difficulty::stats::LIFE_EXT);
@@ -799,7 +889,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let t: Rst = rsizetable::load(&mut rf).unwrap();
-        let m: Made = stage(&mut rf, &none, &t, &Shape { arena: FIELD, lift: 0.0, scale: 1.0 }).unwrap();
+        let m: Made = stage_selection(&mut rf, &none, &t, &one_sel(field_hazard())).unwrap();
         assert!(rf.read(&death_table()).is_err());
         let o: &Out = m.outs.iter().find(|o| o.path == death_table()).unwrap();
         assert!(t.get(&o.path).is_none());
@@ -817,9 +907,53 @@ mod tests {
         assert_eq!(again, o.z);
         let d: crate::slice::data::Data = crate::slice::data::Data::load().unwrap();
         let req: Vec<String> = crate::required::list(&d);
-        for p in sources(&SHAPE) {
+        for p in sources() {
             assert!(rf.has(&p).unwrap(), "{p}");
             assert!(req.contains(&p), "{p}");
         }
+    }
+
+    #[test]
+    fn stage_selection_uses_exact_scale_below_one_and_rejects_mismatched_scales() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let none = |_: &str| -> Option<Vec<u8>> { None };
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let half: Hazard = Hazard {
+            id: "hf_half_volvagia".to_string(),
+            maps: vec!["HyruleField_Adult".to_string()],
+            dir: Some("HyruleField".to_string()),
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: HazardKind::RoamingVolvagia { center: [-36.0, 148.2, 120.0], scale: 0.5, lift: 0.0 },
+        };
+        let m: Made = stage_selection(&mut rf, &none, &t, &one_sel(half.clone())).unwrap();
+        let pk: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs[0].z).unwrap()).unwrap();
+        let base: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap();
+        let w: Byml = y(&pk, &volvagia_file(CLASS));
+        let wo: Byml = y(&base, &volvagia_file(BASE));
+        for k in WIDE {
+            match (w.root.get(k), wo.root.get(k)) {
+                (Some(Node::F32(a)), Some(Node::F32(b))) => assert!((*a - *b * 0.5).abs() < 1e-4, "{k}: {a} vs {}", *b * 0.5),
+                _ => panic!("{k}"),
+            }
+        }
+        let other: Hazard = Hazard {
+            id: "market_double_volvagia".to_string(),
+            maps: vec!["Market_Adult".to_string()],
+            dir: Some("Market".to_string()),
+            room: None,
+            can_be_used: true,
+            cannot_be_used_reason: None,
+            note: None,
+            playtest: None,
+            kind: HazardKind::RoamingVolvagia { center: [-1.9, 100.07, 12.4], scale: 2.0, lift: 0.0 },
+        };
+        let mixed: Selection = Selection { pct: 100, total: 2, hazards: vec![half, other], dmt_boulders: false };
+        let err: String = stage_selection(&mut rf, &none, &t, &mixed).unwrap_err().to_string();
+        assert!(err.contains("mismatched scales"), "{err}");
     }
 }

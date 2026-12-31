@@ -5,6 +5,7 @@ use crate::difficulty::enemy_bound::Row;
 use crate::enemy_rando::data as ed;
 use crate::enemy_souls::souls::FLAG_PREFIX as FP;
 use crate::error::{Error as E, Res};
+use crate::gates as gs;
 use crate::gerudo_card::{bool_node, multi_node};
 use crate::qol::Have;
 use crate::romfs::Romfs;
@@ -22,40 +23,17 @@ pub struct Entry {
     pub entry_inst: Option<&'static str>,
 }
 
-pub const DOORS: &[Entry] = &[
-    Entry { gate: "FireTemple/FireTemple_Level_Room_15_Prefab_e334", module: "FireTemple_Level_Room_15_Prefab_e334", entry_inst: None },
-    Entry { gate: "ForestTemple/ForestTemple_Level_Room_06_Prefab_61dc", module: "ForestTemple_Level_Room_06_Prefab_61dc", entry_inst: None },
-    Entry { gate: "ForestTemple/ForestTemple_Level_Room_06_Prefab_6b8c", module: "ForestTemple_Level_Room_06_Prefab_6b8c", entry_inst: None },
-    Entry { gate: "ForestTemple/ForestTemple_Level_Room_13_Prefab_48cb", module: "ForestTemple_Level_Room_13_Prefab_48cb", entry_inst: None },
-    Entry { gate: "ForestTemple/ForestTemple_Level_Room_16_Prefab_90d8", module: "ForestTemple_Level_Room_16_Prefab_90d8", entry_inst: None },
-    Entry { gate: "ForestTemple/ForestTemple_Level_Room_18_Prefab_d8e6", module: "ForestTemple_Level_Room_18_Prefab_d8e6", entry_inst: None },
-    Entry { gate: "IceCavern/IceCavern_Level_Room_04_Prefab_2b51", module: "IceCavern_Level_Room_04_Prefab_2b51", entry_inst: None },
-    Entry { gate: "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_09_Prefab_32ab", module: "InsideJabuJabuBelly_Level_Room_09_Prefab_32ab", entry_inst: None },
-    Entry { gate: "InsideJabuJabuBelly/InsideJabuJabuBelly_Level_Room_12_Prefab_1d03", module: "InsideJabuJabuBelly_Level_Room_12_Prefab_1d03", entry_inst: None },
-    Entry { gate: "ShadowTemple/ShadowTemple_Level_Room_B1F_C_Prefab_95d1", module: "ShadowTemple_Level_Room_B1F_C_Prefab_95d1", entry_inst: None },
-    Entry { gate: "ShadowTemple/ShadowTemple_Level_Room_B1F_D_Prefab_8ce8", module: "ShadowTemple_Level_Room_B1F_D_Prefab_8ce8", entry_inst: None },
-    Entry { gate: "ShadowTemple/ShadowTemple_Level_Room_B2F_B_Prefab_3238", module: "ShadowTemple_Level_Room_B2F_B_Prefab_3238", entry_inst: None },
-    Entry { gate: "ShadowTemple/ShadowTemple_Level_Room_B3FB4F_L_Prefab_96ae", module: "ShadowTemple_Level_Room_B3FB4F_L_Prefab_96ae", entry_inst: None },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_23_Prefab_b55c", module: "SpiritTemple_Level_Room_23_Prefab_b55c", entry_inst: None },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_34_Prefab_90de", module: "SpiritTemple_Level_Room_34_Prefab_90de", entry_inst: None },
-    Entry { gate: "DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", module: "Gimmick_DodongoCavern_MiddleBoss02_6dee", entry_inst: Some("DungeonSwitchShutterLargeWithLockSet_5539_4b8b") },
-    Entry { gate: "DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807", module: "Gimmick_DodongoCavern_MiddleBoss01_2807", entry_inst: Some("DungeonSwitchShutterLargeWithLockSet_5539_d7f7") },
-    Entry { gate: "FireTemple/FireTemple_Level_Room_03_Prefab_df07", module: "FireTemple_Level_Room_03_Prefab_df07", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_c262") },
-    Entry { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b", module: "GerudoTrainingGround_Level_Room_01_Prefab_dd8b", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_98a7") },
-    Entry { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136", module: "GerudoTrainingGround_Level_Room_05_Prefab_0136", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_9009") },
-    Entry { gate: "GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4", module: "GerudoTrainingGround_Level_Room_07_Prefab_13f4", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_9d29") },
-    Entry { gate: "Graveyard_Child/RoyalFamilyTomb_Common_eea8", module: "RoyalFamilyTomb_Common_eea8", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_f9fd") },
-    Entry { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_12_Prefab_6f15", module: "InsideGanonCastle_Level_Room_12_Prefab_6f15", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_51d5") },
-    Entry { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed", module: "InsideGanonCastle_Level_Room_20_Prefab_d2ed", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_7b13") },
-    Entry { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8", module: "InsideGanonCastle_Level_Room_22_Prefab_f5f8", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_81d8") },
-    Entry { gate: "InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", module: "InsideGanonCastle_Level_Room_24_Prefab_6066", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_fec5") },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258", module: "SpiritTemple_Level_Room_02_Prefab_7258", entry_inst: Some("DungeonSwitchShutterLargeWithLockSet_5539_7907") },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c", module: "SpiritTemple_Level_Room_12_Prefab_036c", entry_inst: Some("DungeonSwitchShutterLargeWithChainLockSet_WithLockSet_3b76_739b") },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277", module: "SpiritTemple_Level_Room_22_01_Prefab_7277", entry_inst: Some("DungeonSwitchShutterLargeWithLockSet_5539_3f39") },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804", module: "SpiritTemple_Level_Room_25_Prefab_1804", entry_inst: Some("DungeonSwitchShutterLargeWithLockSet_5539_bff2") },
-    Entry { gate: "SpiritTemple/SpiritTemple_Level_Room_33_Prefab_b8ec", module: "SpiritTemple_Level_Room_33_Prefab_b8ec", entry_inst: Some("DungeonSwitchShutterBossWithChainLockSet_15e6_a5ae") },
-    Entry { gate: "WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd", module: "WaterTemple_Level_Room_22_Prefab_84cd", entry_inst: Some("DungeonSwitchShutterWithLockSet_3b94_eb26") },
-];
+pub fn doors() -> Res<Vec<Entry>> {
+    Ok(gs::all()?
+        .iter()
+        .flat_map(|(id, g)| {
+            g.souls.iter().filter_map(move |s| match s {
+                ed::Souls::Entry { module, instance } => Some(Entry { gate: id.as_str(), module: module.as_str(), entry_inst: instance.as_deref() }),
+                ed::Souls::Exit { .. } => None,
+            })
+        })
+        .collect())
+}
 
 pub fn souls_of(d: &ed::Data, rows: &[Row], gate: &str) -> Vec<String> {
     let Some(g) = d.gates.get(gate) else {
@@ -151,7 +129,7 @@ pub fn wire(a: &mut Ainb, e: &Entry, souls: &[String]) -> Res<usize> {
 pub fn stage(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row]) -> Res<(Vec<Out>, usize)> {
     let mut outs: Vec<Out> = Vec::new();
     let mut doors: usize = 0;
-    for e in DOORS {
+    for e in &self::doors()? {
         let souls: Vec<String> = souls_of(d, rows, e.gate);
         if souls.is_empty() {
             continue;
@@ -187,6 +165,18 @@ mod tests {
     }
 
     #[test]
+    fn the_gate_rows_name_32_entry_doors_one_per_gate_and_module() {
+        let all: Vec<Entry> = super::doors().unwrap();
+        let gates: Set<&str> = all.iter().map(|e| e.gate).collect();
+        let modules: Set<&str> = all.iter().map(|e| e.module).collect();
+        let named: usize = all.iter().filter(|e| e.entry_inst.is_some()).count();
+        assert_eq!((all.len(), gates.len(), modules.len(), named), (32, 32, 32, 17));
+        let moved: Vec<(&str, &str)> = all.iter().filter(|e| !e.gate.ends_with(&format!("/{}", e.module))).map(|e| (e.gate, e.module)).collect();
+        assert_eq!(moved, vec![("DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", "Gimmick_DodongoCavern_MiddleBoss02_6dee")]);
+        assert!(all.iter().all(|e| ed::data().unwrap().gates.get(e.gate).is_some_and(|g| g.by_enemies())));
+    }
+
+    #[test]
     fn all_32_entry_shutters_wire_and_pass_audit() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
@@ -197,7 +187,7 @@ mod tests {
         let rows: Vec<Row> = enemy_bound::bound(d, true, &[], &[]);
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let (outs, doors): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows).unwrap();
-        let expected: usize = DOORS.iter().filter(|e| !souls_of(d, &rows, e.gate).is_empty()).count();
+        let expected: usize = super::doors().unwrap().iter().filter(|e| !souls_of(d, &rows, e.gate).is_empty()).count();
         assert!(expected >= 29, "expected at least 29 bound entry shutters, got {expected}");
         assert_eq!(doors, expected);
         assert_eq!(outs.len(), expected);

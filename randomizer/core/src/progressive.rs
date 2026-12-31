@@ -345,6 +345,25 @@ pub(crate) fn chain(f: &mut Flow, a: u16, q: u16, family: &str, o: &[&str], give
     root.ok_or(Error::Format("progressive: a family needs at least two tiers"))
 }
 
+/// A new entry `name` that runs the entry `inner` of the same flow with the tier of `family` the
+/// player lacks as its ContentName.
+pub fn wrap_entry(f: &mut Flow, name: &str, inner: &str, family: &str) -> Res<()> {
+    if f.entries.iter().any(|e| e.name == name) {
+        return Ok(());
+    }
+    let pad: u16 = f.entries.iter().find(|e| e.name == inner).map(|e| e.pad).ok_or_else(|| Error::Msg(format!("progressive: the flow has no {inner} entry")))?;
+    let mut subs: Vec<u16> = Vec::new();
+    for x in tiers(family)? {
+        let form: String = crate::ocarina_hold::chest_form(x);
+        let next: u16 = if form == *x { NONE } else { crate::ocarina_hold::after(f, x, NONE)? };
+        subs.push(push(f, Kind::Sub { next, params: Some(Cont { items: vec![("ContentName".to_string(), Val::Str(form))] }), flow: String::new(), entry: inner.to_string() })?);
+    }
+    let root: Kind = chain_to(f, family, &subs)?;
+    let main: u16 = push(f, root)?;
+    f.entries.push(Entry { name: name.to_string(), subs, vars: Vec::new(), main, pad });
+    Ok(())
+}
+
 fn next_of(k: &Kind) -> Option<u16> {
     match k {
         Kind::Action { next, .. } | Kind::Sub { next, .. } => Some(*next),

@@ -278,6 +278,11 @@ impl Setting {
         self
     }
 
+    pub fn step(mut self, step: i64) -> Setting {
+        self.step = step;
+        self
+    }
+
     pub fn multiplier(mut self, step: i64, times: i64) -> Setting {
         self.step = step;
         self.times = times;

@@ -857,7 +857,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(r).unwrap();
         let cs: Vec<Choice> = vec![Choice { location: loc.to_string(), item: item.to_string() }];
         let mut st = crate::flow_locations::stage_merged(&mut rf, &d, &cs, &[], &[], &BM::new(), &FlowOpts { untested: true, ..FlowOpts::default() }).unwrap();
-        crate::scrubs_b::shared_ammo(&mut rf, &mut st.files, crate::bombchu_bag::Bag::One).unwrap();
+        crate::scrubs_b::shared_sale(&mut rf, None, &mut st.files, crate::bombchu_bag::Bag::One).unwrap();
         let mut out: HM<String, Flow> = HM::new();
         for f in &st.files {
             let mut b: Bf = Bf::parse(&rf.zs.decompress(&f.z).unwrap()).unwrap();

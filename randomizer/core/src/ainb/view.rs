@@ -88,6 +88,17 @@ impl Ainb {
         Ok(())
     }
 
+    pub fn set_in_link(&mut self, k: usize, g: usize, src: i16, plug: i16) -> Res<()> {
+        if k >= 5 {
+            return Err(Error::Format("ainb: bad input kind"));
+        }
+        let o: usize = g * INSZ[k] + 4;
+        let d: &mut [u8] = self.ins[k].get_mut(o..o + 4).ok_or(Error::Format("ainb: input out of range"))?;
+        d[0..2].copy_from_slice(&src.to_le_bytes());
+        d[2..4].copy_from_slice(&plug.to_le_bytes());
+        Ok(())
+    }
+
     pub fn prop_name(&self, k: usize, g: usize) -> Option<&str> {
         let e: &[u8] = self.props[k].get(g * PSZ[k]..(g + 1) * PSZ[k])?;
         Some(self.s(rd32(e, 0)))

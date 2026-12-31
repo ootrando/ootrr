@@ -51,9 +51,12 @@
         {"kind": "bool", "name": "GerudoFortress_DestroyGerudoThief_Npc_Hylia_015_Adult", "value": true},
         {"kind": "bool", "name": "GerudoFortress_IsAfterHelpCarpenter_Npc_Hylia_013_Adult", "value": true},
         {"kind": "bool", "name": "GerudoFortress_IsAfterHelpCarpenter_Npc_Hylia_014_Adult", "value": true},
-        {"kind": "bool", "name": "GerudoFortress_IsAfterHelpCarpenter_Npc_Hylia_015_Adult", "value": true}
+        {"kind": "bool", "name": "GerudoFortress_IsAfterHelpCarpenter_Npc_Hylia_015_Adult", "value": true},
+        {"kind": "bool", "name": "IsGet_SmallKey_GerudoFortress.SmallKey01", "value": true},
+        {"kind": "bool", "name": "IsGet_SmallKey_GerudoFortress.SmallKey02", "value": true},
+        {"kind": "bool", "name": "IsGet_SmallKey_GerudoFortress.SmallKey03", "value": true}
       ],
-      "note": "Tested in game. Three carpenters start free and the last one still needs rescuing. The guard gives the Membership Card check when the last carpenter is freed; it holds the card unless the card is shuffled."
+      "note": "Tested in game. Three carpenters start free and the last one still needs rescuing. Their three jail keys start collected, so no key lies in the freed cells and no freed cell can replay its rescue. The guard gives the Membership Card check when the last carpenter is freed; it holds the card unless the card is shuffled."
     },
     {
       "setting": "gerudo_fortress",

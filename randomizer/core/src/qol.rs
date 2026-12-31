@@ -6,6 +6,7 @@ pub mod dampe_dig;
 pub mod dampe_race;
 pub mod fishing;
 pub mod gear_cycle;
+pub mod item_button;
 pub mod hook_probe;
 pub mod low_health;
 pub mod night_skulls;

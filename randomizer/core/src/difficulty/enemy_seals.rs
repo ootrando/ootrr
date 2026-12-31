@@ -16,6 +16,7 @@ use crate::enemy_souls::souls::SOULS;
 use crate::error::{Error as E, Res};
 use crate::flags::hash_name;
 use crate::flow_locations::dict_id;
+use crate::gates::{self as gs, build::map_file};
 use crate::msbt::{self, Msbt};
 use crate::placement::hash_of;
 use crate::progressive::ANALYZED_TABLE;
@@ -53,47 +54,25 @@ pub fn pack_peer(path: &str) -> Option<String> {
     (path == SOUL_CHECK_PACK).then(|| CHECK_PACK.to_string())
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ExitDoor {
     pub gate: &'static str,
-    pub banc: &'static str,
+    pub banc: String,
     pub door_hash: u64,
     pub counter_kind: Option<&'static str>,
 }
 
-const fn door(gate: &'static str, banc: &'static str, door_hash: u64) -> ExitDoor {
-    ExitDoor { gate, banc, door_hash, counter_kind: None }
+pub fn exit_doors() -> Res<Vec<ExitDoor>> {
+    Ok(gs::all()?
+        .iter()
+        .flat_map(|(id, g)| {
+            g.souls.iter().filter_map(move |s| match s {
+                ed::Souls::Exit { scene, hash, counter } => Some(ExitDoor { gate: id.as_str(), banc: map_file(scene, "Static"), door_hash: *hash, counter_kind: counter.as_deref() }),
+                ed::Souls::Entry { .. } => None,
+            })
+        })
+        .collect())
 }
-
-const fn counter(gate: &'static str, banc: &'static str, door_hash: u64, kind: &'static str) -> ExitDoor {
-    ExitDoor { gate, banc, door_hash, counter_kind: Some(kind) }
-}
-
-pub const EXIT_DOORS: &[ExitDoor] = &[
-    door("DodongoCavern/DodongoCavern_Level_Room_16_Prefab_e9f3", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 0x24b4e7f12fdc85b9),
-    door("DodongoCavern/Gimmick_DodongoCavern_MiddleBoss01_2807", "Banc/DodongoCavern/DodongoCavern_Static.bcett.byml.zs", 0x82ac27fbbee32010),
-    door("FireTemple/FireTemple_Level_Room_03_Prefab_df07", "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", 0xca5e6b1da4e60c25),
-    door("FireTemple/FireTemple_Level_Room_24_Prefab_44c0", "Banc/FireTemple/FireTemple_Static.bcett.byml.zs", 0x7b5387070c1558d9),
-    door("GerudoTrainingGround/GerudoTrainingGround_Level_Room_01_Prefab_dd8b", "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", 0x3d1cb27e222f718f),
-    door("GerudoTrainingGround/GerudoTrainingGround_Level_Room_05_Prefab_0136", "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", 0x275ae2e367ff11cb),
-    door("GerudoTrainingGround/GerudoTrainingGround_Level_Room_07_Prefab_13f4", "Banc/GerudoTrainingGround/GerudoTrainingGround_Static.bcett.byml.zs", 0x81a1d9ffbda3f27c),
-    door("Graveyard_Child/RoyalFamilyTomb_Common_eea8", "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", 0x1bdd9050f374513c),
-    door("Graveyard_Adult/RoyalFamilyTomb_Common_eea8", "Banc/Graveyard/Graveyard_Adult_Static.bcett.byml.zs", 0x1bdd9050f374513c),
-    counter("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Banc/IceCavern/IceCavern_Static.bcett.byml.zs", 0xc151edf5986cb613, "Obj_EnemyCounter_A_06"),
-    door("InsideGanonCastle/InsideGanonCastle_Level_Room_12_Prefab_6f15", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0xf033c5914840b411),
-    door("InsideGanonCastle/InsideGanonCastle_Level_Room_20_Prefab_d2ed", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0x5a8782c0c36fbe3f),
-    door("InsideGanonCastle/InsideGanonCastle_Level_Room_22_Prefab_f5f8", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0x08bb8c87d69a8e72),
-    door("InsideGanonCastle/InsideGanonCastle_Level_Room_24_Prefab_6066", "Banc/InsideGanonCastle/InsideGanonCastle_Static.bcett.byml.zs", 0x07c0b9a5cf27e735),
-    counter("SacredForestMeadow_Child/Gimmick_DefeatEnemy_Open_03_c235", "Banc/SacredForestMeadow/SacredForestMeadow_Child_Static.bcett.byml.zs", 0x387acb0477ac9bfc, "Obj_EnemyCounter_A_08"),
-    counter("ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3", "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", 0x926f5664820ffa4f, "Obj_EnemyCounter_A_01"),
-    door("ShadowTemple/ShadowTemple_Level_Room_B3FB4F_H_Prefab_2671", "Banc/ShadowTemple/ShadowTemple_Static.bcett.byml.zs", 0xaa0bbd8292e4a414),
-    door("SpiritTemple/SpiritTemple_Level_Room_02_Prefab_7258", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0xc25dbbf3c9610e75),
-    door("SpiritTemple/SpiritTemple_Level_Room_12_Prefab_036c", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x0ea74ac11d2228b2),
-    door("SpiritTemple/SpiritTemple_Level_Room_22_01_Prefab_7277", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x3d42a4f286bc8590),
-    door("SpiritTemple/SpiritTemple_Level_Room_25_Prefab_1804", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x0d296c61afbe0299),
-    door("SpiritTemple/SpiritTemple_Level_Room_33_Prefab_b8ec", "Banc/SpiritTemple/SpiritTemple_Static.bcett.byml.zs", 0x68d180a86175b46b),
-    door("WaterTemple/WaterTemple_Level_Room_22_Prefab_84cd", "Banc/WaterTemple/WaterTemple_Static.bcett.byml.zs", 0x0bc8590b77cbd3bd),
-];
 
 fn shown_of(soul: &str) -> String {
     let raw: String = SOULS.iter().find(|s| s.name == soul).map(|s| s.shown()).unwrap_or_else(|| soul.replace('_', " "));
@@ -413,16 +392,24 @@ struct Prompt {
 
 fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mode) -> Vec<String> {
     let gid: String = format!("extra/gate_{:02}", g.id);
-    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.is_gate && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
+    let traced: bool = d.gates.get(&gid).is_some_and(|x| x.by_enemies() && x.opens.as_ref().is_some_and(|o| !(o.locations.is_empty() && o.exits.is_empty() && o.entries.is_empty())));
     if !traced {
         return Vec::new();
     }
     let by_id: std::collections::HashMap<&str, &Row> = rows.iter().filter(|r| matches!(r.verdict, Verdict::Bound(_))).map(|r| (r.id.as_str(), r)).collect();
     let mut out: Set<String> = Set::new();
-    let mut j: usize = 0;
-    while let Some(r) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
-        out.extend(r.souls(d));
-        j += 1;
+    if g.spot_ids.is_empty() {
+        let mut j: usize = 0;
+        while let Some(r) = by_id.get(format!("extra/gate/{:02}/{j}", g.id).as_str()) {
+            out.extend(r.souls(d));
+            j += 1;
+        }
+    } else {
+        for sid in &g.spot_ids {
+            if let Some(r) = by_id.get(sid.as_str()) {
+                out.extend(r.souls(d));
+            }
+        }
     }
     if out.is_empty() {
         for s in souls_of(d, rows, &gid) {
@@ -439,10 +426,10 @@ fn gate_souls(d: &ed::Data, rows: &[Row], g: &Gate, mode: crate::enemy_souls::Mo
         }
     }
     if out.is_empty() {
-        for kind in [g.new_kind, g.more_kind].into_iter().filter(|k| !k.is_empty()) {
+        for kind in [g.new_kind.as_str(), g.more_kind.as_str()].into_iter().chain(g.spot_kinds.iter().map(String::as_str)).filter(|k| !k.is_empty()) {
             if let Some(k) = d.kind(kind).filter(|k| !k.soul_exempt) {
                 if mode.regional() {
-                    if let Some(s) = crate::enemy_souls::souls::region_for_map(g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
+                    if let Some(s) = crate::enemy_souls::souls::region_for_map(&g.map).and_then(|b| b.flag.strip_prefix(crate::enemy_souls::souls::FLAG_PREFIX)) {
                         out.insert(s.to_string());
                     }
                 } else if let Some(s) = &k.soul {
@@ -470,13 +457,14 @@ pub fn stage_mode(rf: &mut Romfs, have: Have, d: &ed::Data, rows: &[Row], active
         let (pos, yaw): ([f32; 3], f32) = door_prompt_pos(m, g.spot, 0.8);
         by_banc.entry(path).or_default().push(Prompt { seed_id: format!("gate_{:02}", g.id), pos, yaw, souls });
     }
+    let exits: Vec<ExitDoor> = exit_doors()?;
     let mut door_prompts: Tree<String, Vec<(&ExitDoor, Vec<String>)>> = Tree::new();
-    for edoor in EXIT_DOORS {
+    for edoor in &exits {
         let souls: Vec<String> = souls_of(d, rows, edoor.gate);
         if souls.is_empty() {
             continue;
         }
-        let Some(banc) = find_banc(rf, have, edoor.banc) else {
+        let Some(banc) = find_banc(rf, have, &edoor.banc) else {
             continue;
         };
         door_prompts.entry(banc).or_default().push((edoor, souls));
@@ -638,19 +626,72 @@ mod tests {
     #[test]
     fn gate_souls_respects_regional_mode_on_swapped_fallback_and_skips_exempt() {
         let d: &ed::Data = ed::data().unwrap();
-        let mut g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
-        g20.new_kind = "Enemy_Stalfos";
+        let mut g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
+        g20.spot_kinds.clear();
+        g20.new_kind = "Enemy_Stalfos".to_string();
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Enemies), vec!["Stalfos".to_string()]);
         assert_eq!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional), vec!["Region_HField".to_string()]);
-        g20.new_kind = "Enemy_DekuScrub";
+        g20.new_kind = "Enemy_DekuScrub".to_string();
         assert!(gate_souls(d, &[], &g20, crate::enemy_souls::Mode::Regional).is_empty());
+    }
+
+    #[test]
+    fn feat_gate_souls_reads_mixed_hand_and_gate_spot_ids() {
+        let d: &ed::Data = ed::data().unwrap();
+        let g: &Gate = gates::all().iter().find(|g| g.spot_ids.iter().any(|s| s.starts_with("extra/gate/")) && g.spot_ids.iter().any(|s| s.starts_with("extra/hand/"))).unwrap();
+        let gate_spot: &String = g.spot_ids.iter().find(|s| s.starts_with("extra/gate/")).unwrap();
+        let hand_spot: &String = g.spot_ids.iter().find(|s| s.starts_with("extra/hand/")).unwrap();
+        let rows: Vec<Row> = vec![
+            Row { id: gate_spot.clone(), kind: "Enemy_Stalfos".to_string(), verdict: Verdict::Bound("Stalfos".to_string()) },
+            Row { id: hand_spot.clone(), kind: "Enemy_Beamos".to_string(), verdict: Verdict::Bound("Beamos".to_string()) },
+        ];
+        assert_eq!(gate_souls(d, &rows, g, crate::enemy_souls::Mode::Enemies), vec!["Beamos".to_string(), "Stalfos".to_string()]);
+    }
+
+    const TOMB_DOOR: u64 = 0x1bdd9050f374513c;
+
+    #[test]
+    fn the_gate_rows_name_22_exit_doors_3_of_them_counter_walls() {
+        let all: Vec<ExitDoor> = exit_doors().unwrap();
+        let gates: Set<&str> = all.iter().map(|e| e.gate).collect();
+        let hashes: Set<u64> = all.iter().map(|e| e.door_hash).collect();
+        assert_eq!((all.len(), gates.len(), hashes.len()), (22, 22, 22));
+        let counters: Vec<(&str, &str)> = all.iter().filter_map(|e| e.counter_kind.map(|k| (e.gate, k))).collect();
+        assert_eq!(
+            counters,
+            vec![
+                ("IceCavern/IceCavern_Level_Room_01_Prefab_38f7", "Obj_EnemyCounter_A_06"),
+                ("SacredForestMeadow_Child/Gimmick_DefeatEnemy_Open_03_c235", "Obj_EnemyCounter_A_08"),
+                ("ShadowTemple/ShadowTemple_Level_Room_B3FB4F_F_Prefab_6cf3", "Obj_EnemyCounter_A_01"),
+            ]
+        );
+        assert!(counters.iter().all(|(_, k)| gates::soul_barrier_of(k).is_some()));
+        let tomb: &ExitDoor = all.iter().find(|e| e.door_hash == TOMB_DOOR).unwrap();
+        assert_eq!((tomb.gate, tomb.banc.as_str()), ("Graveyard_Child/RoyalFamilyTomb_Common_eea8", "Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs"));
+        assert!(all.iter().all(|e| e.banc.starts_with("Banc/") && e.banc.ends_with("_Static.bcett.byml.zs") && !e.gate.starts_with("Graveyard_Adult/")));
+    }
+
+    #[test]
+    fn the_adult_tomb_banc_has_no_door_with_the_child_tomb_exit_hash() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        for (banc, want) in [("Banc/Graveyard/Graveyard_Adult_Static.bcett.byml.zs", false), ("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", true)] {
+            let zs_b: Vec<u8> = rf.read(banc).unwrap();
+            let y: Byml = Byml::parse(&rf.zs.decompress(&zs_b).unwrap()).unwrap();
+            let has: bool = y.root.get("Actors").and_then(Node::as_arr).unwrap().iter().any(|a| hash_of(a) == Some(TOMB_DOOR));
+            assert_eq!(has, want, "{banc}");
+        }
     }
 
     #[test]
     fn feat_with_souls_by_enemy_a_big_octo_guard_seals_its_gate_with_the_octorok_soul_and_the_shabom_soul() {
         let d: &ed::Data = ed::data().unwrap();
-        let g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
-        let rows: Vec<Row> = vec![Row { id: "extra/gate/20/0".to_string(), kind: "Enemy_C_BigOcto".to_string(), verdict: Verdict::Bound("Octorok".to_string()) }];
+        let g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
+        let spot_id: String = g20.spot_ids.first().cloned().unwrap_or_else(|| "extra/gate/20/0".to_string());
+        let rows: Vec<Row> = vec![Row { id: spot_id, kind: "Enemy_C_BigOcto".to_string(), verdict: Verdict::Bound("Octorok".to_string()) }];
         assert_eq!(gate_souls(d, &rows, &g20, crate::enemy_souls::Mode::Enemies), vec!["Octorok".to_string(), "Shabom".to_string()]);
     }
 
@@ -682,7 +723,7 @@ mod tests {
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let d: &ed::Data = ed::data().unwrap();
         let rows: Vec<Row> = enemy_bound::bound(d, true, &[], &[]);
-        let g20: Gate = *gates::all().iter().find(|g| g.id == 20).unwrap();
+        let g20: Gate = gates::all().iter().find(|g| g.id == 20).unwrap().clone();
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let (outs, placed): (Vec<Out>, usize) = stage(&mut rf, &none, d, &rows, &[g20]).unwrap();
         assert!(placed >= 15, "placed={placed}");

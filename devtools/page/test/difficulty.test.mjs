@@ -726,17 +726,17 @@ test("data.js keeps enemy_rando_difficulty un-gated, hands groups to RomFS, open
   await onCtx.win.DataStudio.open("gates");
   assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="gates"]').classList.contains("on"), true);
   assert.equal(onCtx.dataDom.status.textContent, "2 gates");
-  assert.match(textOf(onCtx.dataDom.goalbar), /Custom \(1\).*Vanilla \(1\).*Held \(1\)/);
+  assert.match(textOf(onCtx.dataDom.goalbar), /Custom \(1\).*Vanilla \(1\).*Not used \(1\)/);
   assert.match(textOf(onCtx.dataDom.table), /Gate \(ID \/ Name\).*Walls \/ Zone.*Deku Gate/);
   await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=gates&scope=custom"));
   assert.equal(onCtx.dataDom.status.textContent, "1 gate");
-  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&gtype=custom");
 
   assert.equal(onCtx.dom.doc.querySelector('#dt-subtabs button[data-sub="groups"]'), null);
   await onCtx.win.DataStudio.open("groups", "Deku");
   await onCtx.win.DataStudio.applyHash(new URLSearchParams("sub=groups&scope=enemies"));
   assert.deepEqual(romfsCalls, [{ sub: "groups", filter: "Deku" }, { sub: "groups", filter: undefined }]);
-  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&scope=custom");
+  assert.equal(onCtx.win.DataStudio.getHashParams(), "sub=gates&gtype=custom");
   assert.equal(onCtx.dataDom.status.textContent, "1 gate");
   assert.doesNotMatch(textOf(onCtx.dataDom.table), /Room1Logic/);
 
@@ -921,23 +921,31 @@ test("Placements sub-tab renders canonical Swappable Placements Goal progress ba
   assert.equal(rowCount(), 2);
   assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=remaining");
 
+  clickChip("In Goal (4)");
+  assert.equal(rowCount(), 4);
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements");
+
   clickChip("Untested (1)");
   assert.equal(rowCount(), 1);
-  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=rl_untested");
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&rl=untested");
 
   clickChip("Blocked (1)");
   assert.equal(rowCount(), 1);
-  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=rl_blocked");
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&rl=blocked");
 
-  clickChip("Auto (2)");
+  await win.DataStudio.applyHash(new URLSearchParams("sub=placements"));
+
+  clickChip("Auto (3)");
   assert.equal(rowCount(), 2);
-  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=sg_auto");
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&sg=auto_captured");
 
   clickChip("Needs Fix (1)");
   assert.equal(rowCount(), 1);
-  assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=sg_fix");
+  assert.equal(win.DataStudio.getHashParams(), "sub=placements&sg=needs_fix");
 
-  clickChip("Out of Scope (1)");
+  await win.DataStudio.applyHash(new URLSearchParams("sub=placements"));
+
+  clickChip("Out (1)");
   assert.equal(rowCount(), 1);
   assert.equal(win.DataStudio.getHashParams(), "sub=placements&goal=out");
 

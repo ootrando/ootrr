@@ -5,7 +5,7 @@ use crate::logic_items::ItemId;
 use crate::progressive::{needs_every_holder, owners, tiers, FAMILIES};
 use crate::search::{explore, Search};
 use crate::settings::seed::SeedFile;
-use crate::slice::data::Data;
+use crate::slice::data::{Data, State};
 use crate::slice::edit::is_sale;
 use crate::world::{LocId, Placement, World};
 
@@ -38,8 +38,25 @@ pub struct Verdict {
     pub at: Vec<String>,
 }
 
+/// Whether every other place that gives an upgrade of `f` asks for the next tier too: the seed
+/// fills it, or the build wraps what it keeps (an NPC's gift, or a chest: [`chained`]).
 pub fn covered(d: &Data, placed: &BM<String, String>, f: &str) -> bool {
-    !needs_every_holder(f) || d.holders(f).iter().all(|h| placed.contains_key(*h) || d.wrappable(h))
+    !needs_every_holder(f) || d.holders(f).iter().all(|h| placed.contains_key(*h) || d.wrappable(h) || chained(d, h))
+}
+
+/// Whether `loc` is a chest the build can put on the tier chain while the seed leaves it alone
+/// (slice::chest_targets::unshuffled_holders). A chest that kept its fixed tier could hand out one
+/// the player already owns.
+pub fn chained(d: &Data, loc: &str) -> bool {
+    loc != crate::slice::treasure::LOC && d.cat.by_name(loc).is_some_and(|l| l.kind == "chest") && (d.state_of(loc) == Some(State::Eligible) || d.event_ok(loc))
+}
+
+/// The upgrade families the seed places anywhere, or whose copies it took from their vanilla spot
+/// (another Archipelago player's world can hold them). Every unshuffled holder of one is wrapped
+/// too, also when all placed copies are pickups (crate::pickup_tiers).
+pub fn in_play(d: &Data, placed: &BM<String, String>) -> BS<&'static str> {
+    let taken = placed.keys().filter_map(|l| d.vanilla_of(l)).filter_map(|v| d.family(v));
+    placed.values().filter_map(|i| d.family(i)).chain(taken).filter(|f| covered(d, placed, f)).collect()
 }
 
 pub fn rank(f: &str, actor: &str) -> Option<usize> {
@@ -73,55 +90,36 @@ pub fn fixed_spot(d: &Data, loc: &str) -> bool {
 /// (`Flow`, the next tier at run time) or as one fixed tier, which the seed's reach order must
 /// then put in the right order. `placed` is every location the seed fills.
 pub fn give_of(d: &Data, placed: &BM<String, String>, loc: &str, item: &str, f: &str) -> Give {
-    give_and_wrap(d, placed, loc, item, f).0
-}
-
-/// [`give_of`], and whether the spot puts the family's tier wrapper in use.
-fn give_and_wrap(d: &Data, placed: &BM<String, String>, loc: &str, item: &str, f: &str) -> (Give, bool) {
     // A shelf deal of an upgrade names and gives the next tier at run time (shelf::hook), like
-    // a chest chain.
-    let shelf: bool = tiered_shelf(d, loc, item);
-    if shelf {
-        if covered(d, placed, f) { (Give::Flow, true) } else { (Give::Open, false) }
-    } else if fixed_spot(d, loc) {
-        (Give::Open, false)
-    } else if d.flow.by_name(loc).is_some_and(crate::scrubs_b::is_b) && !crate::scrubs_a::home(d, loc, item) {
-        // A menu scrub's sale entry asks the tier chain too (scrubs_b::flow::add).
-        if covered(d, placed, f) { (Give::Flow, true) } else { (Give::Open, false) }
-    } else if is_sale(d, loc) {
-        if crate::scrubs_a::home(d, loc, item) {
-            (native(d, f, loc), false)
-        } else if crate::scrubs_b::shares_sale(d, placed, loc) {
-            (Give::Open, false)
-        } else if d.flow_ok(loc) && covered(d, placed, f) {
-            (Give::Flow, true)
-        } else {
-            (Give::Open, false)
-        }
-    } else if covered(d, placed, f) {
-        (Give::Flow, true)
-    } else {
-        (Give::Open, false)
+    // a chest chain. So does the Treasure Chest Game's prize (treasure::chain_flow).
+    if fixed_spot(d, loc) && !tiered_shelf(d, loc, item) && loc != crate::slice::treasure::LOC {
+        return Give::Open;
     }
+    if is_sale(d, loc) && !d.flow.by_name(loc).is_some_and(crate::scrubs_b::is_b) {
+        if crate::scrubs_a::home(d, loc, item) {
+            return native(d, f, loc);
+        }
+        if !d.flow_ok(loc) && !d.song_ok(loc) {
+            return Give::Open;
+        }
+    }
+    if covered(d, placed, f) { Give::Flow } else { Give::Open }
 }
 
 pub fn slots(d: &Data, placed: &BM<String, String>) -> Vec<Slot> {
     let mut out: Vec<Slot> = Vec::new();
-    let mut used: BS<&'static str> = BS::new();
+    let used: BS<&'static str> = in_play(d, placed);
     for (loc, item) in placed {
         let Some(f) = d.family(item) else {
             continue;
         };
-        let (give, wraps): (Give, bool) = give_and_wrap(d, placed, loc, item, f);
-        if wraps {
-            used.insert(f);
-        }
+        let give: Give = give_of(d, placed, loc, item, f);
         out.push(Slot { loc: loc.clone(), item: item.clone(), family: f, give });
     }
     for (f, _) in FAMILIES.iter().copied() {
         let hs: BS<&str> = d.holders(f).into_iter().filter(|h| !placed.contains_key(*h)).collect();
         for h in hs {
-            let give: Give = if d.wrappable(h) && used.contains(f) { Give::Flow } else { native(d, f, h) };
+            let give: Give = if (d.wrappable(h) || chained(d, h)) && used.contains(f) { Give::Flow } else { native(d, f, h) };
             let item: String = d.vanilla_of(h).unwrap_or("").to_string();
             out.push(Slot { loc: h.to_string(), item, family: f, give });
         }
@@ -174,7 +172,7 @@ pub fn judge(d: &Data, w: &World, place: &Placement, placed: &BM<String, String>
         let name: &str = mine.iter().find(|s| s.give == Give::Open).map(|s| s.item.as_str()).unwrap_or("");
         let it: ItemId = w.item(name).ok_or_else(|| E::Msg(format!("{name} is not in the logic item list")))?;
         for s in mine.iter().filter(|s| s.give != Give::Flow) {
-            if s.give == Give::Open && crate::pickup_tiers::runtime(d, &s.loc, f) {
+            if s.give == Give::Open && crate::pickup_tiers::runtime(d, &s.loc) {
                 v.assign.insert(s.loc.clone(), crate::pickup_tiers::base(f)?.to_string());
                 continue;
             }
@@ -251,7 +249,7 @@ fn spheres(w: &World, place: &Placement) -> Vec<Option<usize>> {
 /// the k-th one shows tier k past the copies the player starts with. Found in that order, the
 /// model matches the item; the item granted is right either way.
 pub fn chest_views(d: &Data, seed: &SeedFile) -> Res<BM<String, String>> {
-    let chests: Vec<Slot> = slots(d, &seed.placements).into_iter().filter(|s| s.give == Give::Flow && seed.placements.contains_key(&s.loc) && !is_sale(d, &s.loc) && !fixed_spot(d, &s.loc)).collect();
+    let chests: Vec<Slot> = slots(d, &seed.placements).into_iter().filter(|s| s.give == Give::Flow && (seed.placements.contains_key(&s.loc) || chained(d, &s.loc)) && !is_sale(d, &s.loc) && (!fixed_spot(d, &s.loc) || s.loc == crate::slice::treasure::LOC)).collect();
     views(d, seed, chests)
 }
 
@@ -395,23 +393,40 @@ mod tests {
     }
 
     #[test]
-    fn an_uncovered_hookshot_copy_is_open_and_its_partner_chest_stays_fixed() {
+    fn an_upgrade_chest_the_seed_leaves_alone_gives_the_next_tier_like_the_placed_copies() {
         let d: Data = Data::load().unwrap();
-        let v: Vec<Slot> = slots(&d, &map(&[("KF Midos Top Left Chest", "Progressive Hookshot"), ("Graveyard Dampe Race Hookshot Chest", "Rupees (5)")]));
-        assert_eq!(give(&v, "KF Midos Top Left Chest"), Some(Give::Open));
-        assert_eq!(give(&v, "Water Temple Longshot Chest"), Some(Give::Fixed(1)));
-        let half: Vec<Slot> = slots(&d, &map(&[("KF Midos Top Left Chest", "Progressive Hookshot"), ("Water Temple Longshot Chest", "Rupees (5)")]));
-        assert_eq!(give(&half, "KF Midos Top Left Chest"), Some(Give::Open));
-        assert_eq!(give(&half, "Graveyard Dampe Race Hookshot Chest"), Some(Give::Fixed(0)));
-        let both: Vec<Slot> = slots(
-            &d,
-            &map(&[
-                ("KF Midos Top Left Chest", "Progressive Hookshot"),
-                ("Water Temple Longshot Chest", "Progressive Hookshot"),
-                ("Graveyard Dampe Race Hookshot Chest", "Rupees (5)"),
-            ]),
-        );
-        assert!(both.iter().filter(|s| s.family == "Hookshot").all(|s| s.give == Give::Flow), "{both:?}");
+        for (f, item, kept, taken) in [
+            ("Hookshot", "Progressive Hookshot", "Water Temple Longshot Chest", "Graveyard Dampe Race Hookshot Chest"),
+            ("Hookshot", "Progressive Hookshot", "Graveyard Dampe Race Hookshot Chest", "Water Temple Longshot Chest"),
+            ("Strength", "Progressive Strength Upgrade", "Spirit Temple Silver Gauntlets Chest", "GC Darunias Joy"),
+            ("BombBag", "Bomb Bag", "Dodongos Cavern Bomb Bag Chest", "KF Shop Right Side Bottom Left"),
+        ] {
+            // Placed in a chest, at a song, in the Treasure Chest Game or on the ground: the kept chest agrees.
+            for at in ["KF Midos Top Left Chest", "Song from Ocarina of Time", crate::slice::treasure::LOC, "KF Top of Sarias Recovery Heart 1"] {
+                let v: Vec<Slot> = slots(&d, &map(&[(at, item), (taken, "Rupees (5)")]));
+                assert_eq!(give(&v, kept), Some(Give::Flow), "{kept} with {item} at {at}");
+                let want: Give = if at == "KF Top of Sarias Recovery Heart 1" { Give::Open } else { Give::Flow };
+                assert_eq!(give(&v, at), Some(want), "{item} at {at}");
+                assert!(v.iter().filter(|s| s.family == f && s.loc != at).all(|s| s.give == Give::Flow), "{v:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_vanilla_upgrade_holder_can_ask_for_the_next_tier() {
+        let d: Data = Data::load().unwrap();
+        for (f, _) in FAMILIES.iter().copied().filter(|(f, _)| needs_every_holder(f)) {
+            assert!(covered(&d, &BM::new(), f), "{f}: {:?}", d.holders(f));
+        }
+    }
+
+    #[test]
+    fn a_family_whose_vanilla_copy_left_for_another_world_is_still_in_play() {
+        let d: Data = Data::load().unwrap();
+        let placed: BM<String, String> = map(&[("GC Darunias Joy", "Rupees (5)")]);
+        assert!(in_play(&d, &placed).contains("Strength"));
+        assert_eq!(give(&slots(&d, &placed), "Spirit Temple Silver Gauntlets Chest"), Some(Give::Flow));
+        assert!(!in_play(&d, &map(&[("KF Midos Top Left Chest", "Rupees (5)")])).contains("Strength"));
     }
 
     fn world_of(d: &Data, s: &Settings) -> (World, Placement) {
@@ -422,7 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn an_early_copy_gets_the_first_tier_and_the_water_chest_agrees() {
+    fn an_early_copy_fixes_no_tier_and_the_water_chest_agrees() {
         let d: Data = Data::load().unwrap();
         let s: Settings = with(&[("shuffle_chests", "overworld")]);
         let (w, mut place): (World, Placement) = world_of(&d, &s);
@@ -432,8 +447,8 @@ mod tests {
         place.put(w.loc("KF Midos Top Left Chest").unwrap(), hook);
         let placed: BM<String, String> = map(&[("KF Midos Top Left Chest", "Progressive Hookshot"), ("Graveyard Dampe Race Hookshot Chest", "Rupees (5)")]);
         let v: Verdict = judge(&d, &w, &place, &placed).unwrap();
-        assert!(v.bad.is_empty(), "{:?}", v.bad);
-        assert_eq!(v.assign.get("KF Midos Top Left Chest").map(|s| s.as_str()), Some("Item_Hookshot"));
+        assert!(v.bad.is_empty() && v.assign.is_empty(), "{v:?}");
+        assert_eq!(give(&slots(&d, &placed), "Water Temple Longshot Chest"), Some(Give::Flow));
         let n: Need = need(&w, &place, hook, w.loc("Water Temple Longshot Chest").unwrap());
         assert_eq!((n.held, n.tight), (1, true));
     }
@@ -495,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn an_early_longshot_beside_the_vanilla_dampe_hookshot_is_refused() {
+    fn an_early_copy_beside_the_vanilla_dampe_hookshot_is_accepted() {
         let d: Data = Data::load().unwrap();
         let s: Settings = with(&[("shuffle_chests", "dungeons")]);
         let (w, mut place): (World, Placement) = world_of(&d, &s);
@@ -505,12 +520,11 @@ mod tests {
         place.put(w.loc("Deku Tree Map Chest").unwrap(), hook);
         let placed: BM<String, String> = map(&[("Deku Tree Map Chest", "Progressive Hookshot"), ("Water Temple Longshot Chest", "Rupees (5)")]);
         let v: Verdict = judge(&d, &w, &place, &placed).unwrap();
-        assert_eq!(v.assign.get("Deku Tree Map Chest").map(|s| s.as_str()), Some("Item_Longshot"));
-        assert!(v.bad.iter().any(|b| b.starts_with("Graveyard Dampe Race Hookshot Chest")), "{:?}", v.bad);
-        assert!(v.bad.iter().any(|b| b.starts_with("Deku Tree Map Chest")), "{:?}", v.bad);
+        // Both chests ask for the next tier, so neither order gives a second Hookshot.
+        assert!(v.bad.is_empty() && v.assign.is_empty(), "{v:?}");
         let p: Plan = plan(&s).unwrap();
         let free: Vec<LocId> = crate::slice::pick::pick(&d, &w, &p).free;
-        assert!(!fits(&d, &w, &place, &free).unwrap());
+        assert!(fits(&d, &w, &place, &free).unwrap());
     }
 
     #[test]
@@ -528,12 +542,12 @@ mod tests {
     }
 
     #[test]
-    fn fifty_seeds_keep_every_fixed_tier_in_reach_order() {
+    fn fifty_seeds_leave_no_upgrade_on_a_fixed_tier() {
         let d: Data = Data::load().unwrap();
         let mut open: usize = 0;
         let mut seeds: usize = 0;
         for (chests, rewards, k) in [("overworld", "off", 15), ("dungeons", "off", 25), ("all", "off", 8), ("dungeons", "supported", 2)] {
-            let s: Settings = with(&[("shuffle_chests", chests), ("shuffle_rewards", rewards)]);
+            let s: Settings = with(&[("shuffle_chests", chests), ("shuffle_rewards", rewards), ("shuffle_songs", "anywhere"), ("shuffle_freestanding_items", "all")]);
             for n in 0..k {
                 let g: Generated = generate_data(&d, &s, &format!("tier order {chests} {rewards} {n}"), &GenOpts::default()).unwrap();
                 seeds += 1;
@@ -542,12 +556,13 @@ mod tests {
                 let sl: Vec<Slot> = slots(&d, &g.seed_file.placements);
                 open += sl.iter().filter(|x| x.give == Give::Open).count();
                 for x in sl.iter().filter(|x| x.give == Give::Open) {
-                    assert!(v.assign.contains_key(&x.loc), "{}", x.loc);
+                    // Only pickups name a tier in advance, and their get event asks again.
+                    assert!(v.assign.contains_key(&x.loc) && crate::pickup_tiers::runtime(&d, &x.loc), "{}", x.loc);
                 }
             }
         }
         assert_eq!(seeds, 50);
-        assert!(open > 0, "no seed had a fixed upgrade slot, the test proves nothing");
+        assert!(open > 0, "no seed had an upgrade pickup, the test proves nothing");
     }
     #[test]
     fn ice_trap_looks_do_not_count_as_items_in_the_build_check() {

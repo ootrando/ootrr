@@ -44,8 +44,8 @@ pub const BOXES: [(&str, &str, &str); 19] = [
 
 pub const GROUPS: [(&str, &[&str]); 3] = [
     ("Always shuffled", &["chests", "hearts", "boss_hearts", "givers", "fairies"]),
-    ("From the Shuffle and Dungeons pages", &["shops", "songs", "rewards", "skulltulas", "cows", "scrubs", "merchants"]),
-    ("From the Sanities above", &["pots", "crates", "rocks", "grass", "hives", "loose", "enemies"]),
+    ("From the Shuffle and Dungeons pages", &["shops", "songs", "rewards", "skulltulas", "cows", "scrubs", "merchants", "loose", "hives"]),
+    ("From the Sanities above", &["pots", "crates", "rocks", "grass", "enemies"]),
 ];
 
 pub fn settings() -> Vec<Setting> {

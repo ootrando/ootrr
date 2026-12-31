@@ -8,6 +8,7 @@
   };
   const byId = id => document.getElementById(id);
   const mk = (tag, props, ...kids) => {
+    if (typeof window !== "undefined" && window.DtDom && window.DtDom.mk) return window.DtDom.mk(tag, props, ...kids);
     const e = document.createElement(tag);
     if (props) for (const [k, v] of Object.entries(props)) {
       if (k === "className") e.className = v;
@@ -349,6 +350,7 @@
   }
 
   function cmp(a, b) {
+    if (typeof window !== "undefined" && window.DtTable && window.DtTable.cmp) return window.DtTable.cmp(a, b);
     if (typeof a === "number" && typeof b === "number") return a - b;
     return String(a || "").localeCompare(String(b || ""));
   }
@@ -493,6 +495,18 @@
       render();
       if (F.activeFlag) loadDetail(F.activeFlag);
       syncHash(false);
+    },
+    reload: async function () {
+      F.loaded = false;
+      F.rows = [];
+      F.types = {};
+      W.byHex = new Map();
+      const active = typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.tab === "flags";
+      if (active) {
+        await ensureLoaded();
+        render();
+        if (F.activeFlag) loadDetail(F.activeFlag);
+      }
     },
     getHashParams,
     live: { W, takeLive, feedRows, shownValue, addMark, askOrigin, liveLabel, renderFeed },

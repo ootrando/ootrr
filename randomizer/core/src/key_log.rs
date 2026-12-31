@@ -153,7 +153,7 @@ fn silver_texts(dn: &Dungeon, silver: bool, from: usize) -> Res<Vec<(String, Str
     silver_rooms_of(dn, silver)
         .into_iter()
         .enumerate()
-        .map(|(i, (tag, label))| Ok((format!("{STEP}_NextActionContent_{:02}", from + i), format!("{label}: {}/{}", number_tag(&silver::count_flag(tag)?)?, silver::ROOMS[0].spots.len()))))
+        .map(|(i, (tag, label))| Ok((format!("{STEP}_NextActionContent_{:02}", from + i), format!("{label}: {}/{}", number_tag(&silver::count_flag(tag)?)?, silver::SPOTS))))
         .collect()
 }
 
@@ -929,9 +929,9 @@ mod tests {
                 seen += 1;
             }
         }
-        assert_eq!(seen, silver::ROOMS.len());
-        let counts: std::collections::BTreeSet<String> = silver::ROOMS.iter().map(|r| silver::count_flag(r.tag).unwrap()).collect();
-        assert_eq!(counts.len(), silver::ROOMS.len());
+        assert_eq!(seen, silver::rooms().unwrap().len());
+        let counts: std::collections::BTreeSet<String> = silver::rooms().unwrap().iter().map(|r| silver::count_flag(r.tag).unwrap()).collect();
+        assert_eq!(counts.len(), silver::rooms().unwrap().len());
         assert!(read_flags().iter().all(|f| !counts.contains(f)), "a key line reads a silver count");
     }
 
@@ -944,7 +944,7 @@ mod tests {
         let most: usize = rows.iter().filter_map(|r| r.get("NextActionContent").and_then(Node::as_arr)).map(|a| a.len()).max().unwrap();
         assert_eq!(most, 5);
         let l: crate::flags::FlagList = crate::flags_build::load(&mut rf).unwrap();
-        for r in &silver::ROOMS {
+        for r in silver::rooms().unwrap() {
             let f: String = silver::count_flag(r.tag).unwrap();
             assert!(l.by_hash(u64::from(hash_name(&f))).is_some(), "the game has no flag {f}");
         }

@@ -4,7 +4,7 @@ import { state, touch, on_change } from "./store.js";
 import { defaults, effective, enabled, from_preset, match_preset, changed, with_value, bulk_set, clone, same, dep_text, needs_met } from "./rules.js";
 import { make_row, is_wide } from "./controls.js";
 import { FIELDS, field_el, gen_line, gen_missing, install_on, page_fields } from "./config.js";
-import { build_index, search, grouped } from "./search.js";
+import { build_index, search, grouped, note_of } from "./search.js";
 import { generate, busy, on_run, render_seed, set_pages, load_seed_file } from "./run.js";
 import { panel as plando_panel } from "./plando.js";
 import { live, refresh_string } from "./strings.js";
@@ -124,6 +124,10 @@ export function section(label, kids, full, sub, head_extra) {
   return h("div", { class: `msec${full ? " full" : ""}` }, h4, sub ? h("p", { class: "msub" }, sub) : null, kids);
 }
 
+function with_note(el, t) {
+  if (t) el.append(h("div", { class: "hitnote rownote" }, t));
+}
+
 function settings_secs(p) {
   const by_id = new Map(state.schema.settings.map((s) => [s.id, s]));
   let stubs = 0;
@@ -144,12 +148,15 @@ function settings_secs(p) {
         rows.push(...rs);
         return rs.map((r) => r.el);
       }
+      const always = note_of(sec, s.id);
       if (it.view) {
         const r = view_row(s, it.view);
+        with_note(r.el, always);
         rows.push(r);
         return r.el;
       }
       const r = make_row(state.schema, s, ctx);
+      with_note(r.el, always);
       if (it.only) for (const o of r.el.querySelectorAll("select option")) o.disabled = !it.only.includes(o.value);
       rows.push(r);
       return r.el;
@@ -454,10 +461,12 @@ function results() {
       if (x.view) {
         const r = view_row(x.s, x.view);
         r.el.append(h("div", { class: "hitnote" }, note));
+        with_note(r.el, x.always);
         rows.push(r);
         return r.el;
       }
       const r = make_row(state.schema, x.s, ctx, { keep: true, terms: x.terms, note });
+      with_note(r.el, x.always);
       rows.push(r);
       return r.el;
     });

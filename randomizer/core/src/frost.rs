@@ -745,6 +745,36 @@ fn shelf(raw: &[u8], shelf: &str, fake: &str) -> Res<Vec<u8>> {
     sarc::write(&es)
 }
 
+fn banc_files(c: &mut Ctx, d: &Data, info: &Byml, traps: &[Trap]) -> Res<Vec<File>> {
+    let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
+    for t in traps {
+        let swap: chest::Swap = match t.place {
+            Place::Chest => chest::Swap::Content(t.fake.clone()),
+            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, info, &t.look, &t.actor)),
+            Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
+        };
+        let l: &crate::catalog::Loc = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
+        for r in &l.refs {
+            for f in r.files.iter().cloned().chain(r.files.iter().filter_map(|f| crate::enemy_insanity::give::static_of(f))) {
+                by_file.entry(f).or_default().insert(r.hash, swap.clone());
+            }
+        }
+    }
+    let mut files: Vec<File> = Vec::new();
+    for (f, hits) in &by_file {
+        let mut hit: usize = 0;
+        let file: File = c.file(f, |r: &[u8]| {
+            let (out, n): (Vec<u8>, usize) = chest::banc(r, hits)?;
+            hit = n;
+            Ok(out)
+        })?;
+        if hit > 0 {
+            files.push(file);
+        }
+    }
+    Ok(files)
+}
+
 pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, host: Host, b: Built) -> Res<Built> {
     if traps.is_empty() {
         return Ok(b);
@@ -800,31 +830,7 @@ pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, ho
         files.push(c.file(&pack_of(k), |r: &[u8]| shelf(r, k, fake))?);
     }
     let info: Byml = c.rf.read_byml(ACTOR_INFO)?;
-    let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
-    for t in traps {
-        let swap: chest::Swap = match t.place {
-            Place::Chest => chest::Swap::Content(t.fake.clone()),
-            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(&d, &info, &t.look, &t.actor)),
-            Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
-        };
-        let l = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
-        for r in &l.refs {
-            for f in &r.files {
-                by_file.entry(f.clone()).or_default().insert(r.hash, swap.clone());
-            }
-        }
-    }
-    for (f, hits) in &by_file {
-        let mut hit: usize = 0;
-        let file: File = c.file(f, |r: &[u8]| {
-            let (out, n): (Vec<u8>, usize) = chest::banc(r, hits)?;
-            hit = n;
-            Ok(out)
-        })?;
-        if hit > 0 {
-            files.push(file);
-        }
-    }
+    files.extend(banc_files(&mut c, &d, &info, traps)?);
     for t in traps {
         if let Place::Shop(p) = t.place {
             let name: String = crate::shelf::shelf_name(&t.actor, p as i32);
@@ -971,6 +977,48 @@ mod tests {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
             None
         }
+    }
+
+    #[test]
+    fn bug_an_ice_trap_reaches_a_chest_that_a_chest_gate_moved_into_the_static_file() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let l: &crate::catalog::Loc = d.cat.by_name("GV Chest").unwrap();
+        let (h, dyn_f): (u64, String) = (l.refs[0].hash, l.refs[0].files[0].clone());
+        let st_f: String = crate::enemy_insanity::give::static_of(&dyn_f).unwrap();
+        assert_ne!(dyn_f, st_f);
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (mut dy, mut st): (Byml, Byml) = (rf.read_byml(&dyn_f).unwrap(), rf.read_byml(&st_f).unwrap());
+        let list: &mut Vec<Node> = dy.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).unwrap();
+        let mut chest: Node = list.remove(list.iter().position(|a| crate::placement::hash_of(a) == Some(h)).unwrap());
+        let g: String = crate::gates::scene::no_bake(chest.get("Gyaml").and_then(|v| v.as_str()).unwrap());
+        chest.set("Gyaml", Node::Str(g));
+        st.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).unwrap().push(chest);
+        let base: PB = std::env::temp_dir().join(format!("ootrr_cold_moved_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        for (f, y) in [(&dyn_f, &dy), (&st_f, &st)] {
+            let p: PB = f.split('/').fold(base.clone(), |a, s| a.join(s));
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(&p, zs::compress_raw(&y.write().unwrap(), Some(BANC_DICT)).unwrap()).unwrap();
+        }
+        let fake: String = fake_name("Item_Arrow_Light");
+        let t: Trap = Trap { loc: l.name.clone(), place: Place::Chest, look: "Light Arrows".to_string(), item: String::new(), actor: "Item_Arrow_Light".to_string(), fake: fake.clone(), kit: String::new() };
+        let mut c: Ctx = Ctx { rf, base: &base, modded: true };
+        let info: Byml = c.rf.read_byml(ACTOR_INFO).unwrap();
+        let files: Vec<File> = banc_files(&mut c, &d, &info, &[t]).unwrap();
+        let got: Vec<(String, Option<String>)> = files
+            .iter()
+            .map(|f| {
+                let y: Byml = Byml::parse(&f.raw).unwrap();
+                let a: Option<&Node> = y.root.get("Actors").and_then(|a| a.as_arr()).and_then(|a| a.iter().find(|a| crate::placement::hash_of(a) == Some(h)));
+                (f.path.clone(), a.and_then(|a| a.get("Dynamic")).and_then(|x| x.get(crate::debug_names::DROP)).and_then(|v| v.as_str()).map(str::to_string))
+            })
+            .collect();
+        println!("COLD moved chest: {got:?}");
+        let _ = fs::remove_dir_all(&base);
+        assert_eq!(got, vec![(st_f, Some(fake))], "the trap goes into the chest where the build left it");
     }
 
     /// The report: the House of Skulltula promised "a Mirror Shield" for a trap that shows as a

@@ -18,6 +18,7 @@ const KINDS = [
   { id: "airwall", label: "Invisible walls", group: "Effects and walls" },
   { id: "prop", label: "Props", group: "Props and other" },
   { id: "other", label: "Other", group: "Props and other" },
+  { id: "unreferenced", label: "Unreferenced", group: "Props and other" },
 ];
 const kindTag = id => "k_" + id;
 const isKindTag = t => t.startsWith("k_");
@@ -33,6 +34,27 @@ const LAND_KINDS = [
   ["landlamp", ["Lamp", "Candle", "Banner", "Flag", "Torch"]],
   ["landwall", ["Room", "Wall", "Wainscot", "Pillar", "Fence", "Building", "House", "Interior", "Gate", "Ladder", "Shutter", "Frame", "Stone", "Set"]],
 ];
+const REF_ONLY_MARKERS = ["DestinationAnchor", "AnchorAction", "EventRequestActor", "EventProxy", "ChangeBancBeforehandAnchor", "MapIconOffsetAnchor"];
+function isUnreferencedActor(r) {
+  if (!r || !r.n) return false;
+  const hasRef = (Array.isArray(r.links) && r.links.length > 0)
+    || (Array.isArray(r.groups) && r.groups.length > 0)
+    || (Array.isArray(r.c) && r.c.length > 0)
+    || !!r.gatename
+    || r.m !== undefined
+    || (Array.isArray(r.by) && r.by.length > 0);
+  if (hasRef) return false;
+  const n = String(r.n);
+  if (n === "StartPos") {
+    const bn = String(r.bn || "").trim();
+    return !bn || bn === "EntrancePos";
+  }
+  return startsAny(n, REF_ONLY_MARKERS);
+}
+function kindOfRow(r) {
+  if (isUnreferencedActor(r)) return "unreferenced";
+  return kindOf(r && r.n);
+}
 function kindOf(name) {
   const n = String(name);
   if (n.startsWith("Enemy_")) return "enemy";

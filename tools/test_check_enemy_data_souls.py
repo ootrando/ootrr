@@ -59,22 +59,22 @@ class SoulRules(unittest.TestCase):
             self.assertEqual(len(e), 2, bad)
             self.assertTrue(all("without a soul_exempt_reason" in x for x in e))
 
-    def test_a_soul_outside_the_39_fails(self):
+    def test_a_soul_outside_the_43_fails(self):
         e = chk.soul_errors({"A": kind("Keese_Soul"), "B": kind("Keese")})
         self.assertEqual(len(e), 1)
-        self.assertIn("is not one of the 39 souls", e[0])
+        self.assertIn("is not one of the 43 souls", e[0])
 
-    def test_the_list_holds_39_souls(self):
-        self.assertEqual(len(chk.SOULS), 39)
+    def test_the_list_holds_43_souls(self):
+        self.assertEqual(len(chk.SOULS), 43)
 
     def test_the_real_data_has_no_soul_error(self):
         self.assertEqual(chk.soul_errors(real()), [])
 
-    def test_the_distinct_souls_over_kinds_not_exempt_are_the_39(self):
+    def test_the_distinct_souls_over_kinds_not_exempt_are_the_43(self):
         k = real()
         got = {v["soul"] for v in k.values() if v.get("soul") and not v.get("soul_exempt")}
         self.assertEqual(got, set(chk.SOULS))
-        self.assertEqual(len(got), 39)
+        self.assertEqual(len(got), 43)
 
 
 if __name__ == "__main__":

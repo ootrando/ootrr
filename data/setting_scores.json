@@ -36,9 +36,9 @@
   "enemy_souls_mode": {"regional": {"randomness": -1}},
   "enemy_spawn_combo": {"true": {"randomness": 1, "difficulty": 1}},
   "enemy_speed": [{"at": 75, "difficulty": -10}, {"at": 100}, {"at": 200, "difficulty": 7}],
+  "extra_hazards": [{"at": 0}, {"at": 10, "randomness": 1, "difficulty": 1}, {"at": 20, "randomness": 2, "difficulty": 2}, {"at": 30, "randomness": 3, "difficulty": 3}, {"at": 40, "randomness": 4, "difficulty": 4}, {"at": 50, "randomness": 5, "difficulty": 5}, {"at": 60, "randomness": 4, "difficulty": 6}, {"at": 70, "randomness": 3, "difficulty": 7}, {"at": 80, "randomness": 2, "difficulty": 8}, {"at": 90, "randomness": 1, "difficulty": 9}, {"at": 100, "difficulty": 10}],
   "fairy_helps_enemies": {"true": {"difficulty": 20}},
   "fairy_prices": {"wallet": {"randomness": 1, "difficulty": 1}},
-  "fireball_storms": {"true": {"randomness": 2, "difficulty": 1}},
   "free_scarecrow": {"true": {"difficulty": -1}},
   "full_wallets": {"true": {"randomness": -2, "difficulty": -2}},
   "gerudo_bridge_open": {"true": {"randomness": 1}},
@@ -84,7 +84,6 @@
   "random_fuses": {"true": {"randomness": 1, "difficulty": 1}},
   "random_start_location": {"true": {"randomness": 5, "difficulty": 2}},
   "remove_dungeon_blockages": {"true": {"randomness": 5}},
-  "sanity_logic_fix": {"true": {"randomness": -1}},
   "scrub_hint_text": {"true": {"randomness": -1}},
   "scrub_prices": {"wallet": {"randomness": 1, "difficulty": 1}},
   "shop_wallet_child": [{"at": 0}, {"at": 5}, {"at": 10}, {"at": 15}, {"at": 20}, {"at": 25}, {"at": 30}, {"at": 35}, {"at": 40}, {"at": 45}, {"at": 50}, {"at": 55}, {"at": 60}, {"at": 65}, {"at": 70}, {"at": 75, "difficulty": -1}, {"at": 80, "difficulty": -1}, {"at": 85, "difficulty": -1}, {"at": 90, "difficulty": -1}, {"at": 95, "difficulty": -1}, {"at": 100, "difficulty": -1}],
@@ -158,6 +157,5 @@
   "triforce_hunt": {"true": {"randomness": 3, "difficulty": -3}},
   "triforce_hunt_ganon": {"true": {"randomness": 1, "difficulty": 4}},
   "unbreakable_bowling_grass": {"true": {"difficulty": 1}},
-  "volvagia_roams": {"true": {"randomness": 1, "difficulty": 1}},
   "zora_fountain": {"open": {"randomness": 1}}
 }

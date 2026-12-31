@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use crate::progressive::{needs_every_holder, Grant, Wrap, FAMILIES};
+use crate::progressive::{Grant, Wrap, FAMILIES};
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::slice::edit::is_sale;
@@ -16,18 +16,16 @@ pub fn wraps(d: &Data, seed: &SeedFile) -> BM<String, &'static str> {
     for (loc, item) in &seed.placements {
         // The menu scrubs sell through entries of their own (scrubs_b::flow::add wraps those).
         if !is_sale(d, loc)
-            || !d.flow_ok(loc)
+            || !(d.flow_ok(loc) || d.song_ok(loc))
             || crate::scrubs_a::home(d, loc, item)
             || d.flow.by_name(loc).is_some_and(crate::scrubs_b::is_b)
-            || crate::scrubs_b::shares_sale(d, &seed.placements, loc)
         {
             continue;
         }
         let Some(f) = d.family(item) else {
             continue;
         };
-        let covered: bool = d.holders(f).iter().all(|h| seed.placements.contains_key(*h) || d.wrappable(h));
-        if needs_every_holder(f) && !covered {
+        if !crate::slice::tier_order::covered(d, &seed.placements, f) {
             continue;
         }
         out.insert(loc.clone(), f);
@@ -38,12 +36,14 @@ pub fn wraps(d: &Data, seed: &SeedFile) -> BM<String, &'static str> {
 pub fn grants(d: &Data, seed: &SeedFile, chest_families: &BS<&str>, placed: &BM<String, &'static str>) -> Vec<Grant> {
     let mut fams: BS<&str> = chest_families.clone();
     fams.extend(placed.values().copied());
+    fams.extend(crate::slice::tier_order::in_play(d, &seed.placements));
     let mut out: Vec<Grant> = Vec::new();
     for f in FAMILIES.iter().filter(|x| fams.contains(x.0)) {
         out.extend(d.grants_except(f.0, &|n| seed.placements.contains_key(n)));
     }
     for (loc, f) in placed {
-        if crate::flow_extra::cows::is(loc) {
+        // The crater scrub's sale beside the menu scrubs is wrapped last (scrubs_b::shared_gives).
+        if crate::flow_extra::cows::is(loc) || crate::scrubs_b::shares_sale(d, &seed.placements, loc) {
             continue;
         }
         let Some(l) = d.flow.by_name(loc) else {
@@ -237,7 +237,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&load);
         out?;
         let w: BM<String, &'static str> = wraps(&d, &g.seed_file);
-        assert_eq!(w.contains_key("DMC Deku Scrub"), !scrubs_b, "{w:?}");
+        assert!(w.contains_key("DMC Deku Scrub"), "{w:?}");
         Ok(())
     }
 
@@ -251,22 +251,45 @@ mod tests {
     }
 
     #[test]
-    fn the_crater_scrub_is_not_wrapped_while_any_menu_scrub_is_placed() {
+    fn the_crater_scrub_is_wrapped_last_while_any_menu_scrub_is_placed() {
         let d: Data = Data::load().unwrap();
         let mut early: BM<String, String> = BM::new();
         early.insert("DMC Deku Scrub".to_string(), "Progressive Hookshot".to_string());
+        let gs = |m: &BM<String, String>| -> (usize, usize) {
+            let s: SeedFile = SeedFile::new("t", &crate::settings::Settings::default(), &d.scan.game, m.clone()).unwrap();
+            let w: BM<String, &'static str> = wraps(&d, &s);
+            (w.len(), grants(&d, &s, &BS::new(), &w).iter().filter(|g| crate::scrubs_b::flow::is_sale(g.index, &g.event)).count())
+        };
+        assert_eq!(gs(&early), (1, 1));
         assert!(!crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
         early.insert("Jabu Jabus Belly Deku Scrub".to_string(), d.vanilla_of("Jabu Jabus Belly Deku Scrub").unwrap().to_string());
         assert!(crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
         early.insert("Jabu Jabus Belly Deku Scrub".to_string(), "Rupees (50)".to_string());
         assert!(crate::scrubs_b::shares_sale(&d, &early, "DMC Deku Scrub"));
         assert!(!crate::scrubs_b::shares_sale(&d, &early, "HF Paradox Deku Scrub Grotto"));
+        // Wrapped, but not by the early grants: scrubs_b::shared_gives does it after the other edits.
+        assert_eq!(gs(&early), (1, 0));
     }
 
     #[test]
-    fn non_family_items_and_unsupported_locations_never_wrap() {
+    fn non_family_items_never_wrap() {
         let d: Data = Data::load().unwrap();
-        let s: SeedFile = seed_with(&d, &[("Kak 50 Gold Skulltula Reward", "Bombchus (20)"), ("Song from Impa", "Deku Stick Capacity")]);
+        let s: SeedFile = seed_with(&d, &[("Kak 50 Gold Skulltula Reward", "Bombchus (20)"), ("Song from Impa", "Rupees (50)")]);
         assert!(wraps(&d, &s).is_empty());
+    }
+
+    #[test]
+    fn an_upgrade_at_any_song_check_becomes_a_wrap() {
+        let d: Data = Data::load().unwrap();
+        let songs: Vec<&str> = d.flow.locs.iter().map(|l| l.name.as_str()).filter(|n| d.song_ok(n)).collect();
+        assert_eq!(songs.len(), 12, "{songs:?}");
+        for loc in songs {
+            for (item, f) in [("Progressive Strength Upgrade", "Strength"), ("Ocarina", "Ocarina"), ("Bow", "Bow")] {
+                let s: SeedFile = seed_with(&d, &[(loc, item)]);
+                let w: BM<String, &'static str> = wraps(&d, &s);
+                assert_eq!(w.get(loc), Some(&f), "{loc}");
+                assert!(grants(&d, &s, &BS::new(), &w).iter().any(|g| g.family == f && d.flow.by_name(loc).unwrap().edits.iter().any(|e| e.file == g.file && e.index == g.index)), "{loc}");
+            }
+        }
     }
 }

@@ -453,6 +453,18 @@ where
     }
     let mut staged: Vec<(PB, PB, Option<Vec<u8>>)> = Vec::with_capacity(writes.len());
     for (target, content) in writes {
+        if let Ok(m) = fs::metadata(target) {
+            if m.permissions().readonly() {
+                for (_, tmp, _) in &staged {
+                    let _ = fs::remove_file(tmp);
+                }
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "read-only file",
+                )
+                .into());
+            }
+        }
         let backup: Option<Vec<u8>> = match fs::read(target) {
             Ok(b) => Some(b),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,

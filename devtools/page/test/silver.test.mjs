@@ -243,7 +243,7 @@ test("svRoomFromGate, svRoomFromChest, and svFormatErr follow schema defaults an
   const existing = {
     "KokiriForest_Child/gate_06": { label: "  Deku Path  " }
   };
-  const gDraft = ctx.svRoomFromGate("KokiriForest_Child", "extra/gate_06", { room: null, barrier: { name: "Deku Path" } }, existing);
+  const gDraft = ctx.svRoomFromGate("KokiriForest_Child", "extra/gate_06", { room: null, targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Deku Path" }] }, existing);
   assert.equal(gDraft.key, "KokiriForest_Child/gate_06_2");
   assert.equal(gDraft.rec.label, "Deku Path 2");
   assert.equal(gDraft.rec.timed, false);
@@ -388,7 +388,7 @@ test("svSelectRoom, svNewFromGate, and svNewFromChest serialize live sync, reset
   assert.equal(ctx.SV.lastLost, 2);
 
   nextReply = { ok: true, next: 4, lost: 1 };
-  await ctx.svNewFromGate("extra/gate_01", { room: 2, barrier: { name: "Forest Gate" } });
+  await ctx.svNewFromGate("extra/gate_01", { room: 2, targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Forest Gate" }] });
   assert.equal(sent.length, 3);
   assert.equal(sent[2].reset_events, true);
   assert.equal(ctx.SV.since, 3);
@@ -412,7 +412,7 @@ test("svSelectRoom, svNewFromGate, and svNewFromChest serialize live sync, reset
 
   nextStatus = 409;
   nextReply = { error: "the game is in ForestTemple" };
-  await ctx.svNewFromGate("extra/gate_01", { room: 2, barrier: { name: "Forest Gate" } });
+  await ctx.svNewFromGate("extra/gate_01", { room: 2, targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Forest Gate" }] });
   assert.equal(ctx.SV.said.bad, true);
   assert.match(ctx.SV.said.text, /Wireframe sync failed:/);
   assert.equal(ctx.SV.editing, false);
@@ -982,14 +982,10 @@ test("silver mode mounts shared Gate Editor in #sv-panel, creates SR room from g
           room: 0,
           watches: [],
           opens: { locations: ["KF Deku Babas"] },
-          barrier: {
-            name: "Custom Gate 1",
-            map: "KokiriForest_Child",
-            walls: [[[0, 0, 0], [4, 0, 0]]],
-            held: true,
-            spot: [2, 0, -2],
-            zone: { center: [2, 0, 2], half: [1, 1], height: 8, yaw: 0 },
-          },
+          targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Custom Gate 1", map: "KokiriForest_Child", walls: [[[0, 0, 0], [4, 0, 0]]], spot: [2, 0, -2] }],
+          locks: [],
+          can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [2, 0, 2], half: [1, 1], height: 8, yaw: 0 } } },
+          held: true,
         },
         "KokiriForest/Gate_Vanilla": {
           map: "KokiriForest",
@@ -999,7 +995,7 @@ test("silver mode mounts shared Gate Editor in #sv-panel, creates SR room from g
         },
       },
       targets: {
-        "extra/gate_01": { room: 0, barrier: { name: "Custom Gate 1" }, opens: { locations: ["KF Deku Babas"] } },
+        "extra/gate_01": { room: 0, targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Custom Gate 1" }], opens: { locations: ["KF Deku Babas"] } },
         "KokiriForest/Gate_Vanilla": { room: 4, module: "Mido", opens: { exits: ["LostWoods"] } },
       },
     },
@@ -1021,18 +1017,14 @@ test("silver mode mounts shared Gate Editor in #sv-panel, creates SR room from g
           map: "LostWoods",
           room: 2,
           watches: [],
-          barrier: {
-            name: "Woods Gate",
-            map: "LostWoods",
-            walls: [[[1, 0, 1], [5, 0, 1]]],
-            held: false,
-            spot: [3, 0, -1],
-            zone: { center: [3, 0, 3], half: [1, 1], height: 8, yaw: 0 },
-          },
+          targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Woods Gate", map: "LostWoods", walls: [[[1, 0, 1], [5, 0, 1]]], spot: [3, 0, -1] }],
+          locks: [],
+          can_have: { enemies: { guard_kind: null, more_kind: null, zone: { center: [3, 0, 3], half: [1, 1], height: 8, yaw: 0 } } },
+          held: false,
         },
       },
       targets: {
-        "extra/gate_09": { room: 2, barrier: { name: "Woods Gate" }, opens: null },
+        "extra/gate_09": { room: 2, targets: [{ kind: "wall", style: "enemy_barrier_08", name: "Woods Gate" }], opens: null },
       },
     },
   };

@@ -409,6 +409,30 @@ pub const NOTES: &[(&str, &str)] = &[
     ("shuffle_ganon_bosskey", "LACS - Triforce Pieces needs Win Condition as Triforce Hunt."),
 ];
 
+pub const OVERWORLD_ENTRANCES: &str = "shuffle_overworld_entrances";
+
+pub const ALWAYS: &[(&str, &str)] = &[
+    ("enemy_gates", "Cannot be used with shuffled overworld entrances. With shuffled dungeon entrances, gates in front of dungeons are left out."),
+    (OVERWORLD_ENTRANCES, "Cannot be used with Enemy Gates."),
+    ("shuffle_entrances", "With Enemy Gates on, gates in front of dungeons are left out."),
+];
+
+fn always_notes(ids: &[&str]) -> Option<Json> {
+    let mut o: Json = Json::obj();
+    let mut n: usize = 0;
+    for id in ids {
+        if let Some((_, t)) = ALWAYS.iter().find(|(k, _)| k == id) {
+            o = o.with(id, (*t).into());
+            n += 1;
+        }
+    }
+    if n == 0 {
+        None
+    } else {
+        Some(o)
+    }
+}
+
 const LOGIC: PortSection = port(
     "Logic",
     &[
@@ -808,6 +832,7 @@ pub const LOCATIONS_TAB: &[PortSection] = &[
             Entry::View(&BIG_POE),
         ],
     ),
+    port("World Items", &[Entry::View(&FREESTANDING), Entry::Plain("shuffle_beehives")]),
     port("Treasure Chest Game", &[Entry::Plain(crate::slice::treasure::SETTING)]),
 ];
 
@@ -819,12 +844,10 @@ const EXPERIMENTAL_TAB: &[PortSection] = &[
             Entry::Plain("shuffle_crates"),
             Entry::Plain("shuffle_rocks"),
             Entry::Plain("shuffle_grass"),
-            Entry::Plain("shuffle_beehives"),
             Entry::Plain(crate::enemy_insanity::plan::SETTING),
-            Entry::View(&FREESTANDING),
-            Entry::Plain(crate::pot_slice::strict::SETTING),
         ],
     ),
+    port("Grottos", &[Entry::Plain(crate::grotto_shuffle::SETTING)]),
     port_sub("Key Item Locations", "Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations.", &[Entry::Plain("progression_places")]),
     port("Camera", &[Entry::Plain(crate::enhanced_camera::SETTING)]),
     port_group(
@@ -951,18 +974,17 @@ pub const MENU: &[Page] = &[
             // Separate sections keep each health, damage and speed set together in the editor.
             sec("Miniboss strength", &[crate::difficulty::MINIBOSS_HEALTH, crate::difficulty::MINIBOSS_DAMAGE, crate::difficulty::MINIBOSS_SPEED]),
             sec("Boss strength", &[crate::difficulty::BOSS_HEALTH, crate::difficulty::BOSS_DAMAGE, crate::difficulty::BOSS_SPEED]),
-            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", "volvagia_roams", crate::difficulty::INVISIBLE]),
+            sec("Enemy behavior", &["enemy_backup", "more_enemies", "enemy_randomizer", crate::difficulty::MINIBOSSES_ANYWHERE, crate::difficulty::RANDOM_SIZES, "enemy_gates", crate::difficulty::INVISIBLE]),
             sec("Allowed Enemies", &["enemy_groups"]),
             sec("Player", &["damage_taken", "no_z_targeting", "lose_heart_on_death", "random_fuses"]),
-            sec("Environment", &["cucco_revenge", "fireball_storms", "shorter_timers"]),
+            sec("Environment", &["cucco_revenge", "extra_hazards", "shorter_timers"]),
             sec("Drops and healing", &["no_heart_drops", "no_ammo_drops", "no_gossip_fairies", "no_bottles_in_combat", "no_dupe_items", "fairy_helps_enemies"]),
             sec("Boss fights", &["boss_minibosses", "boss_minions"]),
             sec("Minigames", &["unbreakable_bowling_grass", "harder_talon_cuccos"]),
         ],
     },
     Page { id: "cosmetics", label: "Cosmetics", heading: GAMEPLAY, sections: &[sec("Looks", &["mega_like_likes"])] },
-    Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING])] },
-    Page { id: "grottos", label: "Grotto Shuffle", heading: IN_DEV, sections: &[sec("Grotto Shuffle", &[crate::grotto_shuffle::SETTING])] },
+    Page { id: "seasonal", label: "Seasonal", heading: GAMEPLAY, sections: &[sec("Winter", &[crate::winter::SETTING]), sec("New Year", &[crate::new_year::SETTING])] },
     Page { id: "dampe_tour", label: "Dampé's Tour",heading: GAMEPLAY, sections: &[sec("Time of day", &["dampe_tour_any_time"])] },
     Page { id: "debug", label: "Debug", heading: DEBUG, sections: &[sec("Debug", &["debug_location_names", crate::difficulty::ONE_HIT]), sec("Spawn enemies", &["enemy_spawn_combo"])] },
 ];
@@ -1045,7 +1067,11 @@ pub fn menu_json(sch: &Schema) -> Json {
             let all: Vec<&str> = s.ids.iter().copied().filter(|x| have.contains(x) && placed.insert(x)).collect();
             let (hidden, ids): (Vec<&str>, Vec<&str>) = all.into_iter().partition(|x| HIDDEN.contains(x));
             if !ids.is_empty() {
-                let j: Json = Json::obj().with("label", s.label.into()).with("ids", Json::strs(ids.into_iter()));
+                let nt: Option<Json> = always_notes(&ids);
+                let mut j: Json = Json::obj().with("label", s.label.into()).with("ids", Json::strs(ids.into_iter()));
+                if let Some(n) = nt {
+                    j = j.with("notes", n);
+                }
                 secs.push(if hidden.is_empty() { j } else { j.with("hidden", Json::strs(hidden.into_iter())) });
             }
         }
@@ -1087,6 +1113,7 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
             }
         }
         if !items.is_empty() || !hidden.is_empty() {
+            let nt: Option<Json> = always_notes(&ids);
             let mut sec: Json = Json::obj()
                 .with("label", s.label.into())
                 .with("ids", Json::strs(ids.into_iter()))
@@ -1094,6 +1121,9 @@ fn port_secs<'a>(sections: &'a [PortSection], have: &Set<&str>, placed: &mut Set
                 .with("items", Json::Arr(items));
             if !s.sub.is_empty() {
                 sec = sec.with("sub", s.sub.into());
+            }
+            if let Some(n) = nt {
+                sec = sec.with("notes", n);
             }
             if !s.group.0.is_empty() {
                 sec = sec.with("group", s.group.0.into());
@@ -1186,20 +1216,20 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         assert!(p.get("warning").and_then(|x| x.as_str()).unwrap().contains("unbeatable"));
         let ids: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().flat_map(|s| s.get("ids").and_then(|x| x.as_arr()).unwrap().iter().map(|i| i.as_str().unwrap())).collect();
-        let mut want: Vec<&str> = vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_beehives", "shuffle_enemy_items", "shuffle_freestanding_items", "sanity_logic_fix", "progression_places", crate::enhanced_camera::SETTING];
+        let mut want: Vec<&str> = vec!["shuffle_pots", "shuffle_crates", "shuffle_rocks", "shuffle_grass", "shuffle_enemy_items", crate::grotto_shuffle::SETTING, "progression_places", crate::enhanced_camera::SETTING];
         want.extend(crate::ageless::ALL_IDS);
         assert_eq!(ids, want);
         let labels: Vec<&str> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
+        assert_eq!(labels, vec!["Sanities", "Grottos", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
         let subs: Vec<Option<&str>> = p.get("sections").and_then(|x| x.as_arr()).unwrap().iter().map(|s| s.get("sub").and_then(|x| x.as_str())).collect();
-        assert_eq!(subs, vec![None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None, None, None, None, None, None]);
+        assert_eq!(subs, vec![None, None, Some("Items required to beat the game will only appear in the selected locations. Junk will fill the un-checked locations."), None, None, None, None, None, None]);
         assert!(!j.as_arr().unwrap().iter().any(|p| p.get("id").and_then(|x| x.as_str()) == Some("progression")));
     }
 
     #[test]
-    fn former_in_dev_settings_have_their_homes_and_only_grotto_shuffle_stays_in_dev() {
+    fn former_in_dev_settings_have_their_homes_and_none_stays_in_dev() {
         let in_dev: Vec<&str> = MENU.iter().filter(|p| p.heading == IN_DEV).map(|p| p.id).collect();
-        assert_eq!(in_dev, vec!["grottos"]);
+        assert!(in_dev.is_empty(), "{in_dev:?}");
         assert_eq!(control(crate::enemy_souls::SETTING).map(|c| c.page.id), Some("dungeon"));
         for (id, page) in [
             ("starting_age", "world"),
@@ -1207,6 +1237,10 @@ mod tests {
             (crate::boss_shuffle::SETTING, "dungeon"),
             (crate::slice::treasure::SETTING, "locations"),
             (crate::winter::SETTING, "seasonal"),
+            (crate::new_year::SETTING, "seasonal"),
+            (crate::grotto_shuffle::SETTING, "experimental"),
+            ("shuffle_beehives", "locations"),
+            ("shuffle_freestanding_items", "locations"),
             (crate::child_wallet::SETTING, "locations"),
             ("shop_wallet_none", "locations"),
             ("fairy_wallet_affordable", "locations"),
@@ -1240,23 +1274,23 @@ mod tests {
         let p: &Json = j.as_arr().unwrap().iter().find(|p| p.get("id").and_then(|x| x.as_str()) == Some("experimental")).unwrap();
         let secs: &[Json] = p.get("sections").and_then(|x| x.as_arr()).unwrap();
         let labels: Vec<&str> = secs.iter().map(|s| s.get("label").and_then(|x| x.as_str()).unwrap()).collect();
-        assert_eq!(labels, vec!["Sanities", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
-        for s in &secs[3..] {
+        assert_eq!(labels, vec!["Sanities", "Grottos", "Key Item Locations", "Camera", "Ageless Swords", "Ageless Shields", "Ageless Tunics", "Ageless Boots", "Ageless Items"]);
+        for s in &secs[4..] {
             assert_eq!(s.get("group").and_then(|x| x.as_str()), Some("Ageless"));
         }
         for id in crate::ageless::ALL_IDS {
             assert_eq!(control(id).map(|c| c.page.id), Some("experimental"), "{id}");
         }
-        let swords: &[Json] = secs[3].get("items").and_then(|x| x.as_arr()).unwrap();
+        let swords: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
         let stubs: Vec<&str> = swords.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert!(stubs.is_empty(), "{stubs:?}");
-        let shields: &[Json] = secs[4].get("items").and_then(|x| x.as_arr()).unwrap();
+        let shields: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
         let shield_stubs: Vec<&str> = shields.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(shield_stubs, vec!["Ageless Mirror Shield"]);
-        let tunics: &[Json] = secs[5].get("items").and_then(|x| x.as_arr()).unwrap();
+        let tunics: &[Json] = secs[6].get("items").and_then(|x| x.as_arr()).unwrap();
         let tunic_stubs: Vec<&str> = tunics.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(tunic_stubs, vec!["Ageless Goron Tunic", "Ageless Zora Tunic"]);
-        let boots: &[Json] = secs[6].get("items").and_then(|x| x.as_arr()).unwrap();
+        let boots: &[Json] = secs[7].get("items").and_then(|x| x.as_arr()).unwrap();
         let boot_stubs: Vec<&str> = boots.iter().filter_map(|it| it.get("stub").and_then(|x| x.as_str())).collect();
         assert_eq!(boot_stubs, vec!["Ageless Iron Boots", "Ageless Hover Boots"]);
     }
@@ -1404,6 +1438,91 @@ mod tests {
         for id in ids {
             assert!(all.iter().any(|(k, _)| k == id), "{id}");
         }
+    }
+
+    fn section_notes(j: &Json) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for p in j.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                if let Some(Json::Obj(m)) = s.get("notes") {
+                    for (k, v) in m {
+                        out.push((k.clone(), v.as_str().unwrap().to_string()));
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn unnoted_overworld_rows(m: &Json, sch: &Schema) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for p in m.as_arr().unwrap() {
+            for s in p.get("sections").and_then(|x| x.as_arr()).unwrap() {
+                let items: Vec<Json> = s.get("items").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default();
+                let mut rows: Vec<(String, String)> = Vec::new();
+                for it in &items {
+                    if let Some(l) = it.get("stub").and_then(|x| x.as_str()) {
+                        rows.push((String::new(), l.to_string()));
+                    }
+                }
+                for id in s.get("ids").and_then(|x| x.as_arr()).map(|a| a.to_vec()).unwrap_or_default() {
+                    let id: &str = id.as_str().unwrap();
+                    let from_view: Option<String> = items
+                        .iter()
+                        .filter(|it| it.get("id").and_then(|x| x.as_str()) == Some(id))
+                        .find_map(|it| it.get("view").and_then(|v| v.get("label")).and_then(|x| x.as_str()).map(|x| x.to_string()));
+                    let label: String = from_view.or_else(|| sch.settings.iter().find(|x| x.id == id).map(|x| x.label.clone())).unwrap_or_default();
+                    rows.push((id.to_string(), label));
+                }
+                for (id, label) in rows {
+                    let text: String = format!("{id} {label}").to_lowercase();
+                    let noted: bool = !id.is_empty() && s.get("notes").and_then(|n| n.get(&id)).is_some();
+                    if text.contains("overworld") && text.contains("entrance") && !noted {
+                        out.push(format!("{id} {label}"));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn an_overworld_entrance_row_in_the_menu_has_its_note() {
+        let bad: Vec<String> = unnoted_overworld_rows(&menu_json(schema()), schema());
+        assert!(bad.is_empty(), "overworld entrance rows without a note in ALWAYS: {bad:?}");
+    }
+
+    #[test]
+    fn the_overworld_entrance_check_flags_a_row_without_its_note() {
+        let bare: Json = crate::json::parse(r#"[{"sections":[{"label":"x","ids":["shuffle_overworld_entrances"],"items":[]},{"label":"y","ids":[],"items":[{"stub":"Shuffle Overworld Entrances"}]}]}]"#).unwrap();
+        assert_eq!(unnoted_overworld_rows(&bare, schema()).len(), 2);
+        let noted: Json = crate::json::parse(r#"[{"sections":[{"label":"x","ids":["shuffle_overworld_entrances"],"notes":{"shuffle_overworld_entrances":"n"}}]}]"#).unwrap();
+        assert!(unnoted_overworld_rows(&noted, schema()).is_empty());
+    }
+
+    #[test]
+    fn the_always_visible_notes_are_the_spec_texts_and_the_menu_carries_each_one_that_has_a_row() {
+        let want: Vec<(String, String)> = vec![
+            ("enemy_gates".to_string(), "Cannot be used with shuffled overworld entrances. With shuffled dungeon entrances, gates in front of dungeons are left out.".to_string()),
+            ("shuffle_entrances".to_string(), "With Enemy Gates on, gates in front of dungeons are left out.".to_string()),
+        ];
+        assert_eq!(section_notes(&menu_json(schema())), want);
+        assert_eq!(ALWAYS.iter().find(|(k, _)| *k == OVERWORLD_ENTRANCES).map(|(_, t)| *t), Some("Cannot be used with Enemy Gates."));
+        assert_eq!(ALWAYS.len(), 3);
+        for (id, t) in ALWAYS {
+            assert!(!t.contains(';') && !t.contains('\u{2014}'), "{id}: {t}");
+        }
+        let tip: &str = &schema().settings.iter().find(|s| s.id == "enemy_gates").unwrap().tip;
+        assert_eq!(tip, "Barriers block paths and some chests stay hidden until you beat the guards.");
+    }
+
+    #[test]
+    fn the_greyed_out_notes_stay_on_their_views_and_the_always_notes_add_none() {
+        assert_eq!(NOTES.len(), 5);
+        let all: Vec<(String, Json)> = views(&menu_json(schema()));
+        assert!(view("shuffle_entrances").get("note").is_none());
+        assert_eq!(all.iter().filter(|(_, v)| v.get("note").is_some()).count(), 5);
     }
 
     fn tip(id: &str) -> String {

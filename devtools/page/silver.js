@@ -130,9 +130,16 @@ function svCloneRec(r) {
   return out;
 }
 
+function svWall(g) {
+  const t = g && Array.isArray(g.targets) ? g.targets.find(x => x && x.kind === "wall" && !x.hash) : null;
+  if (!t) return null;
+  const e = (g.can_have && g.can_have.enemies) || {};
+  return { ...t, zone: e.zone ?? null };
+}
+
 function svRoomFromGate(mapName, gateId, gate, existingRooms) {
   const g = gate || {};
-  const b = g.barrier || {};
+  const b = svWall(g) || {};
   const opens = g.opens || {};
   const rawName = b.name || (opens.locations && opens.locations[0]) || (opens.exits && opens.exits[0]) || gateId.split("/").pop() || "Gate Room";
   const rawSlug = gateId.startsWith("extra/") ? gateId.slice("extra/".length) : (gateId.split("/").pop() || "gate");
@@ -267,9 +274,9 @@ function svHexToDec(hexStr) {
 
 function svGatePos(gateId, gate) {
   const gedRec = !gate && typeof GED !== "undefined" && GED.recs ? GED.recs[gateId] : null;
-  const g = gate || (gedRec && gedRec.barrier ? gedRec : null) || (SV.targets && SV.targets.gates && SV.targets.gates[gateId]) || gedRec;
-  if (g && g.barrier) {
-    const b = g.barrier;
+  const g = gate || (gedRec && svWall(gedRec) ? gedRec : null) || (SV.targets && SV.targets.gates && SV.targets.gates[gateId]) || gedRec;
+  const b = svWall(g);
+  if (b) {
     if (Array.isArray(b.spot) && b.spot.length === 3) return b.spot;
     if (b.zone && Array.isArray(b.zone.center) && b.zone.center.length === 3) return b.zone.center;
     if (Array.isArray(b.walls) && b.walls.length && Array.isArray(b.walls[0]) && b.walls[0].length >= 2) {
@@ -333,7 +340,7 @@ function svChestLabel(chest) {
 }
 
 function svGateLabel(gateId, gate) {
-  const b = gate && gate.barrier;
+  const b = svWall(gate);
   if (b && b.name) return b.name;
   const o = gate && gate.opens;
   if (o && Array.isArray(o.locations) && o.locations.length) return o.locations[0];
@@ -575,8 +582,8 @@ async function svPoll() {
     }
   } finally {
     SV.pollBusy = false;
+    if (SV.editing && !SV.timer) SV.timer = setTimeout(svPoll, SV_POLL_MS);
   }
-  if (SV.editing) SV.timer = setTimeout(svPoll, SV_POLL_MS);
 }
 
 async function svLoad(keepDraft) {
@@ -775,13 +782,14 @@ function svUseGateAsTarget(gid) {
   const tGate = SV.targets && SV.targets.gates ? SV.targets.gates[gid] : null;
   const emGate = typeof EM !== "undefined" && Array.isArray(EM.gates) ? EM.gates.find(g => g && g.id === gid) : null;
   const gedRec = typeof GED !== "undefined" && GED.recs ? GED.recs[gid] : null;
-  if (!emGate && !gedRec) return svNewFromGate(gid, tGate || { barrier: {}, opens: null });
-  const name = (emGate && emGate.name) ?? (gedRec && gedRec.barrier && gedRec.barrier.name) ?? (tGate && tGate.barrier && tGate.barrier.name) ?? null;
-  const barrier = gedRec && gedRec.barrier ? { ...gedRec.barrier } : (tGate && tGate.barrier ? { ...tGate.barrier } : {});
-  if (name !== null && name !== undefined) barrier.name = name;
+  if (!emGate && !gedRec) return svNewFromGate(gid, tGate || { targets: [], opens: null });
+  const name = (emGate && emGate.name) ?? (svWall(gedRec) || {}).name ?? (svWall(tGate) || {}).name ?? null;
+  const src = svWall(gedRec) ? gedRec : tGate;
+  const targets = src && Array.isArray(src.targets) ? src.targets.map(t => (t && t.kind === "wall" && !t.hash && name !== null ? { ...t, name } : t)) : [];
+  if (name !== null && !targets.some(t => t && t.kind === "wall" && !t.hash)) targets.push({ kind: "wall", name });
   const opens = (emGate && emGate.opens) || (gedRec && gedRec.opens) || (tGate && tGate.opens) || null;
   const room = tGate && tGate.room !== undefined ? tGate.room : (gedRec && gedRec.room !== undefined ? gedRec.room : null);
-  return svNewFromGate(gid, { ...(tGate || {}), room, barrier, opens });
+  return svNewFromGate(gid, { ...(tGate || {}), room, targets, can_have: (src && src.can_have) || {}, opens });
 }
 
 function svNewFromChest(chest) {
@@ -922,6 +930,7 @@ function svToggle() {
   if (next) {
     if (typeof EM !== "undefined" && EM.open && $("em-btn")) $("em-btn").click();
     if (typeof gsClose === "function") gsClose();
+    if (typeof hzClose === "function") hzClose();
     SV.open = true;
     const curMap = typeof S !== "undefined" && S.map ? S.map.name : "";
     if (!curMap || SV.mapName !== curMap || SV.roomsWhy) svLoad(true);

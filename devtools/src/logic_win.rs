@@ -743,14 +743,7 @@ pub fn pool_rule(world: Option<&P>, id: &str) -> Option<String> {
 }
 
 pub(crate) fn write_atomic(p: &P, text: &str) -> Res<()> {
-    let name: String = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp: PB = p.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    fs::write(&tmp, text.as_bytes())?;
-    if let Err(e) = fs::rename(&tmp, p) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    crate::editor::commit_files(&[(p.to_path_buf(), text.to_string())])
 }
 
 fn word<'a>(j: &'a Json, k: &str) -> Hr<&'a str> {
@@ -798,12 +791,11 @@ fn save_world(dir: &P, kind: &str, id: &str, region: &str, rule: &str, old: Opti
             return Err(Fail::new(500, &format!("World/{rel} did not take the new rule, so nothing was saved")));
         }
     }
-    for (rel, t) in &texts {
-        let Some(pg) = w.pages.iter().find(|pg| &pg.rel == rel) else {
-            continue;
-        };
-        write_atomic(&pg.path, t)?;
-    }
+    let writes: Vec<(PB, String)> = texts
+        .iter()
+        .filter_map(|(rel, t)| w.pages.iter().find(|pg| &pg.rel == rel).map(|pg| (pg.path.clone(), t.clone())))
+        .collect();
+    crate::editor::commit_files(&writes)?;
     Ok(Json::obj()
         .with("ok", true.into())
         .with("kind", kind.into())

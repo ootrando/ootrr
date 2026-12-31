@@ -1,9 +1,10 @@
 "use strict";
-function applyLongshotGate(on) {
+function applyLongshotGate(on, dataEdit) {
   window.LONGSHOT_MOD = !!on;
-  for (const id of ["em-btn", "gs-btn", "sv-btn"]) {
+  const toolsOn = !!(on || dataEdit);
+  for (const id of ["em-btn", "gs-btn", "sv-btn", "hz-btn"]) {
     const node = $(id);
-    if (node) node.style.display = window.LONGSHOT_MOD ? "" : "none";
+    if (node) node.style.display = toolsOn ? "" : "none";
   }
   if (window.EditorModes && typeof window.EditorModes.refresh === "function") {
     window.EditorModes.refresh();
@@ -14,7 +15,7 @@ function applyLongshotGate(on) {
 }
 async function begin() {
   const info = await get("/api/info");
-  applyLongshotGate(info.longshot_mod);
+  applyLongshotGate(info.longshot_mod, info.data_edit);
   showGame(info);
   if (!HOSTED) { L.on = info.live; L.off = !info.live; }
   showLive();

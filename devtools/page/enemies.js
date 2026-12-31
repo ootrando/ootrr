@@ -2,7 +2,7 @@
 const EM_COLOUR = { vanilla: "#ff9db0", special: "#ffd800", hand: "#3cff9a", generated: "#3fd0ff", fill: "#d17bff", preview: "#5eead4" };
 const EM_SPARE = ["#6ee7ff", "#ff7b72", "#ffffff"];
 const EM_GUARD = "#ff9f1a", EM_LIGHT = "#ff4df0";
-const EM = { open: false, helpOpen: false, name: "", placementsFor: "", loadingFor: "", loadPromise: null, baseRows: [], fill: "", fillRows: [], fills: [], fillsLoaded: false, fillsWhy: "", previewRows: [], previewDrop: new Set(), rows: [], seq: 0, off: new Set(), guards: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
+const EM = { open: false, helpOpen: false, name: "", placementsFor: "", loadingFor: "", loadPromise: null, baseRows: [], fill: "", fillRows: [], fills: [], fillsLoaded: false, fillsWhy: "", previewRows: [], previewDrop: new Set(), rows: [], seq: 0, off: new Set(), guards: true, altShow: true, why: "", hover: null, kinds: [], loads: {}, max: 0, kwhy: "", sel: new Set(), hi: "", allOpen: false, sort: "name", dir: 1, gates: [], gshow: true, gsel: "", gwhy: "", said: null, busy: false, target: "", goal: null, goalFor: "" };
 function emSyncRows() { EM.rows = EM.baseRows.filter(r => !EM.previewDrop.has(r.id)).concat(EM.fillRows, EM.previewRows); }
 const EM_GATE = "#c58bff", EM_HELD = "#8a8f99";
 const EM_COLS = [
@@ -65,7 +65,12 @@ function emRow(k, counts, onMap) {
   if (onMap) {
     const b = el("button", { className: "em-place", textContent: "Place", title: "Place this kind (Ctrl+click adds kinds)" });
     b.addEventListener("click", ev => { ev.stopPropagation(); emPick1(k.kind, ev); });
-    tr.append(el("td", {}, b));
+    const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+    const db = dt && typeof dt.navLink === "function"
+      ? dt.navLink("Data", "dt-btn", dt.hrefData("kinds", k.kind, { exact: true }), () => dt.openData("kinds", k.kind, { exact: true }), "Open this enemy kind in Data (Ctrl+click for new tab)")
+      : null;
+    if (db) db.style.marginLeft = "4px";
+    tr.append(el("td", {}, b, db));
     tr.title = EM.hi === k.kind ? "Click to stop highlighting this kind" : "Click to highlight every placement of this kind";
     tr.addEventListener("click", () => emLight(k.kind));
   } else tr.addEventListener("click", ev => emPick1(k.kind, ev));
@@ -305,7 +310,24 @@ function emHelpShow() {
   btn.classList.toggle("on", EM.helpOpen);
   box.hidden = !EM.helpOpen;
   if (!EM.helpOpen) { box.replaceChildren(); return; }
+  const k = txt => el("kbd", { textContent: txt });
   box.replaceChildren(
+    el("h4", { textContent: "Shortcuts & Editing" }),
+    el("ul", {},
+      el("li", {}, el("b", { textContent: "Add:" }), " pick a kind in ", el("b", { textContent: "Placement" }), " and click the floor, or ", el("b", { textContent: "Right-click" }), " ground"),
+      el("li", {}, el("b", { textContent: "Select:" }), " click an enemy (", k("Shift+Click"), " for multi-select)"),
+      el("li", {}, el("b", { textContent: "Move:" }), " drag on the floor, or drag X/Y/Z arrows for 3D movement; drag amber diamonds to move ", el("code", { textContent: "alt_spot" }), "s"),
+      el("li", {}, el("b", { textContent: "Rotate:" }), " drag the cyan ring or press ", k("Q"), " / ", k("E"), " (", k("Shift"), " snaps 15° / 0.5m)"),
+      el("li", {}, el("b", { textContent: "Copy / Delete:" }), " ", k("Ctrl+C"), " / ", k("Ctrl+V"), " duplicates; ", k("Delete"), " / ", k("Backspace"), " removes"),
+      el("li", {}, el("b", { textContent: "Undo / Cancel:" }), " ", k("Ctrl+Z"), " undoes the last enemy or gate edit; ", k("Esc"), " cancels any active drag, tool, or menu")
+    ),
+    el("h4", { textContent: "Gate Guards & Walls" }),
+    el("ul", {},
+      el("li", {}, el("b", { textContent: "Edit guards:" }), " select a custom gate and click ", el("b", { textContent: "Edit guards" }), " — click enemies to attach/detach (cyan = guard, dashed = free, grey = locked), right-click a guard in the list to detach, ", k("Esc"), " ends"),
+      el("li", {}, el("b", { textContent: "Default kind (" }), el("code", { textContent: "guard_kind" }), el("b", { textContent: "):" }), " fallback enemy kind used for the gate's guards; kinds with ", el("code", { textContent: "can_guard: false" }), " show a warning"),
+      el("li", {}, el("b", { textContent: "Walls & Zones:" }), " drag X/Y/Z arrows, cyan yaw ring, or white wall ends & zone corners; ", el("b", { textContent: "Right-click" }), " a gate for quick actions"),
+      el("li", {}, el("b", { textContent: "Try in game:" }), " builds this map's gates from disk and launches Longshot at the gate or right-clicked spot")
+    ),
     el("h4", { textContent: "Sources" }),
     el("ul", {},
       el("li", {},
@@ -334,6 +356,7 @@ function emShow() {
     gedMount(null);
   }
   emHelpShow();
+  if (typeof undoSyncBtn === "function") undoSyncBtn();
   emRenderFillBar();
   if ($("em-place")) emPlaceLine();
   if ($("em-pal")) emPalette();
@@ -345,8 +368,37 @@ function emShow() {
   const count = o => EM.rows.filter(r => emOrigin(r) === o).length;
   for (const o of emOrigins()) emCheck(org, emColour(o), o, count(o), !EM.off.has(o), on => { if (on) EM.off.delete(o); else EM.off.add(o); rebuild(); });
   emCheck(marks, EM_GUARD, "guards (ringed)", EM.rows.filter(emGuard).length, EM.guards, on => { EM.guards = on; if (S.look.boxes) rebuild(); }, true);
+  const altRows = EM.rows.filter(r => r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3);
+  emCheck(marks, "#f59e0b", "alt spots (diamond)", altRows.length, EM.altShow !== false, on => { EM.altShow = on; touch(); }, false);
   if (EM.gwhy) marks.append(el("div", { className: "warn", textContent: EM.gwhy }));
   else emCheck(marks, EM_GATE, "gates (walls, zone, lines)", EM.gates.length, EM.gshow, on => { EM.gshow = on; }, false);
+  if (altRows.length) {
+    const det = el("details", { className: "em-alt-list", style: "margin-top:6px" },
+      el("summary", { className: "soft", style: "cursor:pointer;font-size:11.5px", textContent: `Alt spots on this map (${altRows.length})` })
+    );
+    const ul = el("div", { style: "display:flex;flex-direction:column;gap:2px;margin-top:4px;max-height:140px;overflow:auto;" });
+    for (const ar of altRows) {
+      const b = el("button", {
+        type: "button",
+        className: "dt-btn",
+        style: "text-align:left;justify-content:space-between;display:flex;gap:6px;",
+        title: `Focus alt_spot for ${ar.kind} (${ar.id})`,
+        textContent: `${ar.kind.replace(/^Enemy_/, "")} · ${ar.alt_spot.pos.map(v => Number(v).toFixed(1)).join(", ")}`
+      });
+      b.addEventListener("click", () => {
+        EM.altShow = true;
+        if (typeof MV !== "undefined") { MV.picked = new Set([ar.id]); MV.map = EM.name; }
+        EM.gsel = "";
+        emFocusPoint(ar.alt_spot.pos, 14);
+        emShow();
+        if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+        touch();
+      });
+      ul.append(b);
+    }
+    det.append(ul);
+    marks.append(det);
+  }
   org.append(el("div", { className: "soft", textContent: `${EM.rows.length} placements, ${EM.rows.filter(emShown).length} drawn` }));
 }
 
@@ -355,10 +407,23 @@ function emZone(z) {
   return [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, d]) => [cx + x * c + d * s, cy, cz - x * s + d * c]);
 }
 const emUp = (p, h) => [p[0], p[1] + h, p[2]];
+function emWallSpan(w) {
+  const len = Math.hypot(w[1][0] - w[0][0], w[1][2] - w[0][2]);
+  const dx = len > 1e-6 ? (w[1][0] - w[0][0]) / len : 1;
+  const dz = len > 1e-6 ? (w[1][2] - w[0][2]) / len : 0;
+  const n = Math.max(1, Math.ceil(len / 4.0));
+  const y = w[0][1];
+  const e0 = [w[0][0], y, w[0][2]];
+  const e1 = [w[0][0] + dx * n * 4.0, y, w[0][2] + dz * n * 4.0];
+  const mid = [w[0][0] + dx * n * 2.0, y, w[0][2] + dz * n * 2.0];
+  return { len, dx, dz, n, y, e0, e1, mid };
+}
 function emAnchor(gt) {
   if (gt.zone) return [gt.zone.center[0], gt.zone.center[1] + gt.zone.height / 2, gt.zone.center[2]];
   const w = gt.walls && gt.walls[0];
-  return w ? [(w[0][0] + w[1][0]) / 2, (w[0][1] + w[1][1]) / 2 + 2, (w[0][2] + w[1][2]) / 2] : null;
+  if (!w) return null;
+  const m = emWallSpan(w).mid;
+  return [m[0], m[1] + 2, m[2]];
 }
 function emLine(F, g, a, b) {
   const p = project(F, a), q = project(F, b);
@@ -379,6 +444,73 @@ function emGateEdges(gt) {
 }
 function emGuards(gt) { return EM.rows.filter(r => r.gate === gt.id || (!r.draft && r.fill === undefined && emWatchHas(gt, r.id))); }
 
+const EM_WALL_CUT = new Map();
+function emWallMeshCut(w) {
+  if (typeof S === "undefined" || !S || !Array.isArray(S.tiles) || !S.tiles.length) return [];
+  const s = emWallSpan(w);
+  if (s.len <= 0.05) return [];
+  const L = s.n * 4.0, H = 3.0;
+  const x0 = s.e0[0], y0 = s.y, z0 = s.e0[2], ux = s.dx, uz = s.dz, nx = -uz, nz = ux;
+  const key = `${(S.map && S.map.name) || ""}|${S.tiles.length}|${x0.toFixed(2)},${y0.toFixed(2)},${z0.toFixed(2)}|${s.e1[0].toFixed(2)},${s.e1[2].toFixed(2)}|${s.n}`;
+  if (EM_WALL_CUT.has(key)) return EM_WALL_CUT.get(key);
+  const minX = Math.min(x0, s.e1[0]) - 0.05, maxX = Math.max(x0, s.e1[0]) + 0.05;
+  const minY = y0 - 0.05, maxY = y0 + H + 0.05;
+  const minZ = Math.min(z0, s.e1[2]) - 0.05, maxZ = Math.max(z0, s.e1[2]) + 0.05;
+  const out = [];
+  for (const t of S.tiles) {
+    if (!t || !t.chunks || !t.v || !t.ix) continue;
+    const lo = t.lo, st = t.step, v = t.v, ix = t.ix;
+    for (const c of t.chunks) {
+      if (c[5] < minX || c[2] > maxX || c[6] < minY || c[3] > maxY || c[7] < minZ || c[4] > maxZ) continue;
+      const end = c[0] + c[1];
+      for (let k = c[0]; k < end; k += 3) {
+        const i0 = ix[k] * 4, i1 = ix[k + 1] * 4, i2 = ix[k + 2] * 4;
+        const ay = lo[1] + v[i0 + 1] * st[1], by = lo[1] + v[i1 + 1] * st[1], cy = lo[1] + v[i2 + 1] * st[1];
+        if ((ay < minY && by < minY && cy < minY) || (ay > maxY && by > maxY && cy > maxY)) continue;
+        const ax = lo[0] + v[i0] * st[0], az = lo[2] + v[i0 + 2] * st[2];
+        const bx = lo[0] + v[i1] * st[0], bz = lo[2] + v[i1 + 2] * st[2];
+        const cx = lo[0] + v[i2] * st[0], cz = lo[2] + v[i2 + 2] * st[2];
+        const da = (ax - x0) * nx + (az - z0) * nz;
+        const db = (bx - x0) * nx + (bz - z0) * nz;
+        const dc = (cx - x0) * nx + (cz - z0) * nz;
+        if ((da > 0 && db > 0 && dc > 0) || (da < 0 && db < 0 && dc < 0)) continue;
+        const pts = [];
+        const addEdge = (px, py, pz, dp, qx, qy, qz, dq) => {
+          if (dp === 0 && dq === 0) return;
+          if ((dp > 0 && dq > 0) || (dp < 0 && dq < 0)) return;
+          const r = dp / (dp - dq);
+          pts.push([px + (qx - px) * r, py + (qy - py) * r, pz + (qz - pz) * r]);
+        };
+        addEdge(ax, ay, az, da, bx, by, bz, db);
+        addEdge(bx, by, bz, db, cx, cy, cz, dc);
+        addEdge(cx, cy, cz, dc, ax, ay, az, da);
+        if (pts.length < 2) continue;
+        const p0 = pts[0], p1 = pts[pts.length === 2 ? 1 : (Math.hypot(pts[1][0] - p0[0], pts[1][1] - p0[1], pts[1][2] - p0[2]) > 1e-4 ? 1 : 2)];
+        const u1 = (p0[0] - x0) * ux + (p0[2] - z0) * uz, h1 = p0[1] - y0;
+        const u2 = (p1[0] - x0) * ux + (p1[2] - z0) * uz, h2 = p1[1] - y0;
+        let t0 = 0, t1 = 1;
+        const du = u2 - u1, dh = h2 - h1;
+        const clip = (p, q) => {
+          if (Math.abs(p) < 1e-9) return q >= 0;
+          const r = q / p;
+          if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+          else { if (r < t0) return false; if (r < t1) t1 = r; }
+          return true;
+        };
+        if (clip(-du, u1) && clip(du, L - u1) && clip(-dh, h1) && clip(dh, H - h1) && t1 > t0 + 1e-4) {
+          out.push([
+            [p0[0] + (p1[0] - p0[0]) * t0, p0[1] + (p1[1] - p0[1]) * t0, p0[2] + (p1[2] - p0[2]) * t0],
+            [p0[0] + (p1[0] - p0[0]) * t1, p0[1] + (p1[1] - p0[1]) * t1, p0[2] + (p1[2] - p0[2]) * t1],
+          ]);
+        }
+      }
+    }
+  }
+  if (EM_WALL_CUT.size > 64) EM_WALL_CUT.clear();
+  EM_WALL_CUT.set(key, out);
+  return out;
+}
+
 function drawGates(F, g) {
   const k = devicePixelRatio;
   for (const gt of EM.gates) {
@@ -387,24 +519,65 @@ function drawGates(F, g) {
     g.setLineDash(held ? [8 * k, 6 * k] : []);
     g.strokeStyle = colour; g.lineWidth = (sel ? 4 : 2.5) * k;
     for (const w of gt.walls || []) {
-      emLine(F, g, w[0], w[1]);
-      g.lineWidth = 1 * k; emLine(F, g, emUp(w[0], 3), emUp(w[1], 3)); emLine(F, g, w[0], emUp(w[0], 3)); emLine(F, g, w[1], emUp(w[1], 3));
-      g.lineWidth = (sel ? 4 : 2.5) * k;
+      const s = emWallSpan(w);
+      if (s.len > 0.05) {
+        const te0 = emUp(s.e0, 3), te1 = emUp(s.e1, 3);
+        const quad = [s.e0, s.e1, te1, te0].map(v => project(F, v));
+        if (quad.every(Boolean)) {
+          g.fillStyle = held ? "rgba(138,143,153,0.16)" : (sel ? "rgba(255,224,102,0.22)" : "rgba(197,139,255,0.16)");
+          g.beginPath(); quad.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill();
+        }
+        g.strokeStyle = held ? "#9ca3af" : (sel ? "#ffe066" : colour);
+        g.lineWidth = (sel ? 2.5 : 1.75) * k;
+        emLine(F, g, s.e0, s.e1); emLine(F, g, te0, te1);
+        for (let pi = 0; pi <= s.n; pi++) {
+          const off = pi * 4.0;
+          const b = [s.e0[0] + s.dx * off, s.y, s.e0[2] + s.dz * off];
+          emLine(F, g, b, emUp(b, 3));
+        }
+        if (sel) {
+          const cuts = emWallMeshCut(w);
+          if (cuts.length) {
+            g.setLineDash([]);
+            g.strokeStyle = "#000"; g.lineWidth = 4.5 * k;
+            for (const [a, b] of cuts) emLine(F, g, a, b);
+            g.strokeStyle = "#00ffaa"; g.lineWidth = 2.5 * k;
+            for (const [a, b] of cuts) emLine(F, g, a, b);
+          }
+        }
+      }
     }
     if (gt.zone) {
       const z = emZone(gt.zone), h = gt.zone.height, pb = z.map(v => project(F, v)), pt = z.map(v => project(F, emUp(v, h)));
-      g.lineWidth = (sel ? 3 : 1.5) * k;
+      g.setLineDash(held ? [8 * k, 5 * k] : []);
+      g.strokeStyle = held ? (sel ? "#ffe066" : "#cbd5e1") : (sel ? "#ffe066" : "#d8b4fe");
+      g.lineWidth = (sel ? 3 : 2.25) * k;
       if (pt.every(Boolean)) {
-        g.fillStyle = held ? "#8a8f9922" : "#c58bff22";
+        g.fillStyle = held ? "rgba(203,213,225,0.14)" : (sel ? "rgba(255,224,102,0.16)" : "rgba(197,139,255,0.18)");
         g.beginPath(); pt.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.fill(); g.stroke();
       }
-      if (pb.every(Boolean)) { g.lineWidth = 1 * k; g.beginPath(); pb.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); }
-      g.lineWidth = 1 * k;
+      if (pb.every(Boolean)) { g.lineWidth = (sel ? 2.5 : 2) * k; g.beginPath(); pb.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); g.stroke(); }
+      g.lineWidth = (sel ? 2.5 : 2) * k;
       for (let i = 0; i < 4; i++) emLine(F, g, z[i], emUp(z[i], h));
     }
-    g.setLineDash([6 * k, 5 * k]); g.lineWidth = 1.5 * k; g.strokeStyle = EM_GUARD;
+    if (gt.zone && gt.walls && gt.walls.length) {
+      const zc = emAnchor(gt);
+      if (zc) {
+        for (const w of gt.walls) {
+          const wm = emUp(emWallSpan(w).mid, 1.5);
+          g.setLineDash([6 * k, 5 * k]); g.strokeStyle = sel ? "rgba(255,224,102,0.72)" : "rgba(232,121,249,0.52)"; g.lineWidth = (sel ? 2 : 1.5) * k;
+          emLine(F, g, wm, zc);
+        }
+      }
+    }
     const a = emAnchor(gt);
-    if (a && EM.open) for (const r of emGuards(gt)) if (emShown(r)) emLine(F, g, a, r.pos);
+    if (a && EM.open) {
+      for (const r of emGuards(gt)) {
+        if (!emShown(r)) continue;
+        g.setLineDash([6 * k, 5 * k]); g.strokeStyle = sel ? "rgba(56,189,248,0.72)" : "rgba(56,189,248,0.48)"; g.lineWidth = 1.5 * k;
+        emLine(F, g, a, r.pos);
+      }
+    }
     g.setLineDash([]);
     const ap = a && project(F, a);
     if (ap) {
@@ -456,15 +629,7 @@ function emGateInfo(gt) {
   const box = $("em-info");
   if (box) {
     box.replaceChildren();
-    box.append(el("div", { textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held: not built yet)" : ""}`, style: "font-weight:600" }));
-    if (typeof GED === "undefined" || GED.off || !GED.recs[gt.id]) {
-      box.append(el("div", { textContent: "Place: " + (gt.name || "(no name in the gate record)") }));
-    }
-    box.append(el("div", { textContent: "Opens: " + emOpens(gt.opens) }));
-    box.append(el("div", { textContent: `Guards: ${emGuards(gt).length}` }));
-    const hv = el("div", { id: "em-gate-hover", className: "soft", textContent: emHoverText(EM.hover), style: EM.hover ? "margin-top:4px" : "display:none;margin-top:4px" });
-    hv.dataset.gid = gt.id;
-    box.append(hv);
+    box.textContent = "Select an enemy or right-click the map to place one.";
   }
   if (typeof gedRefresh === "function") gedRefresh();
 }
@@ -479,10 +644,52 @@ function drawEnemyDots(F, g) {
   const k = devicePixelRatio;
   for (const r of EM.rows) {
     if (!emShown(r)) continue;
-    const p = project(F, r.pos);
-    if (!p || p[0] < -20 || p[0] > F.w + 20 || p[1] < -20 || p[1] > F.h + 20) continue;
     const lit = EM.hi && r.kind === EM.hi;
     g.globalAlpha = EM.hi && !lit ? 0.18 : 1;
+    if (EM.altShow !== false && r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3) {
+      const aOffs = (r.alt_spot.spot && Array.isArray(r.alt_spot.spot.offers)) ? r.alt_spot.spot.offers : [];
+      const aAnchors = aOffs.map(o => o && o.anchor);
+      const isUwAlt = aAnchors.includes("underwater") && !aAnchors.includes("floor");
+      const hasAirAlt = aAnchors.includes("air") || (!isUwAlt && aAnchors.length === 0);
+      const altCol = isUwAlt ? "#38bdf8" : "#f59e0b";
+      g.setLineDash([4 * k, 4 * k]);
+      g.strokeStyle = altCol;
+      g.lineWidth = 1.5 * k;
+      emLine(F, g, r.pos, r.alt_spot.pos);
+      g.setLineDash([]);
+      const ap = project(F, r.alt_spot.pos);
+      if (ap && ap[0] >= -20 && ap[0] <= F.w + 20 && ap[1] >= -20 && ap[1] <= F.h + 20) {
+        const s = 5.5 * k;
+        g.fillStyle = altCol; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+        g.beginPath();
+        g.moveTo(ap[0], ap[1] - s);
+        g.lineTo(ap[0] + s, ap[1]);
+        g.lineTo(ap[0], ap[1] + s);
+        g.lineTo(ap[0] - s, ap[1]);
+        g.closePath();
+        g.fill(); g.stroke();
+        if (hasAirAlt) {
+          const airPos = [r.alt_spot.pos[0], r.alt_spot.pos[1] + 1.0, r.alt_spot.pos[2]];
+          const airP = project(F, airPos);
+          if (airP && airP[0] >= -20 && airP[0] <= F.w + 20 && airP[1] >= -20 && airP[1] <= F.h + 20) {
+            g.setLineDash([2 * k, 2 * k]);
+            g.strokeStyle = "#fbbf24";
+            g.lineWidth = 1.2 * k;
+            g.beginPath(); g.moveTo(ap[0], ap[1]); g.lineTo(airP[0], airP[1]); g.stroke();
+            g.setLineDash([]);
+            g.fillStyle = "#fde68a"; g.strokeStyle = "#000"; g.lineWidth = 1 * k;
+            g.beginPath(); g.arc(airP[0], airP[1], 3.2 * k, 0, 7); g.fill(); g.stroke();
+          }
+        }
+        const altActive = (typeof MV !== "undefined" && ((MV.hoverAlt && MV.hoverAlt.id === r.id) || (MV.drag && MV.drag.kind === "alt" && MV.drag.ref && MV.drag.ref.id === r.id)));
+        if (altActive) {
+          g.strokeStyle = "#fff"; g.lineWidth = 2 * k;
+          g.beginPath(); g.arc(ap[0], ap[1], 9.5 * k, 0, 7); g.stroke();
+        }
+      }
+    }
+    const p = project(F, r.pos);
+    if (!p || p[0] < -20 || p[0] > F.w + 20 || p[1] < -20 || p[1] > F.h + 20) { g.globalAlpha = 1; continue; }
     g.fillStyle = emColour(emOrigin(r)); g.strokeStyle = "#000"; g.lineWidth = 1 * k;
     g.beginPath(); g.arc(p[0], p[1], 4.5 * k, 0, 7); g.fill(); g.stroke();
     if (emGuard(r)) { g.strokeStyle = EM_GUARD; g.lineWidth = 2 * k; g.beginPath(); g.arc(p[0], p[1], 8 * k, 0, 7); g.stroke(); }
@@ -498,6 +705,19 @@ function drawEnemyDots(F, g) {
   }
 }
 
+function emPickAlt(x, y) {
+  if (!EM.open || EM.altShow === false || !S.map || S.map.name !== EM.name) return null;
+  const F = frame();
+  let best = null, bd = (10 * devicePixelRatio) ** 2;
+  for (const r of EM.rows) {
+    if (!emShown(r) || !r.alt_spot || !Array.isArray(r.alt_spot.pos) || r.alt_spot.pos.length !== 3) continue;
+    const p = project(F, r.alt_spot.pos); if (!p) continue;
+    const d = (p[0] - x) ** 2 + (p[1] - y) ** 2;
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+
 function emPick(x, y) {
   if (!EM.open || !S.map || S.map.name !== EM.name) return null;
   const F = frame();
@@ -511,6 +731,22 @@ function emPick(x, y) {
   return best;
 }
 
+function emSyncSections() {
+  const sp = $("em-sec-place"), sg = $("em-sec-gates");
+  if (!sp && !sg) return;
+  const hasEnemy = (typeof mvRows === "function" && mvRows().length > 0) || EM.sel.size > 0;
+  const hasGate = !hasEnemy && !!EM.gsel;
+  const next = hasEnemy ? "enemy" : hasGate ? "gate" : "";
+  if (next && next !== EM.lastSec) {
+    if (next === "enemy" && sp) sp.open = true;
+    if (next === "gate") {
+      if (sg) sg.open = true;
+      if (sp) sp.open = false;
+    }
+  }
+  EM.lastSec = next;
+}
+
 function emInfo() {
   const box = $("em-info");
   if (!EM.open) {
@@ -518,19 +754,20 @@ function emInfo() {
     if (typeof gedRefresh === "function") gedRefresh();
     return;
   }
+  emSyncSections();
   const r = EM.hover || mvOne();
   const gates = typeof gedAllGates === "function" ? gedAllGates() : EM.gates;
   if (!mvOne() && EM.gsel) { const gt = gates.find(x => x.id === EM.gsel); if (gt) { emGateInfo(gt); return; } }
   if (box) {
     const gids = r ? emGuardOf(r) : [];
     const tag = r ? (r.draft ? ", reshuffle preview" : r.fill !== undefined ? `, fill ${r.fill} preview` : "") : "";
-    box.textContent = r ? `${r.kind} (${emOrigin(r)}${gids.length ? ", guard of " + gids.join(", ") : ""}${tag}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "";
+    box.textContent = r ? `${r.kind} (${emOrigin(r)}${gids.length ? ", guard of " + gids.join(", ") : ""}${tag}) age ${r.age}, room ${r.room}, at ${r.pos.map(v => v.toFixed(1)).join(", ")}${r.behavior ? ", behaviour " + r.behavior : ""}` : "Select an enemy or right-click the map to place one.";
     mvControls(box);
   }
   if (typeof gedRefresh === "function") gedRefresh();
 }
 
-const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior"];
+const EM_KEEP = ["id", "hash", "origin", "gate", "kind", "pos", "rot_y", "age", "room", "scope", "always", "behavior", "alt_spot"];
 const emRec = r => Object.fromEntries(EM_KEEP.filter(k => k in r).map(k => [k, r[k]]));
 const emPlacing = () => EM.open && EM.sel.size > 0 && !!S.map && S.map.name === EM.name && !EM.why;
 function emSay(text, bad) { EM.said = text ? { text, bad: !!bad } : null; emPlaceLine(); }
@@ -600,16 +837,11 @@ async function emPlace(x, y, aim) {
     undoPush(`placed ${kind}`, [{ kind: "placement", map: undoBase(name), id: j.record.id, before: null, after: j.record, rev: j.rev }]);
     const kept = turned && Math.abs(j.record.rot_y - body.rot_y) > 0.002;
     emSay(`Placed ${kind}, room ${j.record.room === null ? "none" : j.record.room}, at ${j.record.pos.map(v => v.toFixed(1)).join(", ")}.` + (kept ? " It faces out of the wall: a wall kind takes its facing from the wall, so the drag did not turn it." : "") + (j.warning ? " " + j.warning : ""), !!j.warning);
-    emShow(); touch();
+    emShow(); if (typeof rebuild === "function" && S.look && S.look.boxes) rebuild(); touch();
+    if (typeof window !== "undefined" && window.DevTools && typeof window.DevTools.invalidateData === "function") window.DevTools.invalidateData();
   } catch (e) { emSay(e.message, true); }
   EM.busy = false;
 }
-
-document.addEventListener("keydown", e => {
-  if (e.key !== "Escape" || !EM.open || !(EM.sel.size || EM.hi) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
-  if (EM.sel.size) { EM.sel = new Set(); EM.said = null; emShow(); }
-  else { EM.hi = ""; emShow(); touch(); }
-});
 
 let emDown = null, emAim = null;
 const emXY = e => { const b = $("gl").getBoundingClientRect(); return [(e.clientX - b.left) * $("gl").width / b.width, (e.clientY - b.top) * $("gl").height / b.height]; };
@@ -649,9 +881,271 @@ $("gl").addEventListener("pointerup", e => {
   emPlace(0, 0, a); touch();
 }, true);
 $("gl").addEventListener("pointercancel", () => { if (emAim) { emAim = null; touch(); } }, true);
+function emCtxClose() {
+  const m = $("em-ctx");
+  if (m) m.remove();
+}
+
+function emCtxItem(menu, label, fn, disabled) {
+  const b = el("button", { type: "button", textContent: label, disabled: !!disabled });
+  b.addEventListener("click", () => { emCtxClose(); fn(); });
+  menu.append(b);
+}
+
+function emCtxCopy(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).catch(() => {});
+  }
+  emSay(`Copied coordinates: ${text}`);
+}
+
+function emCtxOpen(clientX, clientY, x, y) {
+  emCtxClose();
+  const hzMode = typeof HZ !== "undefined" && HZ.open && !!HZ.sel && !!S.map && S.map.name === HZ.map;
+  if (hzMode && !EM.open) {
+    const hit = typeof pickHit === "function" ? pickHit(x, y) : null;
+    const menu = el("div", { id: "em-ctx" });
+    menu.append(el("div", { className: "ctx-head", textContent: hit ? `Ground ${hit.at.map(v => v.toFixed(1)).join(", ")}` : "Empty space" }));
+    if (hit && typeof hzSetPlaytestAt === "function") {
+      emCtxItem(menu, "Set try spawn here", () => {
+        const rec = typeof hzSelected === "function" ? hzSelected() : null;
+        if (rec) hzSetPlaytestAt(rec, hit.at);
+      }, HZ.busy || HZ.trying);
+    }
+    if (hit) {
+      menu.append(el("div", { className: "ctx-sep" }));
+      emCtxItem(menu, "Copy coordinates", () => emCtxCopy(hit.at.map(v => Number(v.toFixed(2))).join(", ")));
+    }
+    const vw = (typeof window !== "undefined" && window.innerWidth) || 1200;
+    const vh = (typeof window !== "undefined" && window.innerHeight) || 800;
+    menu.style.left = Math.max(4, Math.min(clientX, vw - 220)) + "px";
+    menu.style.top = Math.max(4, Math.min(clientY, vh - 220)) + "px";
+    document.body.append(menu);
+    return;
+  }
+  if (!EM.open || !S.map || S.map.name !== EM.name || EM.why) return;
+  const menu = el("div", { id: "em-ctx" });
+  const altR = emPickAlt(x, y);
+  if (altR) {
+    if (typeof MV !== "undefined") { MV.picked = new Set([altR.id]); MV.map = EM.name; }
+    EM.gsel = "";
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    const isPrev = altR.fill !== undefined || altR.draft;
+    menu.append(el("div", { className: "ctx-head", textContent: `Alt spot: ${altR.kind}` }));
+    emCtxItem(menu, "Go to original spot", () => { emFocusPoint(altR.pos, 16); touch(); }, false);
+    emCtxItem(menu, "Remove alt spot", () => {
+      if (typeof mvSave === "function") mvSave(`removed alt_spot for ${altR.kind}`, [{ id: altR.id, set: {}, unset: ["alt_spot"] }]);
+    }, isPrev || EM.busy || (typeof UNDO !== "undefined" && UNDO.busy));
+    emCtxItem(menu, "Copy alt coordinates", () => emCtxCopy(altR.alt_spot.pos.map(v => Number(v).toFixed(3)).join(", ")), false);
+    const dt = typeof window !== "undefined" ? window.DevTools : null;
+    if (dt && typeof dt.openData === "function") {
+      emCtxItem(menu, "Open in Data", () => dt.openData("placements", altR.hash || altR.id || altR.kind, { exact: true }), false);
+    }
+    document.body.append(menu);
+    const pad = 6, mw = menu.offsetWidth || 210, mh = menu.offsetHeight || 140;
+    menu.style.left = Math.max(pad, Math.min(clientX, window.innerWidth - mw - pad)) + "px";
+    menu.style.top = Math.max(pad, Math.min(clientY, window.innerHeight - mh - pad)) + "px";
+    return;
+  }
+  const r = emPick(x, y);
+  const gt = !r ? emPickGate(x, y) : null;
+  if (r) {
+    const prevGsel = EM.gsel;
+    if (typeof MV !== "undefined") { MV.picked = new Set([r.id]); MV.map = EM.name; }
+    EM.gsel = "";
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    const ro = typeof mvReadOnly === "function" && mvReadOnly(r);
+    menu.append(el("div", { className: "ctx-head", textContent: `${r.kind} (${emOrigin(r)})` }));
+    emCtxItem(menu, "Move (drag on map)", () => { emSay(`Drag ${r.kind} on the map to move it.`); $("gl").focus(); }, ro);
+    emCtxItem(menu, "Aim at cursor", () => { if (typeof mvStartAim === "function") mvStartAim(r); }, ro);
+    emCtxItem(menu, "Change kind…", () => {
+      const sp = $("em-sec-place"); if (sp) sp.open = true;
+      const sel = $("mv-kind"); if (sel && sel.focus) sel.focus();
+    }, ro);
+    if (typeof GED !== "undefined" && !GED.off && typeof gedGuardToggle === "function") {
+      const editableGuard = r.fill === undefined && !r.draft;
+      const gids = emGuardOf(r);
+      const curGt = gids.length ? EM.gates.find(g => g.id === gids[0]) : null;
+      if (curGt && curGt.id.startsWith("extra/gate_")) {
+        emCtxItem(menu, `Detach from ${curGt.id.replace("extra/", "")}`, () => gedGuardToggle(curGt, r), !editableGuard || GED.busy);
+      } else if (!gids.length) {
+        const targetGt = (prevGsel && EM.gates.find(g => g.id === prevGsel && g.id.startsWith("extra/gate_")))
+          || EM.gates.find(g => g.id.startsWith("extra/gate_"));
+        if (targetGt && (typeof gedCanGuard !== "function" || gedCanGuard(r, targetGt.id))) {
+          emCtxItem(menu, `Attach to ${targetGt.id.replace("extra/", "")}`, () => gedGuardToggle(targetGt, r), !editableGuard || GED.busy);
+        }
+      }
+    }
+    menu.append(el("div", { className: "ctx-sep" }));
+    emCtxItem(menu, "Duplicate", () => { if (typeof mvDuplicate === "function") mvDuplicate(r); }, ro || EM.busy);
+    emCtxItem(menu, "Delete", () => { if (typeof mvDelete === "function") mvDelete(); }, ro || EM.busy);
+  } else if (gt) {
+    if (typeof mvClear === "function") mvClear();
+    EM.gsel = gt.id; emInfo(); touch();
+    const rec = typeof GED !== "undefined" && GED.recs ? GED.recs[gt.id] : null;
+    const custom = gt.id.startsWith("extra/gate_") && !!rec;
+    const isChest = custom && typeof gedIsChest === "function" && gedIsChest(gt.id, rec);
+    menu.append(el("div", { className: "ctx-head", textContent: `Gate ${gt.id.replace("extra/", "")}${gt.held ? " (held)" : ""}` }));
+    if (custom) {
+      emCtxItem(menu, GED.mg === gt.id ? "Stop managing guards" : "Add / manage guards", () => {
+        const sg = $("em-sec-gates"); if (sg) sg.open = true;
+        if (GED.mg === gt.id) gedMgOff("Stopped managing guards.");
+        else { gedAddOff(); GED.mg = gt.id; GED.msg = "Click enemies on the map to add or remove them as guards. Esc stops."; emInfo(); if (typeof gedHudShow === "function") gedHudShow(); touch(); }
+      }, GED.busy);
+      if (!isChest) {
+        emCtxItem(menu, "Add wall", () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          GED.add = { id: gt.id, p1: null }; GED.msg = "Click the first end of the new wall on the floor."; emInfo(); if (typeof gedHudShow === "function") gedHudShow(); touch();
+        }, GED.busy);
+        const w = typeof gedWall === "function" ? gedWall(rec) : null;
+        const twin = typeof gedTwinMap === "function" ? gedTwinMap((w && w.map) || S.map.name) : null;
+        if (twin) emCtxItem(menu, `Copy to ${twin.age}`, () => { gedAddOff(); gedCopyToAge(gt); }, GED.busy || EM.busy);
+      }
+      emCtxItem(menu, gt.held ? "Enable gate (can be used)" : "Disable gate (not used)", () => {
+        const use = !!gt.held;
+        if (use && !emGuards(gt).length) {
+          GED.msg = `Cannot enable ${gt.id.replace("extra/", "")}: add at least one guard first.`;
+          if (typeof gedToast === "function") gedToast(GED.msg);
+          emInfo(); return;
+        }
+        const reason = use ? null : ((rec && rec.cannot_be_used_reason) || "not ready yet");
+        gedRun(gt.id, { can_be_used: use, cannot_be_used_reason: reason }, use ? "enabled the gate (can_be_used)" : "disabled the gate (not used)");
+      }, GED.busy);
+      if (typeof gedTryInGame === "function") {
+        const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
+        emCtxItem(menu, `Try in game (${age === "adult" ? "Adult" : "Child"})`, () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const sp = typeof gedTrySpot === "function" ? gedTrySpot(gt) : { pos: [0, 0, 0], yaw: 0 };
+          gedTryInGame({ map: S.map.name, age, pos: sp.pos, yaw: sp.yaw, gate_id: gt.id });
+        }, GED.tryBusy || GED.busy);
+      }
+      menu.append(el("div", { className: "ctx-sep" }));
+      const delLabel = isChest ? "Delete chest gate" : "Delete gate";
+      const delArmLabel = isChest ? "Confirm delete? (permanent)" : "Confirm delete?";
+      const delBtn = el("button", { type: "button", textContent: delLabel, disabled: !!(GED.busy || EM.busy) });
+      let ctxArmed = false, ctxTimer = 0;
+      const disarmCtx = () => {
+        if (ctxTimer) { clearTimeout(ctxTimer); ctxTimer = 0; }
+        ctxArmed = false;
+        delBtn.textContent = delLabel;
+        delBtn.className = "";
+      };
+      delBtn.addEventListener("blur", () => { if (ctxArmed) disarmCtx(); });
+      delBtn.addEventListener("click", () => {
+        if (!ctxArmed) {
+          ctxArmed = true;
+          delBtn.textContent = delArmLabel;
+          delBtn.className = "ged-del-arm";
+          ctxTimer = setTimeout(disarmCtx, 4000);
+          return;
+        }
+        if (ctxTimer) { clearTimeout(ctxTimer); ctxTimer = 0; }
+        emCtxClose();
+        gedAddOff();
+        if (isChest) gedChestDelete(gt); else gedDelete(gt);
+      });
+      menu.append(delBtn);
+    } else {
+      emCtxItem(menu, "Vanilla gate (read-only)", () => {}, true);
+      if (typeof gedTryInGame === "function") {
+        const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
+        emCtxItem(menu, `Try in game (${age === "adult" ? "Adult" : "Child"})`, () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const sp = typeof gedTrySpot === "function" ? gedTrySpot(gt) : { pos: [0, 0, 0], yaw: 0 };
+          gedTryInGame({ map: S.map.name, age, pos: sp.pos, yaw: sp.yaw, gate_id: gt.id });
+        }, GED.tryBusy || GED.busy);
+      }
+    }
+  } else {
+    const hit = typeof pickHit === "function" ? pickHit(x, y) : null;
+    menu.append(el("div", { className: "ctx-head", textContent: hit ? `Ground ${hit.at.map(v => v.toFixed(1)).join(", ")}` : "Empty space" }));
+    if (EM.sel.size > 0) {
+      const k = emPickKind();
+      emCtxItem(menu, `Place ${k} here`, () => { if (hit) emPlace(x, y, { h: hit, kind: k, yaw: null }); }, !hit || EM.busy);
+    }
+    emCtxItem(menu, "Place enemy here…", () => {
+      const se = $("em-sec-extra"); if (se) se.open = true;
+      const al = $("em-all"); if (al) al.open = true;
+      emSay("Pick an enemy kind in Extra Enemies, then left-click the floor to place it.");
+    });
+    if (typeof GED !== "undefined" && !GED.off) {
+      emCtxItem(menu, "New wall gate here", () => {
+        const sg = $("em-sec-gates"); if (sg) sg.open = true;
+        gedCancelTools();
+        const nameEl = $("ged-new-name");
+        const name = (nameEl && nameEl.value && nameEl.value.trim()) || "new gate";
+        GED.nwOpen = true;
+        GED.nw = { name, map: S.map.name, pts: hit ? [gedPoint(hit.at)] : [] };
+        GED.nwMsg = hit ? "Click the second end of the wall." : "Click the first end of the wall on the floor.";
+        gedNewShow(); if (typeof gedHudShow === "function") gedHudShow(); touch();
+      }, !hit || GED.busy);
+      emCtxItem(menu, "New chest gate…", () => {
+        const sg = $("em-sec-gates"); if (sg) sg.open = true;
+        if (typeof gedChestOpen === "function") gedChestOpen();
+      }, GED.busy);
+      if (hit && (typeof gedSetTryPin === "function" || (typeof HZ !== "undefined" && HZ.open && HZ.sel && typeof hzSetPlaytestAt === "function"))) {
+        emCtxItem(menu, "Set try spawn here", () => {
+          if (typeof HZ !== "undefined" && HZ.open && HZ.sel && typeof hzSetPlaytestAt === "function") {
+            const rec = typeof hzSelected === "function" ? hzSelected() : null;
+            if (rec) hzSetPlaytestAt(rec, hit.at);
+            return;
+          }
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const gt = typeof gedSel === "function" ? gedSel() : null;
+          gedSetTryPin(hit.at, gt);
+        }, GED.tryBusy);
+      }
+      if (hit && typeof gedTryInGame === "function") {
+        const age = typeof gedTryAge === "function" ? gedTryAge() : "child";
+        emCtxItem(menu, `Try in game here (${age === "adult" ? "Adult" : "Child"})`, () => {
+          const sg = $("em-sec-gates"); if (sg) sg.open = true;
+          const gt = typeof gedSel === "function" ? gedSel() : null;
+          if (typeof gedSetTryPin === "function") gedSetTryPin(hit.at, gt);
+          const sp = typeof gedTrySpot === "function" ? gedTrySpot(gt) : { pos: [hit.at[0], hit.at[1] + 0.5, hit.at[2]], yaw: 0 };
+          gedTryInGame({ map: S.map.name, age, pos: sp.pos, yaw: sp.yaw, gate_id: EM.gsel || null });
+        }, GED.tryBusy);
+      }
+    }
+    if (hit) {
+      menu.append(el("div", { className: "ctx-sep" }));
+      emCtxItem(menu, "Copy coordinates", () => emCtxCopy(hit.at.map(v => Number(v.toFixed(2))).join(", ")));
+    }
+  }
+  const vw = (typeof window !== "undefined" && window.innerWidth) || 1200;
+  const vh = (typeof window !== "undefined" && window.innerHeight) || 800;
+  menu.style.left = Math.max(4, Math.min(clientX, vw - 220)) + "px";
+  menu.style.top = Math.max(4, Math.min(clientY, vh - 220)) + "px";
+  document.body.append(menu);
+}
+
+document.addEventListener("pointerdown", e => {
+  const m = $("em-ctx");
+  if (m && !m.contains(e.target)) emCtxClose();
+}, true);
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if ($("em-ctx")) {
+    emCtxClose();
+    e.stopImmediatePropagation();
+    e.stopPropagation();
+    return;
+  }
+  if (!EM.open || !(EM.sel.size || EM.hi) || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName || "")) return;
+  if (typeof GED !== "undefined" && (GED.drag || GED.add || GED.nw || GED.mg || GED.cp || GED.delArm)) return;
+  if (typeof MV !== "undefined" && MV.aim) return;
+  if (EM.sel.size) { EM.sel = new Set(); EM.said = null; emShow(); e.stopImmediatePropagation(); e.stopPropagation(); }
+  else { EM.hi = ""; emShow(); touch(); e.stopImmediatePropagation(); e.stopPropagation(); }
+});
+
 $("gl").addEventListener("pointerdown", e => { emDown = [e.clientX, e.clientY, e.button]; });
 $("gl").addEventListener("pointerup", e => {
   const gatesOn = typeof gedGatesVisible === "function" ? gedGatesVisible() : (EM.open && EM.gshow && !!S.map && S.map.name === EM.name);
+  const hzOn = typeof HZ !== "undefined" && HZ.open && !!HZ.sel && !!S.map && S.map.name === HZ.map;
+  if ((EM.open || hzOn) && emDown && emDown[2] === 2 && e.button === 2 && Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) < 4) {
+    const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
+    emCtxOpen(e.clientX, e.clientY, x, y);
+    return;
+  }
   if ((!EM.open && !gatesOn) || !emDown || emDown[2] !== 0 || Math.abs(e.clientX - emDown[0]) + Math.abs(e.clientY - emDown[1]) >= 4) return;
   const b = $("gl").getBoundingClientRect(), x = (e.clientX - b.left) * $("gl").width / b.width, y = (e.clientY - b.top) * $("gl").height / b.height;
   if (EM.open && emPlacing()) { emPlace(x, y); return; }
@@ -661,14 +1155,28 @@ $("gl").addEventListener("pointerup", e => {
   const gt = emPickGate(x, y);
   EM.gsel = gt ? gt.id : ""; emInfo(); touch();
 });
+function emOpenPanel(opts) {
+  opts = opts || {};
+  if (typeof svClose === "function") svClose();
+  if (typeof hzClose === "function") hzClose();
+  if (typeof gsClose === "function") gsClose();
+  EM.open = true;
+  EM.hover = null;
+  if (opts.clearPlace) EM.sel = new Set();
+  if (opts.clearPicked && typeof mvClear === "function") mvClear();
+  if (opts.gatesOn) EM.gshow = true;
+  if (!EM.kinds.length) emLoadKinds();
+  if (!EM.fillsLoaded && (typeof window === "undefined" || window.LONGSHOT_MOD)) emLoadFills();
+}
+if (typeof window !== "undefined") window.emOpenPanel = emOpenPanel;
+
 $("em-btn").addEventListener("click", () => {
   if (!EM.open) {
-    if (typeof svClose === "function") svClose();
-    gsClose();
-  }
-  EM.open = !EM.open;
-  EM.hover = null;
-  if (!EM.open) {
+    emOpenPanel();
+  } else {
+    EM.open = false;
+    EM.hover = null;
+    emCtxClose();
     if (typeof gedCancelTools === "function") gedCancelTools();
     EM.sel = new Set();
     EM.said = null;
@@ -676,7 +1184,6 @@ $("em-btn").addEventListener("click", () => {
     emAim = null;
   }
   emInfo(); emShow(); emLoad();
-  if (EM.open) { emLoadKinds(); if (!EM.fillsLoaded) emLoadFills(); }
   if (S.look.boxes) rebuild();
   touch();
 });
@@ -695,36 +1202,141 @@ $("gl").addEventListener("pointermove", e => {
     touch();
   }
 });
+async function emEnsureMap(mapName, seq) {
+  const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  if (!mapName) return true;
+  const maps = typeof S !== "undefined" && S && Array.isArray(S.maps) ? S.maps : [];
+  const want = dt && typeof dt.resolveMapName === "function"
+    ? dt.resolveMapName(maps, mapName)
+    : ((maps.find(m => m.name === mapName) || maps.find(m => m.area === mapName) || maps.find(m => m.name.replace(/_(Adult|Child).*$/, "") === mapName) || {}).name || mapName);
+  const cur = typeof S !== "undefined" && S && S.map ? S.map : null;
+  const already = cur && (cur.name === want || cur.name === mapName || cur.area === mapName || cur.name.replace(/_(Adult|Child).*$/, "") === mapName);
+  if (!already) {
+    if (typeof loadMap === "function") await loadMap(want);
+    else if (typeof openMap === "function") await openMap(want, undefined, true);
+    else if (typeof window !== "undefined" && window.mapview && typeof window.mapview.openMap === "function") await window.mapview.openMap(want, undefined, true);
+  }
+  if (seq && dt && typeof dt.isMapJumpCurrent === "function" && !dt.isMapJumpCurrent(seq)) return false;
+  return true;
+}
+
+function emMatchRow(opts) {
+  const wantId = opts.id ? String(opts.id) : "";
+  const wantHex = opts.hex ? String(opts.hex).toLowerCase() : "";
+  const wantHash = opts.hash ? String(opts.hash).toLowerCase() : "";
+  const toHex = h => {
+    if (!h) return "";
+    const s = String(h).trim();
+    if (/^[0-9a-f]{16}$/i.test(s)) return s.toLowerCase();
+    if (typeof window !== "undefined" && window.MapQuery && typeof window.MapQuery.hashToHex === "function") {
+      return String(window.MapQuery.hashToHex(s) || "").toLowerCase();
+    }
+    try { return BigInt(s).toString(16).padStart(16, "0"); } catch { return s.toLowerCase(); }
+  };
+  const normWant = wantHex || (wantHash ? toHex(wantHash) : "");
+  return (EM.rows || []).find(r => {
+    if (wantId && r.id === wantId) return true;
+    if (wantId && r.hash && String(r.hash).toLowerCase() === wantId.toLowerCase()) return true;
+    if (normWant && r.hash && toHex(r.hash) === normWant) return true;
+    if (wantHash && r.hash && String(r.hash).toLowerCase() === wantHash) return true;
+    return false;
+  }) || null;
+}
+
+function emFocusPoint(pt, dist) {
+  if (!Array.isArray(pt) || pt.length !== 3) return;
+  if (typeof gedFocus === "function") {
+    gedFocus(pt);
+    if (typeof S !== "undefined" && S && dist) S.d = Math.min(S.d || dist, dist);
+    return;
+  }
+  if (typeof S !== "undefined" && S) {
+    S.mode = "orbit";
+    S.t = pt.slice();
+    S.d = Math.min(S.d || (dist || 18), dist || 18);
+  }
+}
+
+async function openMapPlacement(mapName, opts) {
+  opts = opts || {};
+  const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  const seq = dt && typeof dt.nextMapJumpSeq === "function" ? dt.nextMapJumpSeq() : 0;
+  if (dt && typeof dt.switchTab === "function") dt.switchTab("map", { push: true });
+  if (!(await emEnsureMap(mapName, seq))) return;
+  emOpenPanel({ clearPlace: true });
+  EM.gsel = "";
+  await emLoad();
+  if (seq && dt && typeof dt.isMapJumpCurrent === "function" && !dt.isMapJumpCurrent(seq)) return;
+  const r = emMatchRow(opts);
+  if (r) {
+    if (EM.orig && r.origin in EM.orig) EM.orig[r.origin] = true;
+    if (r.gate) EM.gshow = true;
+    if (typeof S !== "undefined" && S && S.cutOn) {
+      const y1 = r.pos ? r.pos[1] : null;
+      const y2 = (r.alt_spot && r.alt_spot.pos) ? r.alt_spot.pos[1] : null;
+      const needOff = (y1 !== null && (y1 > S.cut || (S.flOn && y1 < S.fl))) || (y2 !== null && (y2 > S.cut || (S.flOn && y2 < S.fl)));
+      if (needOff) {
+        S.cutOn = false;
+        if (typeof cutShow === "function") cutShow();
+      }
+    }
+    if (typeof MV !== "undefined") {
+      MV.picked = new Set([r.id]);
+      MV.map = EM.name;
+    }
+    const wantAlt = opts.focus === "alt" && r.alt_spot && Array.isArray(r.alt_spot.pos) && r.alt_spot.pos.length === 3;
+    const targetPt = wantAlt ? r.alt_spot.pos : r.pos;
+    if (r.hash && typeof S !== "undefined" && S && Array.isArray(S.rows) && typeof select === "function") {
+      const idx = S.rows.findIndex(a => a.h && (String(a.h) === String(r.hash) || (window.MapQuery && window.MapQuery.hashToHex && String(window.MapQuery.hashToHex(a.h)).toLowerCase() === String(r.hash).toLowerCase())));
+      if (idx >= 0) {
+        S._syncingFromEm = true;
+        try { select(idx); } finally { S._syncingFromEm = false; }
+      }
+    }
+    emFocusPoint(targetPt, wantAlt ? 14 : 18);
+    emShow();
+    if (typeof mvRefresh === "function") mvRefresh(); else emInfo();
+    if (typeof gedRefresh === "function") gedRefresh();
+    if (typeof changed === "function") changed();
+    if (typeof touch === "function") touch();
+    return;
+  }
+  if (Array.isArray(opts.pos) && opts.pos.length === 3) {
+    emFocusPoint(opts.pos, opts.focus === "alt" ? 14 : 18);
+  }
+  if (dt && typeof dt.showMapToast === "function") {
+    dt.showMapToast(`Placement ${opts.id || opts.hex || opts.hash || ""} not found on ${EM.name || mapName || "this map"}.`);
+  }
+  emShow();
+  emInfo();
+  if (typeof touch === "function") touch();
+}
+if (typeof window !== "undefined") window.openMapPlacement = openMapPlacement;
+
 async function openMapGate(mapName, gateId) {
   const dt = typeof DevTools !== "undefined" ? DevTools : (typeof window !== "undefined" ? window.DevTools : null);
+  const seq = dt && typeof dt.nextMapJumpSeq === "function" ? dt.nextMapJumpSeq() : 0;
   if (dt && typeof dt.switchTab === "function") dt.switchTab("map", { push: true });
-  if (mapName) {
-    const maps = typeof S !== "undefined" && S && Array.isArray(S.maps) ? S.maps : [];
-    const target = maps.find(m => m.name === mapName)
-      || maps.find(m => m.area === mapName)
-      || maps.find(m => m.name.replace(/_(Adult|Child).*$/, "") === mapName);
-    const want = target ? target.name : mapName;
-    const cur = typeof S !== "undefined" && S && S.map ? S.map : null;
-    const already = cur && (cur.name === want || cur.name === mapName || cur.area === mapName || (!target && cur.name.replace(/_(Adult|Child).*$/, "") === mapName));
-    if (!already) {
-      if (typeof loadMap === "function") await loadMap(want);
-      else if (typeof openMap === "function") await openMap(want, undefined, true);
-      else if (typeof window !== "undefined" && window.mapview && typeof window.mapview.openMap === "function") await window.mapview.openMap(want, undefined, true);
+  if (!(await emEnsureMap(mapName, seq))) return;
+  emOpenPanel({ clearPlace: true, clearPicked: true, gatesOn: true });
+  await emLoad();
+  if (seq && dt && typeof dt.isMapJumpCurrent === "function" && !dt.isMapJumpCurrent(seq)) return;
+  EM.gsel = "";
+  if (gateId) {
+    const all = typeof gedAllGates === "function" ? gedAllGates() : EM.gates;
+    const gt = all.find(g => g.id === gateId || g.id === "extra/" + gateId);
+    if (gt) {
+      EM.gsel = gt.id;
+      const focusPt = (gt.chest && gt.chest.pos) || (typeof emAnchor === "function" && emAnchor(gt));
+      if (focusPt) emFocusPoint(focusPt, 22);
+    } else if (dt && typeof dt.showMapToast === "function") {
+      dt.showMapToast(`Gate ${gateId} not found on ${EM.name || mapName || "this map"}.`);
     }
   }
-  if (typeof svClose === "function") svClose();
-  if (typeof gsClose === "function") gsClose();
-  EM.open = true;
-  EM.gshow = true;
-  EM.hover = null;
-  if (typeof mvClear === "function") mvClear();
-  await emLoad();
-  if (!EM.kinds.length) emLoadKinds();
-  if (!EM.fillsLoaded) emLoadFills();
-  EM.gsel = gateId || "";
   emShow();
   emInfo();
   if (typeof gedRefresh === "function") gedRefresh();
+  if (typeof changed === "function") changed();
   if (typeof touch === "function") touch();
 }
 if (typeof window !== "undefined") window.openMapGate = openMapGate;

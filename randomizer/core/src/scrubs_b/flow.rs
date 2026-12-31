@@ -166,6 +166,16 @@ pub fn guard_shared(f: &mut Flow, bag: crate::bombchu_bag::Bag) -> Res<bool> {
     Ok(sale || crate::progressive::ammo_sale(f, ROWS[0].0, ROWS[0].1, "SaleActor", BOUGHT, bag)?)
 }
 
+/// The tier chain of the Death Mountain Crater scrub's sale when the menu scrubs share it: base()
+/// made the sale event read its item from his row, so the row is wrapped. Runs after the price and
+/// text edits, which need the row as a plain call.
+pub fn chain_shared(f: &mut Flow, family: &str, forms: &[String]) -> Res<()> {
+    if call(f, SALE, ONE)?.get("ActorName") != Some(&Val::Arg("SaleActor".to_string())) {
+        return Err(E::Msg("the crater scrub's sale does not take its item from his row, the base edit is missing".to_string()));
+    }
+    crate::progressive::wrap_sale_as(f, ROWS[0].0, ROWS[0].1, "SaleActor", family, forms)
+}
+
 pub fn edit(f: &mut Flow, sales: &[Sale]) -> Res<()> {
     if sales.is_empty() {
         return Ok(());

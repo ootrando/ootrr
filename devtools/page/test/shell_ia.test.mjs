@@ -173,7 +173,7 @@ test("index.html lays out Map, Data, Logic, Actor Modifier, RomFS, Settings with
     assert.ok(m, id + " exists");
     return [...m[1].matchAll(/data-sub="([a-z_]+)">([^<]+)</g)].map(x => [x[1], x[2]]);
   };
-  assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
+  assert.deepEqual(subs("dt-subtabs"), [["kinds", "Enemy Kinds"], ["placements", "Enemy Placements"], ["gates", "Gates"], ["hazards", "Hazards"], ["enemy_rando_difficulty", "Enemy Rando Difficulty"], ["score_manager", "Score Manager"]]);
   assert.deepEqual(subs("romfs-subtabs"), [["files", "Files"], ["graph", "Graph"], ["groups", "AiGroups"], ["flags", "Flags"], ["actors", "Actors"]]);
   assert.match(html, /<button class="on" data-sub="files">Files</);
   assert.deepEqual(subs("actor-mod-subtabs"), [["color", "Color"], ["scale", "Scale"], ["fight", "Fight"]]);

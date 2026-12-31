@@ -130,6 +130,7 @@ pub struct Plan {
     pub lockout_guard: bool,
     pub blockages: bool,
     pub winter: bool,
+    pub new_year: bool,
     /// crate::spawn: the seed rolls where a new save starts and where Navi's trip home leads.
     pub spawn: bool,
     pub places: crate::progression_places::Opts,
@@ -314,9 +315,6 @@ impl Plan {
         }
         if self.drops.remake != Mode::Off {
             out.push((crate::pot_slice::remake::KEY, crate::pot_slice::remake::ON));
-        }
-        if self.drops.strict_logic() {
-            out.push((crate::pot_slice::strict::LOGIC_KEY, crate::pot_slice::strict::ON));
         }
         if self.world.remake() {
             out.push((crate::spots::free::KEY, crate::spots::free::ON));
@@ -513,6 +511,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let lockout_guard: bool = no_logic && toggle(s, crate::slice::no_logic::GUARD, &mut bad);
     let blockages: bool = crate::dungeon_blockages::read(s, &mut bad);
     let winter: bool = toggle(s, crate::winter::SETTING, &mut bad);
+    let new_year: bool = toggle(s, crate::new_year::SETTING, &mut bad);
     let spawn: bool = crate::spawn::read(s, &mut bad);
     // The schema locks the setting off without these two; a value set directly is refused here.
     if spawn && gates.forest != Forest::Open {
@@ -734,7 +733,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::ageless::NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, spawn, skull_repeat, rings, ageless, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, new_year, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]

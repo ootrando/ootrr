@@ -123,80 +123,12 @@ fn kind_rank(rec: &Json) -> u8 {
         .unwrap_or(DEFAULT_RANK)
 }
 
-fn eval_rule(cond: &Json, row: &Json) -> bool {
-    if let Some(arr) = cond.get("all").and_then(Json::as_arr) {
-        return arr.iter().all(|c| eval_rule(c, row));
-    }
-    if let Some(arr) = cond.get("any").and_then(Json::as_arr) {
-        return arr.iter().any(|c| eval_rule(c, row));
-    }
-    if let Some(inner) = cond.get("not") {
-        return !eval_rule(inner, row);
-    }
-    if cond.get("always").and_then(Json::as_bool) == Some(true) {
-        return true;
-    }
-    let Some(field) = cond.get("field").and_then(Json::as_str) else {
-        return false;
-    };
-    let val: Option<&Json> = row.get(field);
-    if let Some(eq) = cond.get("eq") {
-        return val == Some(eq);
-    }
-    if let Some(ne) = cond.get("ne") {
-        return val != Some(ne);
-    }
-    if let Some(pref) = cond.get("starts_with").and_then(Json::as_str) {
-        return val.and_then(Json::as_str).is_some_and(|s| s.starts_with(pref));
-    }
-    if let Some(sub) = cond.get("contains").and_then(Json::as_str) {
-        return val.and_then(Json::as_str).is_some_and(|s| s.contains(sub));
-    }
-    if let Some(list) = cond.get("in").and_then(Json::as_arr) {
-        return val.is_some_and(|v| list.contains(v));
-    }
-    if let Some(b) = cond.get("is_bool").and_then(Json::as_bool) {
-        return val.is_some_and(|v| matches!(v, Json::Bool(_))) == b;
-    }
-    if let Some(b) = cond.get("truthy").and_then(Json::as_bool) {
-        let is_t: bool = match val {
-            None | Some(Json::Null) | Some(Json::Bool(false)) => false,
-            Some(Json::Str(s)) => !s.is_empty(),
-            Some(Json::Arr(a)) => !a.is_empty(),
-            Some(Json::Obj(m)) => !m.is_empty(),
-            Some(Json::Int(n)) => *n != 0,
-            Some(Json::Num(f)) => *f != 0.0,
-            Some(Json::Bool(true)) => true,
-        };
-        return is_t == b;
-    }
-    false
-}
-
-fn placement_in_goal(row: &Json, goal_rules: Option<&Json>) -> bool {
+fn placement_in_goal(row: &Json, _goal_rules: Option<&Json>) -> bool {
     if row.get("source").and_then(Json::as_str) != Some("vanilla") {
         return false;
     }
-    if let Some(gr) = goal_rules
-        && let Some(pl) = gr.get("tables").and_then(|t| t.get("placements"))
-        && let Some(rules) = pl.get("goal_rules").and_then(Json::as_arr)
-    {
-        for rule in rules {
-            if let Some(cond) = rule.get("if")
-                && eval_rule(cond, row)
-            {
-                return rule.get("goal").and_then(Json::as_bool).unwrap_or(false);
-            }
-        }
-        return pl.get("goal_default").and_then(|d| d.get("goal")).and_then(Json::as_bool).unwrap_or(false);
-    }
-    if row.get("scope").and_then(Json::as_str) != Some("enemy") {
-        return false;
-    }
-    let prefix: &str = goal_rules.and_then(|gr| gr.get("fixing_prefix")).and_then(Json::as_str).unwrap_or("needs fixing:");
-    let swapped: bool = row.get("can_be_swapped").and_then(Json::as_bool) == Some(true);
-    let reason: &str = row.get("cannot_be_swapped_reason").and_then(Json::as_str).unwrap_or("");
-    swapped || reason == "untested" || reason.starts_with(prefix)
+    let gy: &str = row.get("kind").and_then(Json::as_str).unwrap_or("");
+    crate::tables::in_goal(Some(row), gy, &std::collections::BTreeSet::new())
 }
 
 fn pool_stats(
@@ -326,7 +258,7 @@ pub fn load_dir_with_goal(data_dir: Option<&P>, goal_dir: Option<&P>, data_sourc
         kinds_at_rank[(rank - 1) as usize] += 1;
         let name: String = r.get("name").and_then(Json::as_str).map(str::to_string).unwrap_or_else(|| id.clone());
         let anchors: Json = r.get("anchors").filter(|v| v.as_arr().is_some()).cloned().unwrap_or_else(|| Json::Arr(Vec::new()));
-        let cap: Json = r.get("max_per_room").filter(|v| !matches!(v, Json::Null)).or_else(|| r.get("max_placed")).cloned().unwrap_or(Json::Null);
+        let cap: Json = r.get("max_placed").cloned().unwrap_or(Json::Null);
         let source: &str = r.get("source").and_then(Json::as_str).unwrap_or("vanilla");
         let item: Json = Json::obj()
             .with("id", id.as_str().into())
@@ -801,7 +733,6 @@ mod tests {
             "  \"rank\": 1,\n",
             "  \"source\": \"vanilla\",\n",
             "  \"anchors\": [\"air\"],\n",
-            "  \"max_per_room\": 20,\n",
             "  \"can_be_placed\": true\n",
             " },\n",
             " \"Enemy_C_DarkLink\": {\n",
@@ -882,9 +813,7 @@ mod tests {
         let kinds: &[Json] = res.get("kinds").and_then(Json::as_arr).unwrap();
         assert_eq!(kinds.len(), 3);
         assert_eq!(kinds[0].get("id").and_then(Json::as_str), Some("Enemy_Keese"));
-        assert_eq!(kinds[0].get("cap").and_then(Json::as_i64), Some(20));
         assert_eq!(kinds[2].get("id").and_then(Json::as_str), Some("Enemy_C_DarkLink"));
-        assert_eq!(kinds[2].get("cap").and_then(Json::as_i64), Some(3));
         assert_eq!(kinds[2].get("source").and_then(Json::as_str), Some("custom"));
 
         let in_goal: &Json = res.get("vanilla").and_then(|v| v.get("in_goal")).unwrap();
@@ -1134,5 +1063,30 @@ mod tests {
         assert_eq!(saved.get("ok"), Some(&Json::Bool(true)));
         assert!(mk.join("data").join(WEIGHTS_FILE).is_file());
         fs::remove_dir_all(&mk).unwrap();
+    }
+
+    #[test]
+    fn bug_placement_in_goal_matches_tables_in_goal_on_shipped_data() {
+        let shipped: PB = PB::from(env!("CARGO_MANIFEST_DIR")).join("..").join("data").join("enemy_placements.json");
+        let raw: String = fs::read_to_string(&shipped).unwrap();
+        let doc: Json = json::parse_with(&raw, &BIG).unwrap();
+        let rows: &[Json] = doc.as_arr().unwrap();
+        let empty: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut diff_count: usize = 0;
+        let mut table_count: usize = 0;
+        for r in rows {
+            if r.get("source").and_then(Json::as_str) != Some("vanilla") {
+                continue;
+            }
+            let gy: &str = r.get("kind").and_then(Json::as_str).unwrap_or("");
+            if placement_in_goal(r, None) {
+                diff_count += 1;
+            }
+            if crate::tables::in_goal(Some(r), gy, &empty) {
+                table_count += 1;
+            }
+        }
+        assert!(diff_count > 500, "expected >500 vanilla in-goal placements, got {diff_count}");
+        assert_eq!(diff_count, table_count);
     }
 }

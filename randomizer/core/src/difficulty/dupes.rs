@@ -1,4 +1,4 @@
-use super::flows::{cont, finish, flow, marked, query, refusal, Step, DATA, PLAYER, PLAY_AS, PUT_AWAY, START};
+use super::flows::{cont, finish, flow, int_check, marked, query, refusal, set_key, trigger, Step, DATA, PLAYER, PLAY_AS, PUT_AWAY, SET_INT, START, TRUE};
 use crate::bfevfl::flow::NONE;
 use crate::bfevfl::{Bf, Case, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
@@ -26,7 +26,7 @@ pub const HALF_MILK: i32 = 11;
 
 pub const SELLERS: [(&str, &str, i32); 2] =
     [("Event/EventFlow/Minigame_FindOutCucco.bfevfl.zs", "Minigame_FindOutCucco", MILK), ("Event/EventFlow/Npc_Hylia_053_Adult.bfevfl.zs", "Npc_Hylia_053_Adult", BLUE_POTION)];
-pub const GOODS: [(&str, i32); 11] = [
+pub const GOODS: [(&str, i32); 10] = [
     ("Item_Bottle_RedPotion", RED_POTION),
     ("Item_Bottle_GreenPotion", GREEN_POTION),
     ("Item_Bottle_BluePotion", BLUE_POTION),
@@ -34,7 +34,6 @@ pub const GOODS: [(&str, i32); 11] = [
     ("Item_Bottle_Fish", FISH),
     ("Item_Bottle_BigPoe", BIG_POE),
     ("Item_Bottle_Poe", POE),
-    ("Item_Bottle_Bug", BUG),
     ("Item_Bottle_Fairy", FAIRY),
     ("Item_Bottle_Milk", MILK),
     ("Item_Bottle_HalfMilk", HALF_MILK),
@@ -52,6 +51,9 @@ pub enum Ending {
 
 pub const POUCH: &str = "PouchSystemActor";
 pub const HOLDS: &str = "EventQueryIsExistBottleTypeInPouch";
+pub const SCRATCH_KEY: &str = "DungeonInfo.IceCavern.BossRetryNum";
+pub const WAITER: &str = "EventSystemActor";
+pub const WAIT: &str = "EventWait";
 pub const ANY_EMPTY: &str = "EventQueryIsAnyBottleEmpty";
 pub const IS_TEXT: &str = "EventQueryIsGameDataString64";
 pub const PICKED: &str = "Shop_SelectItemName";
@@ -121,7 +123,10 @@ pub fn entries(raw: &[u8], name: &str, list: &[&str], ending: Ending) -> Res<Vec
         let (before, after): (Vec<Step>, Vec<Step>) = endings(f, ending)?;
         let deny: u16 = refusal(f, MARK, i, before, after)?;
         let gate: u16 = f.push(format!("{MARK}Entry{i}"), Kind::Switch { actor: pa, query: pq, cases: vec![Case { val: YES, ev: deny }, Case { val: NO, ev: main }], params: cont(vec![(ITEM, Val::Arg(ITEM.to_string()))]) })?;
-        f.entries[i].main = gate;
+        let kind: u16 = int_check(f, format!("{MARK}Kind{i}"), SCRATCH_KEY, BUG, [gate, main, gate])?;
+        let wait: u16 = trigger(f, format!("{MARK}Wait{i}"), kind, WAITER, WAIT, cont(vec![("Frames", Val::Int(2)), ("IsWaitEnd", Val::Bool(TRUE))]))?;
+        let prep: u16 = trigger(f, format!("{MARK}Prep{i}"), wait, DATA, SET_INT, set_key(SCRATCH_KEY, Val::Arg(ITEM.to_string())))?;
+        f.entries[i].main = prep;
     }
     finish(&b)
 }
@@ -185,7 +190,7 @@ pub fn fronts(raw: &[u8], name: &str, goods: &[Good]) -> Res<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::bfevfl::{Actor, Entry};
-    use crate::difficulty::flows::REFUSE_AS;
+    use crate::difficulty::flows::{IS_INT, REFUSE_AS};
 
     fn sys(name: &str, actions: &[&str], queries: &[&str]) -> Actor {
         Actor {
@@ -236,10 +241,26 @@ mod tests {
     }
 
     fn gate(f: &Flow, i: usize) -> (u16, u16) {
-        let (actor, q, cases, item, _) = switch(f, f.entries[i].main);
+        let Kind::Action { next: wait, actor, act, params } = &f.events[f.entries[i].main as usize].kind else { panic!("entry {i} does not start with prep action") };
+        let da: &Actor = &f.actors[*actor as usize];
+        assert_eq!((da.name.as_str(), da.actions[*act as usize].as_str()), (DATA, SET_INT));
+        assert_eq!(params.as_ref().and_then(|c| c.get("GameDataName")), Some(&Val::Str(SCRATCH_KEY.into())));
+        assert_eq!(params.as_ref().and_then(|c| c.get("Value")), Some(&Val::Arg(ITEM.into())));
+        let Kind::Action { next: kind, actor: wa, act: wact, params: wparams } = &f.events[*wait as usize].kind else { panic!("prep does not chain to wait action") };
+        let waiter: &Actor = &f.actors[*wa as usize];
+        assert_eq!((waiter.name.as_str(), waiter.actions[*wact as usize].as_str()), (WAITER, WAIT));
+        assert_eq!(wparams.as_ref().and_then(|c| c.get("Frames")), Some(&Val::Int(2)));
+        let (qa, qq, kcases, _, kval) = switch(f, *kind);
+        assert_eq!((qa, qq), (DATA, IS_INT));
+        assert_eq!(kval, Some(&Val::Int(BUG)));
+        assert_eq!(kcases.len(), 3);
+        let gate_ev: u16 = kcases[0].ev;
+        assert_eq!(kcases[2].ev, gate_ev, "non-bug bottle contents go through the duplicate check");
+        let (actor, q, cases, item, _) = switch(f, gate_ev);
         assert_eq!((actor, q), (POUCH, HOLDS));
         assert_eq!(item, Some(&Val::Arg(ITEM.into())));
         assert_eq!((cases[0].val, cases[1].val), (YES, NO));
+        assert_eq!(kcases[1].ev, cases[1].ev, "bugs skip the duplicate check and go straight to vanilla");
         (cases[0].ev, cases[1].ev)
     }
 
@@ -254,7 +275,7 @@ mod tests {
         let out: Vec<u8> = entries(&raw, "Fill", &["In"], Ending::Catch).unwrap();
         let b: Bf = Bf::parse(&out).unwrap();
         let f: &Flow = &b.flows[0];
-        assert_eq!(f.events.len(), 4 + 5);
+        assert_eq!(f.events.len(), 4 + 8);
         let (deny, go) = gate(f, 0);
         assert_eq!(go, 0, "a content that is not held goes through the vanilla flow");
         assert_eq!(
@@ -293,7 +314,7 @@ mod tests {
         let out: Vec<u8> = entries(&raw, "Give", &["In"], Ending::Give).unwrap();
         let b: Bf = Bf::parse(&out).unwrap();
         let f: &Flow = &b.flows[0];
-        assert_eq!(f.events.len(), 2 + 3);
+        assert_eq!(f.events.len(), 2 + 6);
         assert_eq!(f.entries[1].main, 0, "an entry that is not guarded is left alone");
         let (deny, go) = gate(f, 0);
         assert_eq!(go, 1);
@@ -359,7 +380,33 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), GOODS.len());
-        assert!(!ids.contains(&5) && !ids.contains(&-1));
-        assert!(GOODS.iter().all(|(n, _)| n.starts_with("Item_Bottle_") && *n != "Item_Bottle_Letter"));
+        assert!(!ids.contains(&5) && !ids.contains(&-1) && !ids.contains(&BUG));
+        assert!(GOODS.iter().all(|(n, _)| n.starts_with("Item_Bottle_") && *n != "Item_Bottle_Letter" && *n != "Item_Bottle_Bug"));
+    }
+
+    #[test]
+    fn bug_bottled_bugs_bypass_catch_and_handover_dupe_checks() {
+        let camera: Event = Event { name: "Cam".into(), kind: Kind::Action { next: 1, actor: 1, act: 0, params: cont(vec![("EnableControle", Val::Bool(0x8000_0001))]) } };
+        let begin: Event = Event { name: "Start".into(), kind: Kind::Action { next: 2, actor: 0, act: 0, params: None } };
+        let push_it: Event = Event { name: "Push".into(), kind: Kind::Action { next: 3, actor: 2, act: 0, params: cont(vec![("Item", Val::Arg(ITEM.into()))]) } };
+        let away: Event = Event { name: "Away".into(), kind: Kind::Action { next: NONE, actor: 0, act: 2, params: cont(vec![("IsWaitEnd", Val::Bool(0x8000_0001))]) } };
+        let actors: Vec<Actor> = vec![sys(PLAYER, &[START, PLAY_AS, PUT_AWAY], &[]), sys(CAMERA, &[TO_PLAYER_CAMERA], &[]), sys(POUCH, &["EventTriggerPushToEmptyBottle"], &[])];
+        let raw: Vec<u8> = file("Fill", actors, vec![camera, begin, push_it, away], &[("In", 0)]);
+        let catch_bf: Bf = Bf::parse(&entries(&raw, "Fill", &["In"], Ending::Catch).unwrap()).unwrap();
+        let (_, catch_go) = gate(&catch_bf.flows[0], 0);
+        assert_eq!(catch_go, 0);
+        let give_bf: Bf = Bf::parse(&entries(&raw, "Fill", &["In"], Ending::Give).unwrap()).unwrap();
+        let (_, give_go) = gate(&give_bf.flows[0], 0);
+        assert_eq!(give_go, 0);
+    }
+
+    #[test]
+    fn bug_shop_sells_second_bottled_bug() {
+        let raw: Vec<u8> = file("Shop", vec![sys(POUCH, &[], &[ANY_EMPTY])], vec![act("Sell", NONE, vec![]), act("Refuse", NONE, vec![]), asks(0, 1)], &[("Talk", 2)]);
+        let b: Bf = Bf::parse(&fronts(&raw, "Shop", &goods()).unwrap()).unwrap();
+        let f: &Flow = &b.flows[0];
+        let checks_bug_name: bool = f.events.iter().any(|e| e.kind.params().is_some_and(|c| c.get("Value") == Some(&Val::Str("Item_Bottle_Bug".to_string()))));
+        let checks_bug_id: bool = f.events.iter().any(|e| e.kind.params().is_some_and(|c| c.get(ITEM) == Some(&Val::Int(BUG))));
+        assert!(!checks_bug_name && !checks_bug_id, "shop shelf must not refuse a second bottled bug");
     }
 }

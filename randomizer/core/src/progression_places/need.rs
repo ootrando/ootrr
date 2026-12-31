@@ -668,9 +668,9 @@ impl Ctx<'_> {
                 for (k, x) in avail.iter().enumerate() {
                     let loc: LocId = open_all[*x];
                     if pass == 0
-                        && let Some(f_name) = fam
+                        && fam.is_some()
                         && crate::slice::tier_order::fixed_spot(self.d, self.name(loc))
-                        && !crate::pickup_tiers::runtime(self.d, self.name(loc), f_name)
+                        && !crate::pickup_tiers::runtime(self.d, self.name(loc))
                     {
                         continue;
                     }
@@ -727,9 +727,9 @@ impl Ctx<'_> {
                 for (k, x) in avail.iter().enumerate() {
                     let loc: LocId = open_all[*x];
                     if pass == 0
-                        && let Some(f_name) = fam
+                        && fam.is_some()
                         && crate::slice::tier_order::fixed_spot(self.d, self.name(loc))
-                        && !crate::pickup_tiers::runtime(self.d, self.name(loc), f_name)
+                        && !crate::pickup_tiers::runtime(self.d, self.name(loc))
                     {
                         continue;
                     }

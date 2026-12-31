@@ -133,18 +133,18 @@ pub fn lose_heart_boot(raw: &[u8]) -> Res<Vec<u8>> {
     lose_heart_boot_with(raw, KEEP)
 }
 
-fn trigger(f: &mut Flow, name: String, next: u16, actor: &str, act: &str, params: Option<Cont>) -> Res<u16> {
+pub(super) fn trigger(f: &mut Flow, name: String, next: u16, actor: &str, act: &str, params: Option<Cont>) -> Res<u16> {
     let (a, n): (u16, u16) = action(f, actor, act)?;
     f.push(name, Kind::Action { next, actor: a, act: n, params })
 }
 
-fn int_check(f: &mut Flow, name: String, key: &str, value: i32, cases: [u16; 3]) -> Res<u16> {
+pub(super) fn int_check(f: &mut Flow, name: String, key: &str, value: i32, cases: [u16; 3]) -> Res<u16> {
     let (qa, q): (u16, u16) = query(f, DATA, IS_INT)?;
     let list: Vec<Case> = cases.iter().enumerate().map(|(i, ev)| Case { val: i as u32, ev: *ev }).collect();
     f.push(name, Kind::Switch { actor: qa, query: q, cases: list, params: cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(key.to_string())), ("Value", Val::Int(value))]) })
 }
 
-fn set_key(key: &str, value: Val) -> Option<Cont> {
+pub(super) fn set_key(key: &str, value: Val) -> Option<Cont> {
     cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(key.to_string())), ("Value", value)])
 }
 

@@ -35,6 +35,7 @@ const CURRENT: &str = "Sequence_CurrentBanc";
 const BOSS_EVENT: &str = "Common_Dungeon_OpenShutterMoveToPlusZ_Boss";
 const BOSS_CHAIN: &str = "Common_Dungeon_OpenDoorChainLockMoveToPlusZ_Boss";
 const PLAIN_EVENT: &str = "Common_Dungeon_OpenShutterMoveToPlusZ";
+const GOHMA_SHUTTER: &str = "InsideTheDekuTree_BossArea_ShutIn";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -606,6 +607,7 @@ pub fn patch_door_undo(b: &mut Bf, moved: &[usize]) -> Res<()> {
     let f: &mut Flow = b.flows.iter_mut().find(|f| f.name == FLOW).ok_or(E::Format("boss shuffle: the boss door flow is missing"))?;
     crate::qol::navi_return::system_actor(f, "ChallengeSystemActor")?;
     let cuts: Vec<u16> = ENTRIES.iter().map(|e| cut(f, e)).collect::<Res<_>>()?;
+    let set: (u16, u16) = slot(f, "GameDataActor", "EventTriggerSetGameDataBool")?;
     for c in cuts {
         let Kind::Action { next: rest, .. } = f.events[usize::from(c)].kind else {
             return Err(E::Format("boss shuffle: the wait after the door opens is not an action"));
@@ -617,6 +619,8 @@ pub fn patch_door_undo(b: &mut Bf, moved: &[usize]) -> Res<()> {
         for d in moved.iter().rev() {
             head = arena::undo_fight(f, *d, true, head)?;
         }
+        let open: Cont = cont(vec![("Index", Val::Int(-1)), ("GameDataName", Val::Str(GOHMA_SHUTTER.to_string())), ("Value", Val::Bool(0))]);
+        head = f.push_as(PREFIX, Kind::Action { next: head, actor: set.0, act: set.1, params: Some(open) })?;
         if let Kind::Action { next, .. } = &mut f.events[usize::from(c)].kind {
             *next = head;
         }
@@ -1112,6 +1116,43 @@ mod tests {
         seen
     }
 
+    fn opens_gohma_shutter(f: &Flow, entry: &str) -> bool {
+        let mut i: u16 = cut(f, entry).unwrap();
+        while let Kind::Action { next, params, .. } = &f.events[usize::from(i)].kind {
+            let name: Option<(&str, &str)> = act_name(f, i);
+            if name == Some(("GameSystemActor", "EventReserveBancChange")) {
+                return false;
+            }
+            let get = |k: &str| -> Option<&Val> { params.as_ref().and_then(|c| c.get(k)) };
+            if name == Some(("GameDataActor", "EventTriggerSetGameDataBool")) && get("GameDataName") == Some(&Val::Str("InsideTheDekuTree_BossArea_ShutIn".to_string())) {
+                return get("Value") == Some(&Val::Bool(0)) && get("Index") == Some(&Val::Int(-1));
+            }
+            if *next == NONE {
+                return false;
+            }
+            i = *next;
+        }
+        false
+    }
+
+    #[test]
+    fn bug_gohma_shutter_flag_clears_at_boss_door() {
+        let path: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !path.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", path.display());
+            return;
+        }
+        let mut rf: Romfs = Romfs::open(&path).unwrap();
+        let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{FLOW}.bfevfl.zs")).unwrap();
+        for moved in [&[][..], &[0][..]] {
+            let mut b: Bf = Bf::parse(&raw).unwrap();
+            patch_door_undo(&mut b, moved).unwrap();
+            let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
+            let shut: Vec<&str> = ENTRIES.into_iter().filter(|e| !opens_gohma_shutter(f, e)).collect();
+            assert!(shut.is_empty(), "moved {moved:?}: Gohma's shutter stays shut after {shut:?}");
+        }
+    }
+
     #[test]
     fn feat_the_boss_door_flow_keeps_the_trips_the_fight_undo_and_both_ganon_door_gates_in_a_whole_build() {
         let Some(st) = stacked() else { return };
@@ -1148,6 +1189,9 @@ mod tests {
             }
             if short_of(f, main, "OOTRRFight").iter().any(trip) {
                 bad.push(format!("{entry} reaches a boss trip before the fight undo"));
+            }
+            if !opens_gohma_shutter(f, entry) {
+                bad.push(format!("{entry} does not always reopen Gohma's shutter"));
             }
         }
         assert_eq!(crate::dungeon_credit::sound(f), Vec::<String>::new());

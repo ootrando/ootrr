@@ -1,5 +1,7 @@
+use std::collections::BTreeSet as BS;
+
 use crate::byml::{Byml, Node};
-use crate::error::{Error as E, Res};
+use crate::error::Res;
 use crate::flags::hash_name;
 use crate::shelf::actor::int;
 
@@ -16,27 +18,11 @@ pub fn reset_of(y: &Byml, name: &str) -> Option<i64> {
 }
 
 pub fn keep(y: &mut Byml, names: &[String]) -> Res<usize> {
-    let hs: Vec<u32> = names.iter().map(|n| hash_name(n)).collect();
-    let list: &mut Vec<Node> = y.root.get_mut("Data").and_then(|d| d.get_mut("Int")).and_then(|l| l.as_arr_mut()).ok_or(E::Format("the game data list has no Int table"))?;
-    let mut n: usize = 0;
-    for r in list.iter_mut() {
-        if int(r, "Hash").is_some_and(|h| hs.contains(&(h as u32))) {
-            let v: Node = match r.get("ResetTypeValue") {
-                Some(Node::U32(_)) => Node::U32(KEPT as u32),
-                _ => Node::I32(KEPT),
-            };
-            if r.set("ResetTypeValue", v) {
-                n += 1;
-            }
-        }
+    let list: BS<&String> = names.iter().collect();
+    for n in &list {
+        crate::start_defaults::set_reset(y, "Int", n, KEPT)?;
     }
-    let mut want: Vec<u32> = hs.clone();
-    want.sort_unstable();
-    want.dedup();
-    if n != want.len() {
-        return Err(E::Msg(format!("{n} of {} shop sold counters found in the game data list", want.len())));
-    }
-    Ok(n)
+    Ok(list.len())
 }
 
 #[cfg(test)]

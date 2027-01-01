@@ -1024,19 +1024,10 @@ pub fn patch_flow(b: &mut Bf, trips: &[Trip]) -> Res<()> {
 
 pub fn patch_flags(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let data: &mut Node = y.root.get_mut("Data").ok_or(E::Format("grotto shuffle: the flag list has no data"))?;
-    {
-        let rows: &mut Vec<Node> = data.get_mut("Bool").and_then(|b| b.as_arr_mut()).ok_or(E::Format("grotto shuffle: the flag list has no Bool table"))?;
-        for name in [GUARD, IN_GROTTO] {
-            let h: u32 = crate::ap::saved::hash(name);
-            let r: &mut Node = rows.iter_mut().find(|r| matches!(r.get("Hash"), Some(Node::U32(x)) if *x == h)).ok_or_else(|| E::Msg(format!("grotto shuffle: the flag list has no {name}")))?;
-            let v: Node = match r.get("ResetTypeValue") {
-                Some(Node::U32(_)) => Node::U32(crate::ap::saved::RESET_NEW_GAME as u32),
-                _ => Node::I32(crate::ap::saved::RESET_NEW_GAME),
-            };
-            r.set("ResetTypeValue", v);
-        }
+    for name in [GUARD, IN_GROTTO] {
+        crate::start_defaults::set_reset(&mut y, "Bool", name, crate::ap::saved::RESET_NEW_GAME)?;
     }
+    let data: &mut Node = y.root.get_mut("Data").ok_or(E::Format("grotto shuffle: the flag list has no data"))?;
     let rows: &mut Vec<Node> = data.get_mut("Int").and_then(|b| b.as_arr_mut()).ok_or(E::Format("grotto shuffle: the flag list has no Int table"))?;
     let h: u32 = crate::ap::saved::hash(TRIP);
     if !rows.iter().any(|r| matches!(r.get("Hash"), Some(Node::U32(x)) if *x == h)) {

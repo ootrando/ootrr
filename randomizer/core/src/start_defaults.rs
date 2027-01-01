@@ -155,6 +155,14 @@ fn retype(model: &Node, v: i64) -> Node {
     }
 }
 
+pub(crate) fn set_reset(y: &mut Byml, ty: &str, name: &str, v: i32) -> Res<bool> {
+    let r: &mut Node = row(y, ty, name)?;
+    let old: Node = r.get("ResetTypeValue").cloned().ok_or_else(|| Error::Msg(format!("start defaults: {name} has no reset mask")))?;
+    let new: Node = retype(&old, v as i64);
+    r.set("ResetTypeValue", new.clone());
+    Ok(old != new)
+}
+
 /// Replaces the formula of a computed (BoolExp) flag. The node types of the row's first term
 /// are kept for the new terms, so the list keeps its layout. Every referenced flag must exist.
 pub fn set_exp(y: &mut Byml, name: &str, terms: &[(i32, String)]) -> Res<bool> {

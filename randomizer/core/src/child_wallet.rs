@@ -39,7 +39,7 @@ pub const PAID: &[&str] = &[
     "Market Treasure Chest Game Room 2 Top", "Market Treasure Chest Game Room 3 Bottom", "Market Treasure Chest Game Room 3 Top",
     "Market Treasure Chest Game Room 4 Bottom", "Market Treasure Chest Game Room 4 Top", "Market Treasure Chest Game Room 5 Bottom",
     "Market Treasure Chest Game Room 5 Top", "Market Treasure Chest Game Reward", "LH Child Fishing", "LH Adult Fishing", "LH Loach Fishing",
-    "Graveyard Dampe Gravedigging Tour", "ZD Diving Minigame", "LLR Talons Chickens", "GF HBA 1000 Points", "GF HBA 1500 Points",
+    "Graveyard Dampe Gravedigging Tour", "LLR Talons Chickens", "GF HBA 1000 Points", "GF HBA 1500 Points",
     "Mask of Truth Access", "Market Mask Shop Item 5", "Market Mask Shop Item 7", "Market Mask Shop Item 8", "Epona", "Links Cow",
 ];
 const PAID_EXITS: &[(&str, &str)] = &[("Gerudo Fortress", "Gerudo Training Ground Lobby")];
@@ -698,13 +698,13 @@ mod tests {
 
     #[test]
     fn paid_holds_at_least_every_spot_the_plan_lists() {
-        let want: [&str; 31] = [
+        let want: [&str; 30] = [
             "GC Medigoron", "Wasteland Bombchu Salesman", "Kak Granny Buy Blue Potion", "ZR Magic Bean Salesman",
             "DMT Great Fairy Reward", "HC Great Fairy Reward", "ZF Great Fairy Reward", "DMC Great Fairy Reward",
             "DMC Deku Scrub", "LW Deku Scrub Near Bridge", "LW Deku Scrub Grotto Front", "LW Deku Scrub Grotto Rear",
             "HF Paradox Deku Scrub Grotto", "Jabu Jabus Belly Deku Scrub", "Market Bombchu Bowling First Prize", "Market Bombchu Bowling Second Prize",
             "Market Shooting Gallery Reward", "Kak Shooting Gallery Reward", "Market Treasure Chest Game Reward", "LH Child Fishing",
-            "LH Adult Fishing", "LH Loach Fishing", "Graveyard Dampe Gravedigging Tour", "ZD Diving Minigame",
+            "LH Adult Fishing", "LH Loach Fishing", "Graveyard Dampe Gravedigging Tour",
             "LLR Talons Chickens", "GF HBA 1000 Points", "GF HBA 1500 Points", "Market Treasure Chest Game Salesman",
             "Market Bombchu Bowling Bombchus", "Market Bombchu Bowling Bomb", "Mask of Truth Access",
         ];
@@ -845,6 +845,22 @@ mod tests {
         let ice: LocId = w.loc("Ice Cavern Map Chest").unwrap();
         assert!(!explore(&w, &v, &[]).loc_access(ice), "reached swapped dungeon behind GTG door with no wallet");
         assert!(explore(&w, &v, &[pw]).loc_access(ice), "swapped dungeon behind GTG door shut with one wallet");
+    }
+
+    #[test]
+    fn bug_zd_diving_minigame_needs_no_wallet_with_child_wallet_shuffled() {
+        let d: Data = load(&on()).unwrap();
+        let mut over: Vec<(&str, &str)> = over_on(true);
+        over.push(("open_forest", "open"));
+        let s: Spec = spec(&d, &over).unwrap();
+        let r: BM<String, String> = named(&s.regions, &["locations"]);
+        assert_eq!(r["ZD Diving Minigame"], "is_child");
+        let w: World = world_with(&d, &over).unwrap();
+        let v: Placement = no_wallets(&w, &d);
+        let gear: [ItemId; 3] = [w.item("Ocarina").unwrap(), w.item("Zeldas Lullaby").unwrap(), w.item("Progressive Scale").unwrap()];
+        let s0: Search = explore(&w, &v, &gear);
+        assert!(s0.loc_access(w.loc("ZD Pot 1").unwrap()), "Zoras Domain unreachable with no wallet");
+        assert!(s0.loc_access(w.loc("ZD Diving Minigame").unwrap()), "ZD Diving Minigame shut with no wallet");
     }
 
     #[test]

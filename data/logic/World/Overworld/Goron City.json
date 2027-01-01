@@ -77,7 +77,7 @@
         "scene": "Goron City",
         "hint": "GORON_CITY",
         "events": {
-            "Goron City Child Fire": "can_use(Sticks)"
+            "Goron City Child Fire": "is_child and can_use(Sticks)"
         },
         "locations": {
             "GC Darunias Joy": "is_child and can_play(Sarias_Song)",

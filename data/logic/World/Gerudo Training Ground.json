@@ -143,7 +143,7 @@
         "region_name": "Gerudo Training Ground Eye Statue Upper",
         "dungeon": "Gerudo Training Ground",
         "locations": {
-            "Gerudo Training Ground Near Scarecrow Chest": "Bow",
+            "Gerudo Training Ground Near Scarecrow Chest": "can_use(Bow)",
             "Gerudo Training Ground Eye Statue Wonderitem": "can_use(Hover_Boots) or logic_gtg_eye_statue_wonderitem"
         },
         "exits": {
@@ -169,7 +169,7 @@
         "region_name": "Gerudo Training Ground Eye Statue Lower",
         "dungeon": "Gerudo Training Ground",
         "locations": {
-            "Gerudo Training Ground Eye Statue Chest": "Bow"
+            "Gerudo Training Ground Eye Statue Chest": "can_use(Bow)"
         },
         "exits": {
             "Gerudo Training Ground Hammer Room": "True"
@@ -180,8 +180,8 @@
         "dungeon": "Gerudo Training Ground",
         "locations": {
             # The remake chest appears among Hammer pillars; its N64 name is unpaired.
-            "Gerudo Training Ground Hammer Room Clear Chest": "Megaton_Hammer",
-            "Gerudo Training Ground Hammer Room Switch Chest": "Megaton_Hammer",
+            "Gerudo Training Ground Hammer Room Clear Chest": "can_use(Megaton_Hammer)",
+            "Gerudo Training Ground Hammer Room Switch Chest": "can_use(Megaton_Hammer)",
             "Gerudo Training Ground Lava Room Silver Rupee Hookshot Target": "Hookshot",
             "Gerudo Training Ground Hammer Room Wonderitem": "can_use(Bow)"
         },
@@ -189,7 +189,7 @@
             "Gerudo Training Ground Lava Room Back": "True",
             # The eye switch behind the Hammer pillars opens the door to the statue room.
             "Gerudo Training Ground Eye Statue Lower": "
-                Megaton_Hammer and (can_use(Bow) or can_use(Hookshot))"
+                can_use(Megaton_Hammer) and (can_use(Bow) or can_use(Hookshot))"
         }
     }
 ]

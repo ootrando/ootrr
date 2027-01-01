@@ -203,7 +203,7 @@ pub fn world_from(s: Spec) -> Res<World> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::logic_items::ItemId;
     use crate::rules::{eval, Age, Ctx, Rule};
@@ -697,8 +697,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        14216191408240219887, 288338586082531967, 12086089525202856163, 12086089525202856163,
-        5936425884970437000, 17912655194412279146, 12086089525202856163, 12086089525202856163,
+        6496569372967415269, 4805527438623557817, 12086089525202856163, 12086089525202856163,
+        17731540394012210485, 4284861219192049172, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]
@@ -824,7 +824,7 @@ mod tests {
         cnt
     }
 
-    fn rule_at(w: &World, name: &str, a: Age, tod: u8, items: &[&str]) -> bool {
+    pub(crate) fn rule_at(w: &World, name: &str, a: Age, tod: u8, items: &[&str]) -> bool {
         let cnt: Vec<u32> = held(w, items);
         let l: &crate::world::Loc = &w.locs[w.loc(name).unwrap()];
         let c: Ctx = Ctx { cnt: &cnt, age: Some(a), tod, region: l.region, q: None };
@@ -840,7 +840,7 @@ mod tests {
         holds(&xs[0].rule, &c)
     }
 
-    fn exit_from(w: &World, from: &str, to: &str, a: Age, items: &[&str]) -> bool {
+    pub(crate) fn exit_from(w: &World, from: &str, to: &str, a: Age, items: &[&str]) -> bool {
         let n: String = format!("{from} -> {to}");
         let xs: Vec<&Exit> = w.exits.iter().filter(|x| x.name == n).collect();
         assert_eq!(xs.len(), 1, "{n}");
@@ -849,7 +849,7 @@ mod tests {
         holds(&xs[0].rule, &c)
     }
 
-    fn note(bad: &mut Vec<String>, what: &str, got: bool, want: bool) {
+    pub(crate) fn note(bad: &mut Vec<String>, what: &str, got: bool, want: bool) {
         if got != want {
             bad.push(format!("{what}: got {got}, want {want}"));
         }
@@ -954,7 +954,7 @@ mod tests {
     \"C\": \"Buy_Deku_Shield or Deku_Stick_Drop or has_projectile(child) or at('Deku Tree Slingshot Room', True)\",
     \"D\": \"(is_child and Sticks) or Boomerang\", \"E\": \"is_child and Nuts or Deku_Shield\",
     \"F\": \"Bombs or (is_adult and (Hookshot or Kokiri_Sword))\", \"G\": \"(is_child and (Bombs or (Nuts and Slingshot)))\"";
-        assert_eq!(bare_child_gear(probe), vec!["D".to_string(), "E".to_string(), "F".to_string()]);
+        assert_eq!(bare_gear(probe, &CHILD_ONLY, "is_child"), vec!["D".to_string(), "E".to_string(), "F".to_string()]);
         let mut bad: Vec<String> = Vec::new();
         let mut bare: Vec<String> = Vec::new();
         let world_dir: PathBuf = dir.join("logic/World");
@@ -967,7 +967,7 @@ mod tests {
                 }
             }
             if f.starts_with(&world_dir) {
-                for k in bare_child_gear(&text) {
+                for k in bare_gear(&text, &CHILD_ONLY, "is_child") {
                     if !KEPT_BARE.contains(&k.as_str()) {
                         bare.push(format!("{name}: {k}"));
                     }
@@ -978,6 +978,77 @@ mod tests {
         assert!(bare.is_empty(), "bare child gear: {bare:#?}");
     }
 
+    #[test]
+    fn bug_no_world_rule_lets_a_child_stand_in_for_adult_gear() {
+        use std::path::{Path as P, PathBuf as Pb};
+        let probe: &str = "\"A\": \"Hover_Boots\", \"B\": \"can_use(Hover_Boots) or (is_adult and (Bow or Longshot))\",
+    \"C\": \"is_adult and Bow or Hookshot\", \"D\": \"at('Hookshot', True)\"";
+        assert_eq!(bare_gear(probe, &ADULT_ONLY, "is_adult"), vec!["A".to_string(), "C".to_string()]);
+        let mut files: Vec<Pb> = Vec::new();
+        walk(&P::new(env!("CARGO_MANIFEST_DIR")).join("../../data/logic/World"), &mut files);
+        let mut bare: Vec<String> = Vec::new();
+        for f in files {
+            let name: String = f.file_stem().unwrap().to_string_lossy().to_string();
+            let text: String = std::fs::read_to_string(&f).unwrap();
+            bare.extend(bare_gear(&text, &ADULT_ONLY, "is_adult").iter().map(|k| format!("{name}: {k}")));
+        }
+        bare.retain(|k| !KEPT_ADULT.contains(&k.as_str()));
+        assert!(bare.is_empty(), "bare adult gear: {bare:#?}");
+    }
+
+    const KEPT_ADULT: [&str; 30] = [
+        "Fire Temple: Fire Temple Hammer Staircase Small Wooden Crate 1",
+        "Fire Temple: Fire Temple Hammer Staircase Small Wooden Crate 2",
+        "Fire Temple: Fire Temple Pickable Block (Unshuffled) 1",
+        "Fire Temple: Fire Temple Pickable Block (Unshuffled) 2",
+        "Ganons Castle: Ganons Castle Shadow Trial Front Chest",
+        "Gerudo Fortress: GF HBA 1000 Points",
+        "Gerudo Fortress: GF HBA 1500 Points",
+        "Gerudo Training Ground: Gerudo Training Ground Lava Room Silver Rupee Flame Circle",
+        "Gerudo Training Ground: Gerudo Training Ground Lava Room Silver Rupee Hookshot Target",
+        "Gerudo Valley: GV Crate Ledge",
+        "Gerudo Valley: Gerudo Valley",
+        "Hyrule Field: Big Poe Kill",
+        "Hyrule Field: HF Cow Grotto",
+        "Lake Hylia: LH GS Lab Crate",
+        "Shadow Temple: Shadow Temple GS Falling Spikes Room",
+        "Shadow Temple: Shadow Temple Invisible Spikes",
+        "Shadow Temple: Shadow Temple Invisible Spikes Silver Rupee Ledge",
+        "Shadow Temple: Shadow Temple Invisible Spikes Silver Rupee Left",
+        "Shadow Temple: Shadow Temple Invisible Spikes Silver Rupee Near Ledge",
+        "Shadow Temple: Shadow Temple Invisible Spikes Silver Rupee Right",
+        "Shadow Temple: Shadow Temple Wind Tunnel",
+        "Spirit Temple: Spirit Temple GS After Sun Block Room",
+        "Spirit Temple: Spirit Temple Map Chest",
+        "Spirit Temple: Spirit Temple Silver Gauntlets Chest",
+        "Spirit Temple: Spirit Temple Sun Block Room Chest",
+        "Water Temple: Water Temple Dragon Statue",
+        "Water Temple: Water Temple East Basement Torches Chest",
+        "Zoras River: Bug Shrub",
+        "Zoras River: ZR Near Domain Freestanding PoH",
+        "Zoras River: ZR Near Open Grotto Freestanding PoH",
+    ];
+    const ADULT_ONLY: [&str; 18] = [
+        "Master_Sword",
+        "Fire_Arrows",
+        "Ice_Arrows",
+        "Light_Arrows",
+        "Blue_Fire_Arrows",
+        "Hover_Boots",
+        "Iron_Boots",
+        "Goron_Tunic",
+        "Zora_Tunic",
+        "Mirror_Shield",
+        "Hookshot",
+        "Longshot",
+        "Bow",
+        "Megaton_Hammer",
+        "Silver_Gauntlets",
+        "Golden_Gauntlets",
+        "Scarecrow",
+        "Distant_Scarecrow",
+    ];
+
     const KEPT_HELPERS: [(&str, &str); 3] = [("LogicHelpers.json", "can_oi_with_item"), ("LogicHelpers.json", "can_leave_forest"), ("Lost Woods.json", "Sacred Forest Meadow")];
     const KEPT_BARE: [&str; 4] = [
         "Showed Mido Sword & Shield",
@@ -985,15 +1056,15 @@ mod tests {
         "Spirit Temple Map Chest",
         "Spirit Temple Sun Block Room Chest",
     ];
-    const BARE_GEAR: [&str; 5] = ["Kokiri_Sword", "Sticks", "Slingshot", "Boomerang", "Deku_Shield"];
+    const CHILD_ONLY: [&str; 5] = ["Kokiri_Sword", "Sticks", "Slingshot", "Boomerang", "Deku_Shield"];
     const NOT_RULES: [&str; 7] = ["region_name", "scene", "dungeon", "hint", "alt_hint", "savewarp", "provides_time"];
 
-    fn bare_child_gear(text: &str) -> Vec<String> {
+    fn bare_gear(text: &str, gear: &[&str], age: &str) -> Vec<String> {
         let parts: Vec<&str> = text.split('"').collect();
         assert_eq!(parts.len() % 2, 1);
         let mut out: Vec<String> = Vec::new();
         for i in (1..parts.len().saturating_sub(2)).step_by(2) {
-            if parts[i + 1].trim() == ":" && !NOT_RULES.contains(&parts[i]) && has_bare_gear(parts[i + 2]) {
+            if parts[i + 1].trim() == ":" && !NOT_RULES.contains(&parts[i]) && has_bare_gear(parts[i + 2], gear, age) {
                 out.push(parts[i].to_string());
             }
         }
@@ -1025,7 +1096,7 @@ mod tests {
         out
     }
 
-    fn has_bare_gear(r: &str) -> bool {
+    fn has_bare_gear(r: &str, gear: &[&str], age: &str) -> bool {
         let t: Vec<String> = rule_tokens(r);
         let mut stack: Vec<(bool, bool)> = vec![(false, false)];
         for (i, k) in t.iter().enumerate() {
@@ -1042,13 +1113,13 @@ mod tests {
                     }
                 }
                 "or" => stack.last_mut().unwrap().1 = top.0,
-                "is_child" => {
+                a if a == age => {
                     if t.get(i + 1).is_some_and(|n| n == "and") {
                         stack.last_mut().unwrap().1 = true;
                     }
                 }
                 _ => {
-                    if BARE_GEAR.contains(&k.as_str()) && !top.1 {
+                    if gear.contains(&k.as_str()) && !top.1 {
                         return true;
                     }
                 }
@@ -1066,8 +1137,7 @@ mod tests {
         let off_g: World = world_with(&d, &[glitch]).unwrap();
         let on_g: World = world_with(&d, &[SWORD_ON[0], glitch]).unwrap();
         let stick: &str = "Buy Deku Stick (1)";
-        let rows: [(bool, &str, bool, &[&str], &[&str], bool); 12] = [
-            (true, "Deku Tree Slingshot Room", false, &["Buy Deku Nut (5)"], &["Slingshot", "Boomerang", "Deku Shield"], false),
+        let rows: [(bool, &str, bool, &[&str], &[&str], bool); 11] = [
             (true, "Jabu Jabus Belly Past Big Octo", false, &[], &[stick, "Kokiri Sword"], false),
             (false, "Defeat Phantom Ganon from Phantom Ganon Boss Room", true, &["Bow", "Dins Fire"], &["Slingshot", "Kokiri Sword"], true),
             (false, "Hideout Break Room Pot 1", true, &["Dins Fire"], &["Boomerang", stick, "Kokiri Sword"], false),

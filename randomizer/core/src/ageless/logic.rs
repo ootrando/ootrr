@@ -1,10 +1,14 @@
-use crate::ageless::{ALL_IDS, BIGGORON_SWORD, BOW, DEKU_SHIELD, HOOKSHOT, HYLIAN_SHIELD, KOKIRI_SWORD, MASTER_SWORD, STRENGTH};
+use crate::ageless::{ALL_IDS, BIGGORON_SWORD, BOOMERANG, BOW, DEKU_SHIELD, HAMMER, HOOKSHOT, HYLIAN_SHIELD, KOKIRI_SWORD, MASTER_SWORD, SLINGSHOT, STICKS, STRENGTH};
+use crate::logic_items::ItemId;
 use crate::logic_json::Json;
 use crate::rng::Rng;
-use crate::rules::{eval, Age, Ctx};
+use crate::rules::{eval, Age, Ctx, DAMPE};
+use crate::search::{explore, Search};
 use crate::slice::data::Data;
-use crate::slice::logic::{spec, world_from};
-use crate::world::{Spec, World};
+use crate::slice::fill::vanilla_place;
+use crate::slice::logic::tests::{exit_from, note, rule_at};
+use crate::slice::logic::{spec, world_from, world_with};
+use crate::world::{Placement, Spec, World};
 
 fn probe(d: &Data, over: &[(&str, &str)], rules: &[&str]) -> World {
     let mut s: Spec = spec(d, over).unwrap();
@@ -228,18 +232,13 @@ fn enabling_only_ageless_strength_leaves_unrelated_helpers_identical_to_default(
         assert!(!holds(&w_str, 0, Age::Child, &["Dins Fire", "Magic Meter"]));
         assert!(!holds(&w_str, 1, Age::Child, &["Bomb Bag"]));
         assert!(!holds(&w_str, 8, Age::Adult, &["Hylian Shield"]) || !ms);
-        assert!(holds(&w_str, 9, Age::Child, &["Mirror Shield"]));
+        assert!(!holds(&w_str, 9, Age::Child, &["Mirror Shield"]));
+        assert!(holds(&w_str, 9, Age::Adult, &["Mirror Shield"]));
         assert!(holds(&w_str, 10, Age::Adult, &["Fire Arrows"]));
     }
 }
 
 fn with_age_locked<R>(d: &Data, extra_over: &[(&str, &str)], age: &str, ask: impl FnOnce(&World, &crate::search::Search) -> R) -> R {
-    use crate::logic_items::ItemId;
-    use crate::search::{explore, Search};
-    use crate::slice::fill::vanilla_place;
-    use crate::slice::logic::world_with;
-    use crate::world::Placement;
-
     let mut over: Vec<(&str, &str)> = vec![("starting_age", age), ("open_door_of_time", "sot")];
     over.extend_from_slice(&crate::spots::FULL);
     over.extend_from_slice(extra_over);
@@ -312,4 +311,118 @@ fn bug_age_restricted_catalog_locations_reject_wrong_age() {
         });
     }
     assert!(leaked.is_empty(), "{} age-restricted locations leaked:\n{}", leaked.len(), leaked.join("\n"));
+}
+
+fn explore_with<'a>(w: &'a World, items: &[&str]) -> Search<'a> {
+    let have: Vec<ItemId> = items.iter().map(|n| w.item(n).unwrap()).collect();
+    explore(w, &Placement::new(w.locs.len()), &have)
+}
+
+fn reached(w: &World, s: &Search, region: &str, age: Age) -> bool {
+    s.region_reached(w.region(region).unwrap(), Some(age))
+}
+
+#[test]
+fn bug_shadow_temple_hover_boots_requires_adult() {
+    let d: Data = Data::load().unwrap();
+    let items: [&str; 6] = ["Ocarina", "Nocturne of Shadow", "Dins Fire", "Magic Meter", "Progressive Hookshot", "Hover Boots"];
+    for (name, age) in [("child", Age::Child), ("adult", Age::Adult)] {
+        let w: World = world_with(&d, &[("starting_age", name), ("open_forest", "open"), (HOOKSHOT, "true")]).unwrap();
+        let s: Search = explore_with(&w, &items);
+        assert!(reached(&w, &s, "Shadow Temple Beginning", age), "{name}");
+        let crosses: bool = age == Age::Adult;
+        assert_eq!(reached(&w, &s, "Shadow Temple First Beamos", age), crosses, "{name}: First Beamos");
+        assert_eq!(s.loc_access(w.loc("Shadow Temple Compass Chest").unwrap()), crosses, "{name}: Compass Chest");
+    }
+}
+
+#[test]
+fn bug_goron_city_child_fire_requires_child() {
+    let d: Data = Data::load().unwrap();
+    let w: World = world_with(&d, &[("open_forest", "open"), ("open_kakariko", "open"), (STICKS, "true")]).unwrap();
+    let lullaby: [&str; 2] = ["Ocarina", "Zeldas Lullaby"];
+    let dins: [&str; 2] = ["Dins Fire", "Magic Meter"];
+    let by_city: [&str; 3] = ["Time Travel", "Deku Stick Drop", "Bomb Bag"];
+    let by_crater: [&str; 5] = ["Time Travel", "Deku Stick Drop", "Ocarina", "Bolero of Fire", "Hover Boots"];
+    let mut bad: Vec<String> = Vec::new();
+    for (more, lit) in [(&[] as &[&str], false), (&lullaby, true), (&dins, true)] {
+        let city: Vec<&str> = by_city.iter().chain(more).copied().collect();
+        let s: Search = explore_with(&w, &city);
+        assert!(reached(&w, &s, "GC Darunias Chamber", Age::Adult) && reached(&w, &s, "Goron City", Age::Child));
+        note(&mut bad, &format!("{more:?}: Pot Freestanding PoH"), s.loc_access(w.loc("GC Pot Freestanding PoH").unwrap()), lit);
+        let crater: Vec<&str> = by_crater.iter().chain(more).copied().collect();
+        let s: Search = explore_with(&w, &crater);
+        assert!(reached(&w, &s, "GC Darunias Chamber", Age::Adult) && reached(&w, &s, "Goron City", Age::Child));
+        note(&mut bad, &format!("{more:?}: GC Shop"), reached(&w, &s, "GC Shop", Age::Child), lit);
+        note(&mut bad, &format!("{more:?}: GC Woods Warp Open"), s.cnt[w.item("GC Woods Warp Open").unwrap()] > 0, lit);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+#[test]
+fn bug_ageless_world_rules_reject_wrong_age_items() {
+    const KEY: &str = "Small Key (Spirit Temple)";
+    const HOOK: &str = "Progressive Hookshot";
+    const HAMMERED: &str = "Megaton Hammer";
+    const ALL_THREE: [&str; 5] = ["Ocarina", "Zeldas Lullaby", "Bow", HOOK, HAMMERED];
+    const GANON: [&str; 6] = ["Light Arrows", "Bow", "Magic Meter", HOOK, HOOK, "Master Sword"];
+    const SHUFFLE: &str = crate::master_sword::SETTING;
+    type Row<'a> = (Age, &'a str, &'a str, &'a [&'a str], &'a [&'a str]);
+    let rows: [Row; 30] = [
+        (Age::Adult, "Ganons Castle Shadow Trial First Gap", "Ganons Castle Shadow Trial Second Gap", &[HOOKSHOT, BOW], &["Hover Boots"]),
+        (Age::Adult, "Ganons Castle Shadow Trial Second Gap", "Ganons Castle Shadow Trial Ending", &[HOOKSHOT], &[HAMMERED, "Lens of Truth", "Magic Meter"]),
+        (Age::Adult, "Ganons Castle Shadow Trial Second Gap", "Ganons Castle Shadow Trial Ending", &[HOOKSHOT, HAMMER], &[HAMMERED, HOOK, HOOK, "Hover Boots"]),
+        (Age::Adult, "", "Ganons Castle Light Trial Silver Rupee Center Top", &[STRENGTH], &[HOOK]),
+        (Age::Adult, "", "Gerudo Training Ground Near Scarecrow Chest", &[HOOKSHOT], &["Bow"]),
+        (Age::Adult, "", "Gerudo Training Ground Eye Statue Chest", &[HOOKSHOT], &["Bow"]),
+        (Age::Adult, "", "Gerudo Training Ground Hammer Room Clear Chest", &[HOOKSHOT], &[HAMMERED]),
+        (Age::Adult, "", "Gerudo Training Ground Hammer Room Switch Chest", &[HOOKSHOT], &[HAMMERED]),
+        (Age::Adult, "Gerudo Training Ground Hammer Room", "Gerudo Training Ground Eye Statue Lower", &[HOOKSHOT], &[HAMMERED, HOOK]),
+        (Age::Adult, "", "ZF GS Hidden Cave", &[STRENGTH], &[HOOK, "Lens of Truth", "Magic Meter"]),
+        (Age::Adult, "", "Spirit Temple Zelda's Lullaby Wolfos Chest", &[STRENGTH], &[HOOK, "Ocarina", "Zeldas Lullaby"]),
+        (Age::Adult, "Early Adult Spirit Temple", "Spirit Temple Boulder Room", &[STRENGTH], &["Bow"]),
+        (Age::Adult, "Early Adult Spirit Temple", "Spirit Temple Boulder Room", &[STRENGTH], &[HOOK]),
+        (Age::Adult, "", "Spirit Temple Statue Room Northeast Chest", &[STRENGTH], &[HOOK, "Ocarina", "Zeldas Lullaby"]),
+        (Age::Adult, "", "Spirit Temple Statue Room Northeast Chest", &[STRENGTH, HOOKSHOT], &["Hover Boots", "Ocarina", "Zeldas Lullaby"]),
+        (Age::Adult, "Spirit Temple Anubis Room", "Spirit Temple Big Mirror Room", &[STRENGTH], &[KEY, KEY, KEY, KEY, KEY, HOOK, HOOK]),
+        (Age::Adult, "Spirit Temple Anubis Room", "Spirit Temple Big Mirror Room", &[STRENGTH], &[KEY, KEY, KEY, KEY, KEY, "Deku Nut Drop", "Bow"]),
+        (Age::Adult, "Spirit Temple Anubis Room", "Spirit Temple Big Mirror Room", &[STRENGTH], &[KEY, KEY, KEY, KEY, KEY, "Deku Nut Drop", HOOK]),
+        (Age::Adult, "Spirit Temple Anubis Room", "Spirit Temple Big Mirror Room", &[STRENGTH], &[KEY, KEY, KEY, KEY, KEY, "Deku Nut Drop", HAMMERED]),
+        (Age::Adult, "", "Spirit Temple Boss Key Chest", &[STRENGTH, HOOKSHOT, HAMMER], &ALL_THREE),
+        (Age::Adult, "", "Spirit Temple Boss Key Chest", &[STRENGTH, BOW, HAMMER], &ALL_THREE),
+        (Age::Adult, "", "Spirit Temple Boss Key Chest", &[STRENGTH, BOW, HOOKSHOT], &ALL_THREE),
+        (Age::Adult, "", "Spirit Temple Mirror Shield Sun Switch Chest", &[STRENGTH], &["Mirror Shield"]),
+        (Age::Adult, "", "Spirit Temple Topmost Fake Sun Switch Chest", &[STRENGTH], &["Mirror Shield"]),
+        (Age::Adult, "Spirit Temple Big Mirror Room", "Spirit Temple Before Boss", &[STRENGTH, HOOKSHOT], &["Bomb Bag", "Mirror Shield", HOOK]),
+        (Age::Adult, "", "Ganon", &[BOW, HOOKSHOT, SHUFFLE], &GANON),
+        (Age::Child, "Deku Tree Lobby", "Deku Tree Slingshot Room", &[], &["Slingshot"]),
+        (Age::Child, "Deku Tree Lobby", "Deku Tree Slingshot Room", &[], &["Boomerang"]),
+        (Age::Child, "Deku Tree Lobby", "Deku Tree Slingshot Room", &[], &["Deku Shield", "Deku Nut Drop"]),
+        (Age::Child, "Deku Tree Lobby", "Deku Tree Slingshot Room", &[SHUFFLE], &["Slingshot", "Boomerang", "Deku Shield", "Deku Nut Drop"]),
+    ];
+    let d: Data = Data::load().unwrap();
+    let ask = |on: &[&str], from: &str, to: &str, age: Age, items: &[&str]| -> bool {
+        let over: Vec<(&str, &str)> = on.iter().map(|k| (*k, "true")).collect();
+        let w: World = world_with(&d, &over).unwrap();
+        if from.is_empty() { rule_at(&w, to, age, DAMPE, items) } else { exit_from(&w, from, to, age, items) }
+    };
+    let mut bad: Vec<String> = Vec::new();
+    for (right, from, to, on, items) in rows {
+        for age in Age::BOTH {
+            note(&mut bad, &format!("{to}, {age:?} with {items:?}, on: {on:?}"), ask(on, from, to, age, items), age == right);
+        }
+    }
+    let ageless: [&str; 4] = [BOW, HOOKSHOT, SHUFFLE, MASTER_SWORD];
+    note(&mut bad, "Ganon, Child with the ageless Master Sword", ask(&ageless, "", "Ganon", Age::Child, &GANON), true);
+    note(&mut bad, "Ganon, Child without it", ask(&ageless, "", "Ganon", Age::Child, &GANON[..5]), false);
+    let unshuffled: [&str; 3] = [BOW, HOOKSHOT, MASTER_SWORD];
+    let travelled: Vec<&str> = GANON[..5].iter().copied().chain(["Time Travel"]).collect();
+    note(&mut bad, "Ganon unshuffled, Child without the setting", ask(&unshuffled[..2], "", "Ganon", Age::Child, &travelled), false);
+    note(&mut bad, "Ganon unshuffled, Child without Time Travel", ask(&unshuffled, "", "Ganon", Age::Child, &GANON[..5]), false);
+    note(&mut bad, "Ganon unshuffled, Child with Time Travel", ask(&unshuffled, "", "Ganon", Age::Child, &travelled), true);
+    note(&mut bad, "Ganon unshuffled, Adult without the Master Sword", ask(&unshuffled[..2], "", "Ganon", Age::Adult, &GANON[..5]), true);
+    for (on, items) in [(SLINGSHOT, &["Slingshot"] as &[&str]), (BOOMERANG, &["Boomerang"]), (DEKU_SHIELD, &["Deku Shield", "Deku Nut Drop"])] {
+        note(&mut bad, &format!("Deku Tree Slingshot Room, Adult with {on}"), ask(&[on], "Deku Tree Lobby", "Deku Tree Slingshot Room", Age::Adult, items), true);
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
 }

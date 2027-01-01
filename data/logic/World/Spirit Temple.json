@@ -62,11 +62,11 @@
         "region_name": "Early Adult Spirit Temple",
         "dungeon": "Spirit Temple",
         "locations": {
-            "Spirit Temple Zelda's Lullaby Wolfos Chest": "Hookshot and can_play(Zeldas_Lullaby)"
+            "Spirit Temple Zelda's Lullaby Wolfos Chest": "can_use(Hookshot) and can_play(Zeldas_Lullaby)"
         },
         "exits": {
             "Spirit Temple Boulder Room": "
-                Bow or Hookshot or (has_bombchus and Bombs)",
+                can_use(Bow) or can_use(Hookshot) or (has_bombchus and Bombs)",
             "Spirit Temple Central Chamber": "spirit_keys(1)",
             "Adult Spirit Temple Climb": "spirit_keys(3)"
         }
@@ -227,7 +227,7 @@
             "Spirit Temple Statue Room Hand ZL Chest": "can_play(Zeldas_Lullaby)",
             "Spirit Temple Statue Room Northeast Chest": "
                 can_play(Zeldas_Lullaby) and
-                (Hookshot or Hover_Boots or logic_spirit_lobby_jump)",
+                (can_use(Hookshot) or can_use(Hover_Boots) or logic_spirit_lobby_jump)",
             "Spirit Temple Adult Climb Flying Pot 1": "True",
             "Spirit Temple Adult Climb Flying Pot 2": "True"
         },
@@ -247,9 +247,9 @@
             "Spirit Temple Beyond Anubis Room": "Bombs and can_play(Zeldas_Lullaby)",
             "Spirit Temple Big Mirror Room": "
                 spirit_keys(5) and
-                (logic_spirit_wall or Longshot or has_bombchus or
+                (logic_spirit_wall or can_use(Longshot) or has_bombchus or
                     ((Bombs or Nuts or can_use(Dins_Fire)) and
-                        (Bow or Hookshot or Megaton_Hammer)))"
+                        (can_use(Bow) or can_use(Hookshot) or can_use(Megaton_Hammer))))"
         }
     },
     {
@@ -270,7 +270,7 @@
         "locations": {
             # Behind a Lullaby door, fake doors the Hammer breaks and an eye to shoot.
             "Spirit Temple Boss Key Chest": "
-                can_play(Zeldas_Lullaby) and Bow and Hookshot and Megaton_Hammer",
+                can_play(Zeldas_Lullaby) and can_use(Bow) and can_use(Hookshot) and can_use(Megaton_Hammer)",
             "Spirit Temple Topmost Fake Sun Switch Chest": "can_light_sun_switch",
             "Spirit Temple Big Mirror Flying Pot 1": "True",
             "Spirit Temple Big Mirror Flying Pot 2": "True",
@@ -285,7 +285,7 @@
         },
         "exits": {
             "Spirit Temple Before Boss": "
-                Bombs and Mirror_Shield and Hookshot"
+                Bombs and can_use(Mirror_Shield) and can_use(Hookshot)"
         }
     },
     {

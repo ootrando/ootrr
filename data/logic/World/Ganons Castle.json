@@ -118,7 +118,7 @@
             "Ganons Castle Shadow Trial Like Like Pot 2": "True"
         },
         "exits": {
-            "Ganons Castle Shadow Trial Second Gap": "Hover_Boots"
+            "Ganons Castle Shadow Trial Second Gap": "can_use(Hover_Boots)"
         }
     },
     {
@@ -129,8 +129,8 @@
         },
         "exits": {
             "Ganons Castle Shadow Trial Ending": "
-                Megaton_Hammer and
-                (logic_lens_castle or can_use(Lens_of_Truth) or (Longshot and Hover_Boots))"
+                can_use(Megaton_Hammer) and
+                (logic_lens_castle or can_use(Lens_of_Truth) or (can_use(Longshot) and can_use(Hover_Boots)))"
         }
     },
     {
@@ -206,7 +206,7 @@
             "Ganons Castle Light Trial Boulder Pot": "True",
             "Ganons Castle Light Trial Silver Rupee Right Alcove": "True",
             "Ganons Castle Light Trial Silver Rupee Left Alcove": "True",
-            "Ganons Castle Light Trial Silver Rupee Center Top": "Hookshot",
+            "Ganons Castle Light Trial Silver Rupee Center Top": "can_use(Hookshot)",
             "Ganons Castle Light Trial Silver Rupee Center Right": "True",
             "Ganons Castle Light Trial Silver Rupee Center Left": "True",
             "Ganons Castle Light Trial Fake End Pot 1": "True"

@@ -293,7 +293,7 @@
         "is_boss_room": true,
         "locations": {
             "Ganondorf Hint": "True",
-            "Ganon": "can_use(Light_Arrows) and (skip_tower_escape or can_use(Longshot)) and (not shuffle_master_sword or Master_Sword)"
+            "Ganon": "can_use(Light_Arrows) and (skip_tower_escape or can_use(Longshot)) and ((is_adult and (not shuffle_master_sword or Master_Sword)) or (is_child and has_child_master_sword))"
         }
     }
 ]

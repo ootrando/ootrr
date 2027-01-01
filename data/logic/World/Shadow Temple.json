@@ -35,7 +35,7 @@
             "Shadow Temple Giant Skull Room Pot 2": "True"
         },
         "exits": {
-            "Shadow Temple First Beamos": "Hover_Boots"
+            "Shadow Temple First Beamos": "can_use(Hover_Boots)"
         }
     },
     {

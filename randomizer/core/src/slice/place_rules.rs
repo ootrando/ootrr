@@ -251,7 +251,7 @@ mod tests {
         let actor: String = i.actor.clone().unwrap();
         let ops: Ops = crate::start_state::kakariko(&[actor.clone()]);
         assert!(ops.items.contains(&actor));
-        let credit: usize = ops.flags.iter().map(|(n, _)| n).chain(ops.ints.iter().map(|(n, _)| n)).filter(|n| n.starts_with("DungeonInfo.")).count();
+        let credit: usize = ops.flags.iter().map(|(n, _)| n).filter(|n| n.starts_with("DungeonInfo.")).count();
         assert_eq!(credit, 0);
     }
 

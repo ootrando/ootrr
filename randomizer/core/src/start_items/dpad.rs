@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
+use crate::bombchu_bag::{ACTOR as CHU_BAG, CHU};
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::romfs::Romfs;
@@ -12,6 +13,7 @@ pub const COUNT: &str = "UI_GetAssignableItemNum";
 pub const GUIDE_DONE: &str = "ActionGuide_IsEnd.ItemShortcut";
 pub const GUIDE_DUE: &str = "UI_IsNeedOpenShortCutActionGuide";
 const EMPTY: [&str; 3] = ["", "Empty", "None"];
+const AMIIBO: &str = "Amiibo";
 
 pub fn actors(kits: &[&Kit], pouch: &[&str]) -> Vec<String> {
     let mut out: BS<String> = BS::new();
@@ -47,6 +49,23 @@ pub fn count(table: &BM<String, String>, given: &[String]) -> usize {
     given.iter().filter_map(|a| table.get(a)).collect::<BS<&String>>().len()
 }
 
+fn buttons(y: &Byml) -> Res<BM<String, String>> {
+    let mut out: BM<String, String> = slots(y)?;
+    let named: BS<String> = out.values().cloned().collect();
+    for r in y.root.as_arr().unwrap_or_default() {
+        if let (Some(id), Some(guide)) = (r.get("__RowId").and_then(|v| v.as_str()), r.get("ActionGuideType").and_then(|v| v.as_str()))
+            && named.contains(guide)
+        {
+            out.entry(id.to_string()).or_insert_with(|| guide.to_string());
+        }
+    }
+    if let Some(s) = out.get(CHU).cloned() {
+        out.insert(CHU_BAG.to_string(), s);
+    }
+    out.retain(|_, s| s != AMIIBO);
+    Ok(out)
+}
+
 pub fn sets(n: usize) -> Vec<Set> {
     if n == 0 {
         return Vec::new();
@@ -54,12 +73,16 @@ pub fn sets(n: usize) -> Vec<Set> {
     vec![Set::Int(COUNT.to_string(), n as i32), Set::Bool(GUIDE_DONE.to_string(), true), Set::Bool(GUIDE_DUE.to_string(), false)]
 }
 
-pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, given: &[String]) -> Res<usize> {
+pub fn total(rf: &mut Romfs, given: &[String]) -> Res<usize> {
     if given.is_empty() {
         return Ok(0);
     }
     let y: Byml = Byml::parse(&rf.read_zs(TABLE)?)?;
-    let n: usize = count(&slots(&y)?, given);
+    Ok(count(&buttons(&y)?, given))
+}
+
+pub fn stage(rf: &mut Romfs, more: &mut Vec<Out>, given: &[String]) -> Res<usize> {
+    let n: usize = total(rf, given)?;
     stage_list(rf, more, &sets(n))?;
     Ok(n)
 }
@@ -124,6 +147,17 @@ mod tests {
         }
         for a in ["Weapon_Sword_Kokiri", "Item_HeavyBoot", "Item_Wallet_Medium", "Item_Ocarina_Fairy"] {
             assert!(!t.contains_key(a), "{a}");
+        }
+        let held: BM<String, String> = buttons(&Byml::parse(&rf.read_zs(TABLE).unwrap()).unwrap()).unwrap();
+        for (a, s) in [("Item_Range_SlingShot", "SlingShot"), ("Item_Range_Bow", "Bow"), ("Item_BombBag_Small", "Bomb"), ("TBox_DekuNutBundle", "DekuNut"), ("Item_DekuStickBundle_Small", "DekuStick"), (CHU_BAG, "Bombchu"), ("Item_ZeldaLetter", "ZeldaLetter")] {
+            assert_eq!(held.get(a).map(|x| x.as_str()), Some(s), "{a}");
+        }
+        assert_eq!(t.get("Pouch_Amiibo").map(|x| x.as_str()), Some(AMIIBO));
+        for a in ["Pouch_Amiibo", "Item_Sword_Kokiri", "Weapon_Shield_Hylian", "Item_Mask_Bunny", "Item_HeavyBoot", "Item_AgonyStone", "Obj_Heart_Piece", "TBox_Rupee_Red"] {
+            assert!(!held.contains_key(a), "{a}");
+        }
+        for (_, a) in crate::start_reward::STONES.iter().chain(crate::start_reward::MEDALS.iter()) {
+            assert!(!held.contains_key(*a), "{a}");
         }
         let mut more: Vec<Out> = Vec::new();
         let n: usize = stage(&mut rf, &mut more, &["Item_Hookshot".to_string(), "Item_Bomb".to_string(), "Item_HeavyBoot".to_string()]).unwrap();

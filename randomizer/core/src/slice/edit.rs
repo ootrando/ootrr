@@ -560,10 +560,13 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     }));
     let mut traps: Vec<u64> = ts.iter().filter(|t| t.old_actor == crate::slice::trap_chests::ACTOR).map(|t| t.hash).collect();
     traps.extend(crate::slice::silver::trap_hashes(&d, seed));
+    let mut state: crate::start_state::Ops = start_state(&d, seed, &p)?;
+    state.buttons = Some(crate::start_items::dpad::total(&mut rf, &crate::slice::stages::held(&p, &state))?);
     let c: crate::slice::stages::Ctx = crate::slice::stages::Ctx {
         d: &d,
         seed,
         p: &p,
+        state: &state,
         roam,
         keys: &keys,
         hearts: &hearts,
@@ -638,7 +641,6 @@ pub fn build_data_held(d: Data, seed: &SeedFile, romfs: &P, load: &P, mod_name: 
     if p.fast {
         extra += crate::fast::apply(&mut rf, &pk)?;
     }
-    let mut state: crate::start_state::Ops = start_state(&d, seed, &p)?;
     if !state.items.is_empty() {
         let l: crate::flags::FlagList = crate::flags_build::load(&mut rf)?;
         crate::start_state::add_is_get(&mut state, |n| l.by_hash(crate::flags::hash_name(n) as u64).is_some());

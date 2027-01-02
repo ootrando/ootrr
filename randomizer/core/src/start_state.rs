@@ -8,6 +8,8 @@
 use crate::bfevfl::idx;
 use crate::bfevfl::{Actor, Cont, Event, Flow, Kind, Val};
 use crate::error::{Error, Res};
+use crate::pickup_tiers::SETTLE;
+use crate::start_items::dpad::COUNT;
 
 pub const FLOW: &str = "OpeningEvent";
 pub const ANCHOR_CHALLENGE: &str = "Meet_DekuTree";
@@ -135,10 +137,6 @@ pub const KAKARIKO_ENUMS: [(&str, &str); 3] = [
     ("Step_DoorOfTime", "Step02"),
     ("Step_Get_StoneOfFire", "KakarikoVillageLetter"),
 ];
-/// The game counts assignable items as they are picked up with their get scene, and the item
-/// shortcut on the D-pad stays hidden until that count moves. Items handed out at new game skip
-/// the scene, so the count is written as if one had been collected.
-pub const KAKARIKO_INTS: [(&str, i32); 1] = [("UI_GetAssignableItemNum", 2)];
 /// Frames to wait after a quest's steps before touching the next quest. A quest that depends on
 /// another was refused when asked in the same instant the dependency completed.
 pub const SETTLE_FRAMES: i32 = 30;
@@ -149,12 +147,8 @@ pub const WAIT: &str = "EventWait";
 /// gift still plays and stays a check. The owl's lesson opens the Threads of Time menu. Talon's
 /// castle actor goes once his scene is marked as played; the ranch copies of Talon and Malon
 /// appear from the castle quest itself.
-pub const KAKARIKO_FLAGS: [(&str, bool); 35] = [
+pub const KAKARIKO_FLAGS: [(&str, bool); 33] = [
     (GATE_OPEN, true),
-    // The item shortcut guide is marked as seen, so the D-pad shortcut HUD no longer waits
-    // for the lesson that normally comes with the first assignable item.
-    ("ActionGuide_IsEnd.ItemShortcut", true),
-    ("UI_IsNeedOpenShortCutActionGuide", false),
     // True marks Link's first visit to Hyrule Field: the castle story sets it as he leaves the
     // forest and the first field owl clears it. While it is true a clear sky keeps a fixed sun.
     // The owl is marked as played here, so the flag stays cleared, and neither the forest exit
@@ -247,10 +241,9 @@ pub struct Ops {
     pub steps: Vec<(String, String)>,
     /// Quest step enums written straight into game data, name and value.
     pub enums: Vec<(String, String)>,
-    /// Integer game data written directly, name and value.
-    pub ints: Vec<(String, i32)>,
     pub flags: Vec<(String, bool)>,
     pub items: Vec<String>,
+    pub buttons: Option<usize>,
     /// The clock to set, hour and minute, as the first Hyrule Field scenes do.
     pub time: Option<(i32, i32)>,
     /// Starts the in-game music at the end: the opening stops it and only Link's house door scene
@@ -262,19 +255,21 @@ pub struct Ops {
 
 impl Ops {
     pub fn is_empty(&self) -> bool {
-        self.steps.is_empty() && self.enums.is_empty() && self.ints.is_empty() && self.flags.is_empty() && self.items.is_empty() && self.time.is_none() && !self.bgm && self.strs.is_empty() && self.warp.is_none()
+        self.steps.is_empty() && self.enums.is_empty() && self.flags.is_empty() && self.items.is_empty() && self.buttons.is_none() && self.time.is_none() && !self.bgm && self.strs.is_empty() && self.warp.is_none()
     }
 
     pub fn len(&self) -> usize {
-        self.steps.len() + self.enums.len() + self.ints.len() + self.flags.len() + self.items.len() + usize::from(self.time.is_some()) + usize::from(self.bgm) + self.strs.len() + usize::from(self.warp.is_some())
+        self.steps.len() + self.enums.len() + self.flags.len() + self.items.len() + usize::from(self.buttons.is_some()) + usize::from(self.time.is_some()) + usize::from(self.bgm) + self.strs.len() + usize::from(self.warp.is_some())
     }
 
     pub fn extend(&mut self, o: Ops) {
         self.steps.extend(o.steps);
         self.enums.extend(o.enums);
-        self.ints.extend(o.ints);
         self.flags.extend(o.flags);
         self.items.extend(o.items);
+        if o.buttons.is_some() {
+            self.buttons = o.buttons;
+        }
         if o.time.is_some() {
             self.time = o.time;
         }
@@ -372,9 +367,9 @@ pub fn kakariko(items: &[String]) -> Ops {
     Ops {
         steps: owned(&KAKARIKO_STEPS),
         enums: owned(&KAKARIKO_ENUMS),
-        ints: KAKARIKO_INTS.iter().map(|(n, v)| ((*n).to_string(), *v)).collect(),
         flags: flags_of(&KAKARIKO_FLAGS),
         items: all,
+        buttons: None,
         time: Some(KAKARIKO_TIME),
         bgm: false,
         strs: Vec::new(),
@@ -489,7 +484,6 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
     let (ca, cx): (u16, u16) = slot(f, CHALLENGE_ACTOR, PROGRESS)?;
     let (da, dx): (u16, u16) = if ops.flags.is_empty() { (0, 0) } else { slot(f, DATA_ACTOR, SET_BOOL)? };
     let (ea, ex): (u16, u16) = if ops.enums.is_empty() { (0, 0) } else { slot(f, DATA_ACTOR, SET_ENUM)? };
-    let (ia, ix): (u16, u16) = if ops.ints.is_empty() { (0, 0) } else { slot(f, DATA_ACTOR, SET_INT)? };
     let (pa, px): (u16, u16) = if ops.items.is_empty() { (0, 0) } else { slot(f, POUCH_ACTOR, POUCH)? };
     let (wa, wx): (u16, u16) = if ops.time.is_none() { (0, 0) } else { slot(f, WORLD_ACTOR, SET_TIME)? };
     let (sa, sx): (u16, u16) = if ops.steps.is_empty() { (0, 0) } else { slot(f, SYSTEM_ACTOR, WAIT)? };
@@ -512,10 +506,6 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
         let items: Vec<(String, Val)> = vec![item("GameDataName", Val::Str(n.clone())), item("Value", Val::Str(v.clone())), item("Index", Val::Int(-1))];
         chain.push(Kind::Action { next: NONE, actor: ea, act: ex, params: Some(Cont { items }) });
     }
-    for (n, v) in &ops.ints {
-        let items: Vec<(String, Val)> = vec![item("GameDataName", Val::Str(n.clone())), item("Index", Val::Int(-1)), item("Value", Val::Int(*v))];
-        chain.push(Kind::Action { next: NONE, actor: ia, act: ix, params: Some(Cont { items }) });
-    }
     for (n, v) in &ops.flags {
         let items: Vec<(String, Val)> = vec![item("Index", Val::Int(-1)), item("GameDataName", Val::Str(n.clone())), item("Value", flag(*v))];
         chain.push(Kind::Action { next: NONE, actor: da, act: dx, params: Some(Cont { items }) });
@@ -536,6 +526,16 @@ pub fn patch(f: &mut Flow, ops: &Ops) -> Res<usize> {
             item("IsGetEvent", flag(false)),
         ];
         chain.push(Kind::Action { next: NONE, actor: pa, act: px, params: Some(Cont { items }) });
+    }
+    if let Some(n) = ops.buttons {
+        if !ops.items.is_empty() {
+            let (ha, hx): (u16, u16) = slot(f, SYSTEM_ACTOR, WAIT)?;
+            let items: Vec<(String, Val)> = vec![item("Frames", Val::Int(SETTLE)), item("IsWaitEnd", flag(true))];
+            chain.push(Kind::Action { next: NONE, actor: ha, act: hx, params: Some(Cont { items }) });
+        }
+        let (ia, ix): (u16, u16) = slot(f, DATA_ACTOR, SET_INT)?;
+        let items: Vec<(String, Val)> = vec![item("GameDataName", Val::Str(COUNT.to_string())), item("Index", Val::Int(-1)), item("Value", Val::Int(n as i32))];
+        chain.push(Kind::Action { next: NONE, actor: ia, act: ix, params: Some(Cont { items }) });
     }
     if let Some((h, m)) = ops.time {
         let items: Vec<(String, Val)> = vec![item("TimeHour", Val::Int(h)), item("TimeMin", Val::Int(m))];
@@ -636,7 +636,7 @@ mod tests {
         let mut b: Bf = sample();
         let ops: Ops = kakariko(&["Item_ZeldaLetter".to_string(), "Item_Melody_ZeldaLullaby".to_string()]);
         let n: usize = ops.len() + 2;
-        assert_eq!(ops.len(), 6 + 3 + 1 + 35 + 3 + 1);
+        assert_eq!(ops.len(), 6 + 3 + 33 + 3 + 1);
         let f: &mut Flow = &mut b.flows[0];
         assert_eq!(patch(f, &ops).unwrap(), n);
         assert_eq!(f.events.len(), 3 + n);
@@ -653,16 +653,13 @@ mod tests {
         assert_eq!(text(&f.events[12].kind, "Value"), Some("Step02"));
         let Kind::Action { actor, act, .. } = &f.events[12].kind else { panic!() };
         assert_eq!(f.actors[*actor as usize].actions[*act as usize], SET_ENUM);
-        assert_eq!(text(&f.events[14].kind, "GameDataName"), Some("UI_GetAssignableItemNum"));
-        assert_eq!(f.events[14].kind.params().and_then(|c| c.get("Value")), Some(&Val::Int(2)));
-        assert_eq!(text(&f.events[15].kind, "GameDataName"), Some(GATE_OPEN));
-        assert_eq!(text(&f.events[16].kind, "GameDataName"), Some("ActionGuide_IsEnd.ItemShortcut"));
-        assert_eq!(text(&f.events[18].kind, "GameDataName"), Some(FIELD_FIRST_VISIT));
-        assert_eq!(f.events[18].kind.params().and_then(|c| c.get("Value")), Some(&Val::Bool(0)));
-        assert_eq!(text(&f.events[39].kind, "GameDataName"), Some(FIELD_ARRIVED));
-        assert_eq!(text(&f.events[45].kind, "GameDataName"), Some(ZELDA_TALK[5]));
-        assert_eq!(text(&f.events[46].kind, "GameDataName"), Some("HavePlayedEvent.NaviHint_Trial"));
-        assert_eq!(text(&f.events[50].kind, "Actor"), Some("Pouch_Amiibo"));
+        assert_eq!(text(&f.events[14].kind, "GameDataName"), Some(GATE_OPEN));
+        assert_eq!(text(&f.events[15].kind, "GameDataName"), Some(FIELD_FIRST_VISIT));
+        assert_eq!(f.events[15].kind.params().and_then(|c| c.get("Value")), Some(&Val::Bool(0)));
+        assert_eq!(text(&f.events[36].kind, "GameDataName"), Some(FIELD_ARRIVED));
+        assert_eq!(text(&f.events[42].kind, "GameDataName"), Some(ZELDA_TALK[5]));
+        assert_eq!(text(&f.events[43].kind, "GameDataName"), Some("HavePlayedEvent.NaviHint_Trial"));
+        assert_eq!(text(&f.events[47].kind, "Actor"), Some("Pouch_Amiibo"));
         assert_eq!(text(&f.events[1 + n].kind, "Actor"), Some("Item_Melody_ZeldaLullaby"));
         assert_eq!(f.events[2 + n].kind.params().and_then(|c| c.get("TimeHour")), Some(&Val::Int(7)));
         assert!(!ops.flags.iter().any(|(n, _)| n.contains("Dm_Kokiri_0060")));
@@ -670,7 +667,7 @@ mod tests {
         let names: Vec<&str> = f.actors.iter().map(|a| a.name.as_str()).collect();
         assert_eq!(names, vec!["EventSystemActor", CHALLENGE_ACTOR, DATA_ACTOR, POUCH_ACTOR, WORLD_ACTOR]);
         assert_eq!(f.actors[0].actions, vec!["EventWait".to_string()]);
-        assert_eq!(f.actors[2].actions, vec![SET_BOOL.to_string(), SET_ENUM.to_string(), SET_INT.to_string()]);
+        assert_eq!(f.actors[2].actions, vec![SET_BOOL.to_string(), SET_ENUM.to_string()]);
         assert!(f.actors[2].params.is_some());
         assert!(patch(f, &ops).is_err());
         let bytes: Vec<u8> = b.write().unwrap();
@@ -912,6 +909,43 @@ mod tests {
         assert_eq!(param(e, "GameDataName"), Some(&Val::Str("PlayerStatus.EquipWeapon".to_string())));
         assert_eq!(param(e, "Value"), Some(&Val::Str("Weapon_Sword_Master".to_string())));
         assert_eq!(param(e, "Index"), Some(&Val::Int(-1)));
+    }
+
+    #[test]
+    fn bug_the_amiibo_pouch_counts_as_a_button_item_unless_the_count_is_written_after_it() {
+        for n in [0, 1, 3, 4] {
+            for warp in [None, age("Market_Adult", "LightPrelude")] {
+                let mut ops: Ops = kakariko(&["Item_ZeldaLetter".to_string()]);
+                ops.extend(Ops { buttons: Some(n), bgm: true, warp: warp.clone(), ..Ops::default() });
+                let mut b: Bf = with_tail();
+                let f: &mut Flow = &mut b.flows[0];
+                assert_eq!(patch(f, &ops).unwrap(), ops.len() + 3);
+                let mut at: usize = 1;
+                let mut path: Vec<usize> = Vec::new();
+                while next_of(&f.events[at]) != NONE && path.len() <= f.events.len() {
+                    at = next_of(&f.events[at]) as usize;
+                    path.push(at);
+                }
+                let spots = |want: &str| -> Vec<usize> { (0..path.len()).filter(|&i| action_of(f, &f.events[path[i]]) == want).collect() };
+                let adds: Vec<usize> = spots(&format!("{POUCH_ACTOR}.{POUCH}"));
+                let writes: Vec<usize> = spots(&format!("{DATA_ACTOR}.{SET_INT}"));
+                assert_eq!(adds.len(), 2, "{n}");
+                assert_eq!(writes, vec![adds[1] + 2], "{n}");
+                assert_eq!(text(&f.events[path[adds[0]]].kind, "Actor"), Some("Pouch_Amiibo"));
+                let wait: &Event = &f.events[path[adds[1] + 1]];
+                assert_eq!(action_of(f, wait), format!("{SYSTEM_ACTOR}.{WAIT}"));
+                assert_eq!(param(wait, "Frames"), Some(&Val::Int(SETTLE)));
+                assert_eq!(param(wait, "IsWaitEnd"), Some(&Val::Bool(TRUE)));
+                let e: &Event = &f.events[path[writes[0]]];
+                assert_eq!(param(e, "GameDataName"), Some(&Val::Str(COUNT.to_string())));
+                assert_eq!(param(e, "Value"), Some(&Val::Int(n as i32)));
+                assert_eq!(param(e, "Index"), Some(&Val::Int(-1)));
+                let end: &str = if warp.is_some() { TAIL } else { "E2" };
+                assert_eq!(f.events[at].name, end);
+                let bytes: Vec<u8> = b.write().unwrap();
+                assert_eq!(Bf::parse(&bytes).unwrap(), b);
+            }
+        }
     }
 
     #[test]

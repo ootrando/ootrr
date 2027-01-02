@@ -8,11 +8,13 @@ use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::slice::support::{Plan, Songs};
 use crate::staging::Out;
+use crate::start_state::Ops;
 
 pub struct Ctx<'a> {
     pub d: &'a Data,
     pub seed: &'a SeedFile,
     pub p: &'a Plan,
+    pub state: &'a Ops,
     pub roam: bool,
     pub keys: &'a [&'static str],
     pub hearts: &'a [(u64, Vec<String>)],
@@ -356,8 +358,14 @@ fn start_items(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
     crate::start_items::stage::stage(rf, more, &crate::giver_test::one(c.seed, &c.p.kit))
 }
 
+pub fn held(p: &Plan, state: &Ops) -> Vec<String> {
+    let mut given: Vec<&str> = p.start.pouch.clone();
+    given.extend(state.items.iter().map(String::as_str));
+    crate::start_items::dpad::actors(&[&p.kit], &given)
+}
+
 fn dpad(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
-    crate::start_items::dpad::stage(rf, more, &crate::start_items::dpad::actors(&[&c.p.kit], &c.p.start.pouch))?;
+    crate::start_items::dpad::stage(rf, more, &held(c.p, c.state))?;
     Ok(())
 }
 
@@ -417,4 +425,137 @@ fn scrub_rows(rf: &mut Romfs, c: &Ctx, more: &mut Vec<Out>) -> Res<()> {
         crate::scrubs_b::stage_rows(rf, c.scrub_jobs, more, true)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bfevfl::{Bf, Flow, Kind, Val};
+    use crate::settings::{Settings, Value};
+    use crate::start_items::dpad::{sets, COUNT, GUIDE_DONE, GUIDE_DUE};
+    use crate::start_state::{FLOW, KAKARIKO_LOCATIONS, POUCH, SET_INT};
+
+    fn new_game_counts(items: &[&str], skipped: [Option<&str>; 2], n: usize) {
+        let root: PB = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", root.display());
+            return;
+        }
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set("open_forest", Value::s("open")).unwrap();
+        s.set(crate::open_world::zelda::SKIP, Value::Bool(true)).unwrap();
+        s.set("starting_items", Value::set(items)).unwrap();
+        let p: Plan = crate::slice::support::plan(&s).unwrap();
+        let mut seed: SeedFile = SeedFile::new("x", &s, "oot-remake:test", Default::default()).unwrap();
+        for (l, i) in KAKARIKO_LOCATIONS.iter().zip(skipped) {
+            if let Some(i) = i {
+                seed.placements.insert(l.to_string(), i.to_string());
+            }
+        }
+        let state: Ops = crate::slice::edit::start_state(&d, &seed, &p).unwrap();
+        assert!(state.items.iter().any(|i| i == "Pouch_Amiibo"), "{:?}", state.items);
+        assert!(!state.flags.iter().any(|(f, _)| f == GUIDE_DONE || f == GUIDE_DUE), "{:?}", state.flags);
+        let marked: BS<(crate::dungeon_grant::Kind, &'static str)> = BS::new();
+        let work: PB = PB::new();
+        let c: Ctx = Ctx {
+            d: &d,
+            seed: &seed,
+            p: &p,
+            state: &state,
+            roam: false,
+            keys: &[],
+            hearts: &[],
+            marked: &marked,
+            quiet: &[],
+            work: &work,
+            pots: &[],
+            scrub_jobs: &[],
+            scrub_rows: 0,
+            traps: &[],
+            door: None,
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut got: Vec<Out> = Vec::new();
+        dpad(&mut rf, &c, &mut got).unwrap();
+        let mut want: Vec<Out> = Vec::new();
+        crate::start_items::stage::stage_list(&mut rf, &mut want, &sets(n)).unwrap();
+        let bytes = |v: &[Out]| v.iter().map(|o| (o.path.clone(), o.z.clone())).collect::<Vec<(String, Vec<u8>)>>();
+        assert_eq!(want.is_empty(), n == 0);
+        assert!(bytes(&got) == bytes(&want), "{items:?} {skipped:?}: the new game does not count {n} button items");
+        opening_ends_at(&mut rf, &p, state, n);
+    }
+
+    fn opening_ends_at(rf: &mut Romfs, p: &Plan, mut state: Ops, n: usize) {
+        state.buttons = Some(crate::start_items::dpad::total(rf, &held(p, &state)).unwrap());
+        assert_eq!(state.buttons, Some(n));
+        let (outs, _): (Vec<Out>, crate::intro_skip::Report) = crate::intro_skip::stage_all(rf, crate::intro_skip::Opts::FULL, &state, false).unwrap();
+        let o: &Out = outs.iter().find(|o| o.path == crate::intro_skip::FILE).unwrap();
+        let b: Bf = Bf::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+        let f: &Flow = b.flows.iter().find(|f| f.name == FLOW).unwrap();
+        let mut at: usize = crate::start_state::anchor(f).unwrap();
+        let mut count: i32 = 0;
+        let mut adds: usize = 0;
+        let mut seen: usize = 0;
+        while let Kind::Action { next, actor, act, params } = &f.events[at].kind {
+            let call: &str = &f.actors[*actor as usize].actions[*act as usize];
+            if call == POUCH {
+                count += 1;
+                adds += 1;
+            }
+            if call == SET_INT
+                && let Some(c) = params
+                && c.get("GameDataName") == Some(&Val::Str(COUNT.to_string()))
+                && let Some(Val::Int(v)) = c.get("Value")
+            {
+                count = *v;
+            }
+            at = *next as usize;
+            seen += 1;
+            if at >= f.events.len() || seen > f.events.len() {
+                break;
+            }
+        }
+        assert_eq!(adds, state.items.len());
+        assert_eq!(count, n as i32);
+    }
+
+    #[test]
+    fn bug_the_owls_amiibo_pouch_is_not_counted_with_the_meeting_kept() {
+        let root: PB = ootrr_game::test_romfs::path();
+        if !root.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", root.display());
+            return;
+        }
+        let d: Data = Data::load().unwrap();
+        for (items, n) in [(vec!["stone_of_agony"], 0), (vec!["hookshot"], 1)] {
+            let mut s: Settings = Settings::default();
+            s.set("starting_items", Value::set(&items)).unwrap();
+            let p: Plan = crate::slice::support::plan(&s).unwrap();
+            let seed: SeedFile = SeedFile::new("x", &s, "oot-remake:test", Default::default()).unwrap();
+            let state: Ops = crate::slice::edit::start_state(&d, &seed, &p).unwrap();
+            assert_eq!(state.items, vec![crate::open_world::zelda::OWL_ITEM.to_string()]);
+            opening_ends_at(&mut Romfs::open(&root).unwrap(), &p, state, n);
+        }
+    }
+
+    #[test]
+    fn bug_slingshot_icon_stuck_when_the_skipped_meeting_gives_no_button_item() {
+        new_game_counts(&["stone_of_agony", "bunny_hood"], [Some("Rupees (20)"), None], 0);
+        new_game_counts(&["stone_of_agony", "bunny_hood"], [Some("Piece of Heart"), Some("Rupees (5)")], 0);
+    }
+
+    #[test]
+    fn bug_a_button_item_from_the_skipped_meeting_is_counted_once() {
+        new_game_counts(&[], [None, None], 1);
+        new_game_counts(&[], [Some("Slingshot"), None], 1);
+        new_game_counts(&[], [Some("Bottle"), Some("Bottle with Milk")], 1);
+        new_game_counts(&["slingshot"], [Some("Slingshot"), None], 1);
+    }
+
+    #[test]
+    fn bug_the_skipped_meeting_keeps_the_count_of_the_starting_items() {
+        new_game_counts(&["hookshot", "boomerang", "megaton_hammer"], [Some("Rupees (20)"), None], 3);
+        new_game_counts(&["hookshot", "boomerang", "megaton_hammer"], [Some("Slingshot"), None], 4);
+    }
 }

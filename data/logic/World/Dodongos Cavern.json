@@ -25,7 +25,6 @@
         },
         "exits": {
             "Dodongos Cavern Lower Right Side": "Bombs or Progressive_Strength_Upgrade",
-            "Dodongos Cavern Torch Room": "can_use(Sticks) or (is_adult and (can_use(Fire_Arrows) or can_use(Bow) or can_use(Dins_Fire)))",
             "Dodongos Cavern Staircase Room": "
                 at('Dodongos Cavern Torch Room', can_use(Sticks) or can_use(Dins_Fire) or can_use(Bow))",
             "Dodongos Cavern Far Bridge": "at('Dodongos Cavern Far Bridge', True)",

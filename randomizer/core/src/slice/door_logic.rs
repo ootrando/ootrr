@@ -1,11 +1,15 @@
 #[cfg(test)]
 mod tests {
+    use crate::enemy_rando::kill_gen as kg;
+    use crate::enemy_souls::Mode as Sm;
     use crate::logic_items::ItemId;
+    use crate::logic_val::Val;
     use crate::rules::Age;
     use crate::search::{explore, Search};
     use crate::slice::data::Data;
-    use crate::slice::logic::{world, world_with};
-    use crate::world::{Placement, World};
+    use crate::slice::enemy_rules as er;
+    use crate::slice::logic::{spec, world, world_from, world_with};
+    use crate::world::{Placement, Spec, World};
 
     const ROOM: &str = "Dodongos Cavern Upper Lizalfos";
     const BRIDGE: &str = "Dodongos Cavern Far Bridge";
@@ -278,5 +282,61 @@ mod tests {
         let p: Placement = stripped(&w, &d, &["Kokiri Sword"]);
         assert!(!reached(&w, &p, &[], SARIA));
         assert!(reached(&w, &p, &["Kokiri Sword"], SARIA));
+    }
+
+    const DC_LOBBY: &str = "Dodongos Cavern Lobby";
+    const DC_LEFT: [&str; 2] = ["Dodongos Cavern Torch Room", "Dodongos Cavern Staircase Room"];
+    const DC_COMPASS: &str = "Dodongos Cavern Compass Chest";
+    const CHILD_KIT: [&str; 5] = ["Deku Stick Drop", "Bomb Bag", "Progressive Strength Upgrade", "Kokiri Sword", "Slingshot"];
+    const ADULT_KIT: [&str; 7] = ["Bow", "Fire Arrows", "Dins Fire", "Magic Meter", "Bomb Bag", "Progressive Strength Upgrade", "Megaton Hammer"];
+
+    #[test]
+    fn bug_dodongos_cavern_left_side_requires_lizalfos_soul() {
+        let d: Data = Data::load().unwrap();
+        let mut bad: Vec<String> = Vec::new();
+        for (mode, soul) in [(Sm::Enemies, "Lizalfos Soul"), (Sm::Regional, "Dodongo Cavern Soul")] {
+            for (age, start, kit) in [(Age::Child, &[("open_door_of_time", "sot")][..], &CHILD_KIT[..]), (Age::Adult, &ADULT[..], &ADULT_KIT[..])] {
+                let mut over: Vec<(&str, &str)> = start.to_vec();
+                over.extend([(crate::enemy_souls::LOGIC, mode.logic_val()), (kg::KEY, kg::ON)]);
+                let mut s: Spec = spec(&d, &over).unwrap();
+                er::patch_mode_for(&mut s, &[], Some(&[]), crate::enemy_rando::data::data().unwrap(), mode).unwrap();
+                let w: World = world_from(s).unwrap();
+                let p: Placement = stripped(&w, &d, &PLAIN);
+                let mut held: Vec<&str> = kit.to_vec();
+                held.extend(mode.souls().iter().map(|b| b.item).filter(|n| *n != soul));
+                let mut full: Vec<&str> = held.clone();
+                full.push(soul);
+                let other: Age = if age == Age::Child { Age::Adult } else { Age::Child };
+                assert!(at(&w, &p, &held, DC_LOBBY, age), "{mode:?} {age:?}");
+                assert!(!at(&w, &p, &full, DC_LOBBY, other), "{mode:?} {age:?}");
+                for r in DC_LEFT {
+                    if at(&w, &p, &held, r, age) {
+                        bad.push(format!("{mode:?} {age:?} reaches {r} without {soul}"));
+                    }
+                    assert!(at(&w, &p, &full, r, age), "{mode:?} {age:?} {r}");
+                }
+                if reached(&w, &p, &held, DC_COMPASS) {
+                    bad.push(format!("{mode:?} {age:?} reaches {DC_COMPASS} without {soul}"));
+                }
+                assert!(reached(&w, &p, &full, DC_COMPASS), "{mode:?} {age:?}");
+            }
+        }
+        assert!(bad.is_empty(), "{} of 12: {bad:#?}", bad.len());
+    }
+
+    #[test]
+    fn bug_a_child_with_only_sticks_and_the_shortcuts_stays_out_of_dodongos_cavern_left_side() {
+        let d: Data = Data::load().unwrap();
+        let mut s: Spec = spec(&d, &[("open_door_of_time", "sot")]).unwrap();
+        s.settings.set("dungeon_shortcuts", Val::List(vec![Val::Str("Dodongos Cavern".to_string())]));
+        let mut w: World = world_from(s).unwrap();
+        let door: usize = w.region("Dodongos Cavern Beginning").unwrap();
+        w.exits.iter_mut().filter(|x| x.to == door).for_each(|x| x.rule.always = true);
+        let p: Placement = stripped(&w, &d, &["Ocarina", "Song of Time", "Bomb Bag", "Progressive Strength Upgrade"]);
+        assert!(at(&w, &p, &["Deku Stick Drop"], DC_LOBBY, Age::Child));
+        for r in DC_LEFT {
+            assert!(!at(&w, &p, &["Deku Stick Drop"], r, Age::Child), "{r}");
+            assert!(at(&w, &p, &["Deku Stick Drop", "Bomb Bag"], r, Age::Child), "{r}");
+        }
     }
 }

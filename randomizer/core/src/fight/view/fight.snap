@@ -1,8 +1,16 @@
 fight "Fight" start Start->n5
-  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields:
-  n6 [action] "Stand still" (ExecuteBSASetActionVerb) rm exits: done->end fields:
-  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields:
-  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n0, no->n8 fields: angle=null°
+  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=112 NT, TargetSlot=0 NT, NotUseMoveControlSequence=false NT, UseNavMeshCharacterAvoidance=false NT, UsePathfinding=false NT, UsePerceptionAvoidance=false NT, DesiredDistanceFromTarget=-1 NT, ActionVerbVariation="" NT, AttackPos=[
+  999999,
+  999999,
+  999999
+] NT RO, DesiredVelocity=[
+  999999,
+  999999,
+  999999
+] NT RO, TargetPos=null NT RO
+  n6 [action] "Stand still" (ExecuteBSASetActionVerb) rm exits: done->end fields: ActionSlot=0 NT, ResultPolicy=2 NT, ActionVerb=40 NT, ActionVerbVariation="" NT
+  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=73 NT, ActionVerbVariation="" NT
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n0, no->n8 fields: angle=null°, KeepTimeInOutMax=0 NT, KeepTimeInOutMin=0 NT, KeepTimeOutInMax=0 NT, KeepTimeOutInMin=0 NT, NoChangeWhenChildIsBusy=true NT, SelectChildOnEnterOnly=false NT, AntiChatteringRatioIn2Out=0.05 NT, AntiChatteringRatioOut2In=0.05 NT, WeaponRangeCalcMethod=0 NT, WeaponRangeType=1 NT, ConsiderWeaponRange=true NT, Distance=null NT RO
   folded "ExecuteBlackboardSetF32" x1 NO NAME
   folded "QueryCalcTargetAngleSubs" x1 NO NAME
   folded "One after another" x1

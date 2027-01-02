@@ -1,0 +1,44 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Skulltula_Truth",
+  "base": "Enemy_Skulltula_Truth",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "web_slam",
+      "card": "skulltula_web_slam",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "WebSlam",
+        "chance": 45,
+        "up_speed": 6.0,
+        "hover_frames": 24,
+        "drop_speed": 20.0,
+        "spin_frames": 36
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fake_retreat",
+      "card": "skulltula_fake_retreat",
+      "values": {
+        "chance": 100,
+        "up_speed": 7.0,
+        "wait_frames": 180,
+        "drop_radius": 2.5,
+        "drop_speed": 18.0,
+        "on_damage": true
+      }
+    }
+  ]
+}

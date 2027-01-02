@@ -1,9 +1,9 @@
 use super::refusal::{Kind, Refusal};
-use super::{Card, Change, Graph, NodeRef, Recipe, Source, Target};
+use super::{Card, Change, Graph, NodeRef, Recipe, Source, Target, FORMAT_V2};
 use crate::ainb::Ainb;
 
 pub fn check(r: &Recipe) -> Result<(), Refusal> {
-    let mut seen: Vec<(&str, &Graph)> = Vec::new();
+    let mut seen: Vec<(&str, Option<&Graph>)> = Vec::new();
     for (i, c) in r.changes.iter().enumerate() {
         step(r, i, c, &mut seen).map_err(|e| e.at_change(i))?;
     }
@@ -62,12 +62,24 @@ fn label(r: &NodeRef) -> String {
     format!("{}:{}", r.class, r.guid)
 }
 
-fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, &'a Graph)>) -> Result<(), Refusal> {
+fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, Option<&'a Graph>)>) -> Result<(), Refusal> {
     match c {
         Change::Code { routine, .. } => Err(Refusal::new(Kind::NotBuilt, format!("code {routine} is not built yet"))),
+        Change::Behavior { id, card, values } => {
+            if r.format < FORMAT_V2 {
+                return Err(Refusal::new(Kind::Format, format!("behavior {card}: requires format {FORMAT_V2}")).at_card(card.as_str()));
+            }
+            if seen.iter().any(|e| e.0 == id) {
+                return Err(Refusal::new(Kind::IdTwice, format!("id {id} is added twice")).at_card(id.as_str()));
+            }
+            seen.push((id.as_str(), None));
+            crate::fight::apply::behaviors::check_card(card, values)
+        }
+        Change::Blackboard { graph, .. } => allowed(r.format, graph),
+        Change::ActionRoot { .. } => Ok(()),
         Change::Data { file, path, to, .. } => crate::fight::apply::fit(file, path, to.as_ref()),
         Change::Link { graph, from, exit, to } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             let on_exit = |e: Refusal| -> Refusal {
                 match exit {
                     Some(x) => e.at_exit(x.as_str()),
@@ -83,26 +95,29 @@ fn step<'a>(r: &'a Recipe, i: usize, c: &'a Change, seen: &mut Vec<(&'a str, &'a
             Ok(())
         }
         Change::Add { graph, id, .. } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             if seen.iter().any(|e| e.0 == id) {
                 return Err(Refusal::new(Kind::IdTwice, format!("id {id} is added twice")).at_card(id.as_str()));
             }
-            seen.push((id.as_str(), graph));
+            seen.push((id.as_str(), Some(graph)));
             Ok(())
         }
         Change::Remove { graph, node } | Change::Set { graph, node, .. } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             used(r, i, node, graph, seen)
         }
         Change::Feed { graph, node, source, .. } => {
-            allowed(graph)?;
+            allowed(r.format, graph)?;
             used(r, i, node, graph, seen)?;
             used(r, i, source, graph, seen)
         }
     }
 }
 
-fn allowed(g: &Graph) -> Result<(), Refusal> {
+fn allowed(format: u32, g: &Graph) -> Result<(), Refusal> {
+    if format >= FORMAT_V2 {
+        return Ok(());
+    }
     match g {
         Graph::Fight(n) if n == "LandBattle" => Ok(()),
         Graph::Action(n) if n == "BasicAttack" => Ok(()),
@@ -110,15 +125,16 @@ fn allowed(g: &Graph) -> Result<(), Refusal> {
     }
 }
 
-fn used(r: &Recipe, i: usize, c: &Card, g: &Graph, seen: &[(&str, &Graph)]) -> Result<(), Refusal> {
+fn used(r: &Recipe, i: usize, c: &Card, g: &Graph, seen: &[(&str, Option<&Graph>)]) -> Result<(), Refusal> {
     let Card::Added(id) = c else {
         return Ok(());
     };
     if let Some(e) = seen.iter().find(|e| e.0 == id) {
-        if e.1 == g {
+        if e.1 == Some(g) {
             return Ok(());
         }
-        return Err(Refusal::new(Kind::IdOtherGraph, format!("id {id} was added in {}, not in {}", e.1.text(), g.text())).at_card(id.as_str()));
+        let where_added: String = e.1.map_or_else(|| "a behavior card".to_string(), Graph::text);
+        return Err(Refusal::new(Kind::IdOtherGraph, format!("id {id} was added in {where_added}, not in {}", g.text())).at_card(id.as_str()));
     }
     let later: bool = r.changes[i..].iter().any(|x| matches!(x, Change::Add { id: n, .. } if n == id));
     if later {

@@ -13,7 +13,7 @@ use crate::slice::banc::fingerprint;
 use crate::slice::data::Data;
 use crate::slice::edit::Edited;
 
-fn check(y: &Byml, t: &Give) -> Res<()> {
+pub fn check(y: &Byml, t: &Give) -> Res<()> {
     let seen: Vec<crate::pot_slice::scan::Peek> = peek(y, t.hash);
     if let Some(p) = seen.iter().find(|p| p.drop != t.was) {
         return Err(E::Msg(format!(
@@ -69,7 +69,7 @@ pub fn flags(ts: &[Give]) -> BM<&str, String> {
 /// graph that steers a breakable can share it with a twin.
 pub struct Picks<'a> {
     pub stays: &'a mut dyn FnMut(&str) -> bool,
-    pub lift: &'a dyn Fn(&str) -> f32,
+    pub lift: &'a mut dyn FnMut(&str) -> Res<f32>,
     pub shares: &'a mut dyn FnMut(&place::Claim) -> Res<bool>,
 }
 
@@ -81,10 +81,19 @@ fn tag_of(seed: &str, tags: &mut BS<u16>) -> u16 {
     tag
 }
 
-/// Gives the holders of one scene file their items. A holder gets a gold twin that reveals the
-/// item as a pickup and keeps its own content, if it can have a twin and taking the pickup is
-/// saved; any other holds the item itself, as before. Adds the logic graphs written for the
-/// twins of this file.
+fn named(base: &str, f: &str, h: u64, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> String {
+    let id: String = crate::difficulty::gates::id_for(base, &format!("{} {f} {h}", twin::SEED), taken);
+    taken.push(id.clone());
+    refs.push((id.clone(), h));
+    id
+}
+
+fn member(s: &Spot, item: &str, taken: &mut Vec<String>, refs: &mut Vec<(String, u64)>) -> logic::Member {
+    let id: String = named(&s.kind.name(), &s.file, s.twin, taken, refs);
+    let pick: String = named(item, &s.file, s.pick, taken, refs);
+    logic::Member { id, pick, flag: s.flag.clone() }
+}
+
 pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&str, String>, template: &[u8], tags: &mut BS<u16>, picks: &mut Picks, plan: &mut twin::Plan) -> Res<usize> {
     let mut here: Vec<Spot> = Vec::new();
     let mut steered: BM<u64, (String, Vec<(String, Spot)>)> = BM::new();
@@ -99,7 +108,8 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
             (Ok(k), Some(flag)) if shared && (picks.stays)(&t.actor) => {
                 check(y, t)?;
                 let tw: u64 = place::split(y, raw, t.hash, k, flag)?;
-                let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, (picks.lift)(&t.actor))?;
+                let up: f32 = (picks.lift)(&t.actor)?;
+                let pick: u64 = place::reveal(y, raw, t.hash, k, flag, &t.actor, up)?;
                 items.insert(tw, t.actor.clone());
                 let spot: Spot = Spot { loc: t.name.clone(), hash: t.hash, twin: tw, pick, file: f.to_string(), flag: flag.clone(), kind: k };
                 match claim {
@@ -116,18 +126,9 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
         }
     }
     let mut taken: Vec<String> = steered.keys().flat_map(|g| place::ids(y, *g)).collect();
-    let mut member = |s: &Spot, refs: &mut Vec<(String, u64)>| -> logic::Member {
-        let id: String = crate::difficulty::gates::id_for(&s.kind.name(), &format!("{} {f} {}", twin::SEED, s.twin), &taken);
-        taken.push(id.clone());
-        refs.push((id.clone(), s.twin));
-        let pick: String = crate::difficulty::gates::id_for(&items[&s.twin], &format!("{} {f} {}", twin::SEED, s.pick), &taken);
-        taken.push(pick.clone());
-        refs.push((pick.clone(), s.pick));
-        logic::Member { id, pick, flag: s.flag.clone() }
-    };
     for (g, (from, spots)) in steered {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &mut refs) }).collect();
+        let twins: Vec<steer::Steered> = spots.iter().map(|(of, s)| steer::Steered { of: of.clone(), member: member(s, &items[&s.twin], &mut taken, &mut refs) }).collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} steered {g}", twin::SEED), tags));
         place::extend(y, g, &from, &module, &refs)?;
         let file: String = steer::file_of(&from).ok_or_else(|| E::Msg(format!("gold twins: {from} is not a graph")))?;
@@ -136,11 +137,14 @@ pub fn give_file(y: &mut Byml, raw: &[u8], f: &str, list: &[&Give], flags: &BM<&
     }
     for (ci, chunk) in here.chunks(logic::CHUNK).enumerate() {
         let mut refs: Vec<(String, u64)> = Vec::new();
-        let members: Vec<logic::Member> = chunk.iter().map(|s| member(s, &mut refs)).collect();
+        let members: Vec<(logic::Member, String)> = chunk
+            .iter()
+            .map(|s| (member(s, &items[&s.twin], &mut taken, &mut refs), named(s.kind.from, f, s.hash, &mut taken, &mut refs)))
+            .collect();
         let (module, path): (String, String) = logic::names(tag_of(&format!("{} {f} {ci}", twin::SEED), tags));
         let hash: u64 = crate::difficulty::ambush::fresh(&[raw], &format!("{} {f} group {ci}", twin::SEED));
         place::group(y, hash, &module, &refs)?;
-        plan.graphs.push((path, logic::build(template, &members)?));
+        plan.graphs.push((path, logic::build_twins(template, &members)?));
     }
     let n: usize = list.len();
     plan.spots.extend(here);
@@ -234,7 +238,8 @@ pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>
         known.insert(a.to_string(), v);
         v
     };
-    let lift = |a: &str| -> f32 { if extra.has(a) { crate::pickup_pack::lift::for_pack(&info, a).unwrap_or(0.0) } else { 0.0 } };
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(rf, &info)?;
+    let mut lift = |a: &str| -> Res<f32> { if extra.has(a) { Ok(lifts.pack(a)?.unwrap_or(0.0)) } else { Ok(0.0) } };
     let graphs: Romfs = rf.again()?;
     let mut read: BM<String, Option<crate::ainb::Ainb>> = BM::new();
     let mut shares = |c: &place::Claim| -> Res<bool> {
@@ -245,7 +250,7 @@ pub fn apply_with(rf: &mut Romfs, d: &Data, ts: &[Give], edits: &mut Vec<Edited>
         }
         Ok(read.get(&file).and_then(|a| a.as_ref()).is_some_and(|a| steer::can(a, &c.id)))
     };
-    let mut picks: Picks = Picks { stays: &mut stays, lift: &lift, shares: &mut shares };
+    let mut picks: Picks = Picks { stays: &mut stays, lift: &mut lift, shares: &mut shares };
     for (f, list) in by {
         let at: Option<usize> = edits.iter().position(|e| e.file == f);
         let (raw, old): (Vec<u8>, usize) = match at {

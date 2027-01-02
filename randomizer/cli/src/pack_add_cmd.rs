@@ -2,6 +2,7 @@ use std::path::Path as P;
 
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::modpack::Host;
+use ootrr_core::pickup_pack::catalog::thousandths;
 use ootrr_core::pickup_pack::write::{run_with as add, Done, Opts};
 use ootrr_core::pickup_pack::{default_name, Layers, Spec, Style};
 
@@ -50,6 +51,10 @@ pub fn parse(a: &[String]) -> Res<(Spec, Opts, Layers)> {
             }
             "--model-from" => {
                 l.model = Some(arg(a, i + 1, "missing model donor actor")?.to_string());
+                2
+            }
+            "--scale" => {
+                l.scale = thousandths(arg(a, i + 1, "missing model scale")?)?;
                 2
             }
             "--heap" => {
@@ -143,10 +148,13 @@ mod tests {
         let a: Vec<String> = args(&["r", "l", "m", "Item_Bottle_Letter", "--name", "Obj_Bottle_LetterLand", "--tag", "LetterBottle", "--tag", "LetterBottle"]);
         let (s, _, l): (Spec, Opts, Layers) = parse(&a).unwrap();
         assert_eq!(s.name, "Obj_Bottle_LetterLand");
-        assert_eq!(l, Layers { tags: vec!["LetterBottle".to_string()], ammo: false, magic: false, model: None, spin: false, lift: 0, own: false, pose: None });
+        assert_eq!(l, Layers { tags: vec!["LetterBottle".to_string()], ammo: false, magic: false, model: None, spin: false, lift: 0, own: false, pose: None, scale: 0 });
         let (_, _, l): (Spec, Opts, Layers) = parse(&args(&["r", "l", "m", "Item_Range_Bow", "--ammo"])).unwrap();
-        assert_eq!(l, Layers { tags: Vec::new(), ammo: true, magic: false, model: None, spin: false, lift: 0, own: false, pose: None });
+        assert_eq!(l, Layers { tags: Vec::new(), ammo: true, magic: false, model: None, spin: false, lift: 0, own: false, pose: None, scale: 0 });
+        let (_, _, l): (Spec, Opts, Layers) = parse(&args(&["r", "l", "m", "Item_Hammer", "--scale", "0.55"])).unwrap();
+        assert_eq!(l, Layers { scale: 550, ..Layers::default() });
+        assert!(parse(&args(&["r", "l", "m", "Item_Hammer", "--scale", "0"])).is_err());
         let (_, _, l): (Spec, Opts, Layers) = parse(&args(&["r", "l", "m", "Item_FairyBless_MP", "--magic"])).unwrap();
-        assert_eq!(l, Layers { tags: Vec::new(), ammo: false, magic: true, model: None, spin: false, lift: 0, own: false, pose: None });
+        assert_eq!(l, Layers { tags: Vec::new(), ammo: false, magic: true, model: None, spin: false, lift: 0, own: false, pose: None, scale: 0 });
     }
 }

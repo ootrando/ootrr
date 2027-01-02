@@ -6,6 +6,7 @@ use crate::boss_souls::chest::CONTENT;
 use crate::boss_shuffle::Pairing as Pg;
 use crate::boss_souls::{of_item, of_tag, said, Boss};
 use crate::byml::{Byml, Node};
+use crate::enemy_health_bars::{item, look, HEART_BASE};
 use crate::error::{Error as E, Res};
 use crate::msbt::Msbt;
 use crate::pickup_pack::actor::{own_name_ref, pouch_file, ANIM_REF, MODEL_REF, NAME_REF, POUCH_REF};
@@ -28,7 +29,7 @@ pub const WEAR: Wear = Wear { info: RUPEE_INFO, model: RUPEE_MODEL, token: false
 pub const OUTSIDE: [&str; 2] = [NAME_REF, crate::pickup_pack::actor::AS_REF];
 
 pub fn name(tag: &str) -> String {
-    format!("{PREFIX}{tag}")
+    if tag == item::TAG { item::CONTENT.to_string() } else { format!("{PREFIX}{tag}") }
 }
 
 pub fn content(tag: &str) -> String {
@@ -40,7 +41,7 @@ pub fn content(tag: &str) -> String {
 }
 
 pub fn is(actor: &str) -> bool {
-    actor.strip_prefix(PREFIX).is_some_and(|t| of_tag(t).is_some())
+    actor == item::CONTENT || actor.strip_prefix(PREFIX).and_then(of_tag).is_some_and(|b| !b.is_bar())
 }
 
 pub fn anim_file(name: &str) -> String {
@@ -170,6 +171,15 @@ pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<Strin
         if n.len() > MAX_NAME {
             return Err(E::Msg(format!("boss souls: the chest content name {n} is too long")));
         }
+        if b.is_bar() {
+            let raw: Vec<u8> = item::content_pack(rf, &vanilla, &quiet)?;
+            silver_box::record_pack(&mut rst, base, &peers, &n, &raw, zs::dict_of(&vz), &item::fresh())?;
+            silver_box::wear_rows(&mut tables, &n, HEART_BASE, &item::LOOK_ROW)?;
+            let line: look::Line = look::stage_model(rf, base, &mut rst)?;
+            tables[0] = look::table_row(&tables[0], &n, &line)?;
+            made.push(n);
+            continue;
+        }
         let p: Pose = figure_pose(rf, base, &mut rst, &tables[0], b)?;
         let raw: Vec<u8> = clone_pack(&vanilla, &quiet, tag, &p)?;
         silver_box::record_pack(&mut rst, base, &peers, &n, &raw, zs::dict_of(&vz), &fresh(&n))?;
@@ -181,7 +191,12 @@ pub fn stage(rf: &mut Romfs, base: &P, tags: &BS<&'static str>) -> Res<Vec<Strin
 }
 
 pub fn check(rf: &mut Romfs, base: &P, names: &[String]) -> Res<()> {
+    let table: Byml = Byml::parse(&silver_box::load(rf, base, ACTOR_INFO)?.0)?;
     silver_box::check_quiet_packs(rf, base, names, &|rst: &Rst, es: &[sarc::Entry], y: &Byml, n: &str| {
+        if n == item::CONTENT {
+            look::shown(rst, &table, es, n)?;
+            return item::content_check(rst, es, y);
+        }
         let have: Vec<(String, String)> = refs(y);
         for (k, v) in [(MODEL_REF, format!("?{}", info_file(n))), (ANIM_REF, format!("?{}", anim_file(n)))] {
             if !have.iter().any(|(hk, hv)| hk == k && hv == &v) {
@@ -205,7 +220,15 @@ pub fn check(rf: &mut Romfs, base: &P, names: &[String]) -> Res<()> {
 }
 
 pub fn report(names: &[String]) -> String {
-    format!("Boss souls in chests and at gifts rise and are held up as a small figure of the boss, through their own chest content actors: {}. Each is its own pouch item that adds nothing, and its get window names the soul.", names.join(", "))
+    let souls: Vec<&str> = names.iter().map(String::as_str).filter(|n| *n != item::CONTENT).collect();
+    let mut out: Vec<String> = Vec::new();
+    if !souls.is_empty() {
+        out.push(format!("Boss souls in chests and at gifts rise and are held up as a small figure of the boss, through their own chest content actors: {}. Each is its own pouch item that adds nothing, and its get window names the soul.", souls.join(", ")));
+    }
+    if souls.len() < names.len() {
+        out.push(format!("{} in a chest or at a gift rises and is held up as a line of {} small hearts, through its own chest content actor {}, a pouch item that adds nothing.", item::ITEM, look::HEARTS, item::CONTENT));
+    }
+    out.join("\n")
 }
 
 #[cfg(test)]
@@ -269,7 +292,7 @@ mod tests {
         assert!(!base.join(pack_of(CONTENT)).exists());
         for b in &BOSSES {
             let n: String = name(b.tag);
-            let p: Pose = crate::soul_model::read_pose(&rf.read_zs(&crate::soul_model::dict_pack(b.dict)).unwrap(), &table, b).unwrap();
+            let p: Pose = crate::soul_model::read_pose(&mut rf, &table, b).unwrap();
             assert!(base.join(pose_file(&figure_anim(b.tag))).is_file(), "{n}");
             let raw: Vec<u8> = rf.zs.decompress(&fs::read(base.join(pack_of(&n))).unwrap()).unwrap();
             let es: Vec<sarc::Entry> = sarc::parse(&raw).unwrap();

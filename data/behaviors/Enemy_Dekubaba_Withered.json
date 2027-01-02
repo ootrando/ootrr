@@ -1,0 +1,41 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dekubaba_Withered",
+  "base": "Enemy_Dekubaba_Withered",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "withered_hidden_ambush_sense",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "use_sight": false,
+        "use_intuition": true,
+        "intuition_range": 1.4,
+        "intuition_track_range": 2.6
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "withered_hidden_ambush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "GetUp",
+        "steps": ["GetUp", "BasicAttack"],
+        "gap": 0,
+        "recovery": 24
+      }
+    }
+  ]
+}

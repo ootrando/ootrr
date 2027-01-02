@@ -1,0 +1,15 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_MiddleBossLizalfos",
+  "base": "Enemy_MiddleBoss_Lizalfos",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "reroute_brain",
+      "card": "reroute_brain",
+      "values": {
+        "brain_ain_path": "Work/AI/Root/Enemy_Lizalfos.brain.root.ain"
+      }
+    }
+  ]
+}

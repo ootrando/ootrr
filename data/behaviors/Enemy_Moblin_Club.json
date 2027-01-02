@@ -1,0 +1,208 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Moblin_Club",
+  "base": "Enemy_Moblin_Club",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "set",
+      "in": "action:BasicAttack",
+      "node": {
+        "class": "Sequential",
+        "guid": "1a7c6ba08188324f84d68f37de0fbf85"
+      },
+      "value": "IsLoop",
+      "to": false
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "follow",
+      "card": "face_home"
+    },
+    {
+      "op": "feed",
+      "in": "action:BasicAttack",
+      "node": {
+        "class": "ExecuteBlackboardSetVec3fToBlackBoard",
+        "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4"
+      },
+      "value": "Vector",
+      "source": "follow",
+      "source_value": "Vector"
+    },
+    {
+      "op": "set",
+      "in": "action:BasicAttack",
+      "node": {
+        "class": "ExecuteBlackboardSetVec3fToBlackBoard",
+        "guid": "a5c3ad6bc7bb2e4b9195a2ddcd58b2e4"
+      },
+      "value": "ExecuteOnce",
+      "to": false
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": {
+        "class": "Sequential",
+        "guid": "f69d4503b6019447be1ab68b0f3cc322"
+      },
+      "exit": "#1",
+      "to": {
+        "class": "S32Selector",
+        "guid": "4d757714b9bddf4390a8c04d67d8118e"
+      }
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "turn",
+      "card": "turn_while",
+      "values": {
+        "from": 21,
+        "to": 48,
+        "speed": 2,
+        "lerp": 0.15
+      }
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": {
+        "class": "Simultaneous",
+        "guid": "a523403ab73a1f4bb97eb345dc729e66"
+      },
+      "exit": "+",
+      "to": "turn"
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": {
+        "class": "Simultaneous",
+        "guid": "a523403ab73a1f4bb97eb345dc729e66"
+      },
+      "exit": "+",
+      "to": "follow"
+    },
+    {
+      "op": "remove",
+      "in": "action:BasicAttack",
+      "node": {
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "a54716c301508c41bd19bc671282a9a1"
+      }
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "look_roll",
+      "card": "at_random",
+      "values": {
+        "weights": "25,75"
+      }
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "quick_look",
+      "card": "play_anim",
+      "values": {
+        "clip": "Search",
+        "duration": 115
+      }
+    },
+    {
+      "op": "add",
+      "in": "action:BasicAttack",
+      "id": "no_look",
+      "card": "wait_counter",
+      "values": {
+        "frames": 1
+      }
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": {
+        "class": "Sequential",
+        "guid": "1a7c6ba08188324f84d68f37de0fbf85"
+      },
+      "exit": "+",
+      "to": "look_roll"
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": "look_roll",
+      "exit": "if_true",
+      "to": "quick_look"
+    },
+    {
+      "op": "link",
+      "in": "action:BasicAttack",
+      "from": "look_roll",
+      "exit": "if_false",
+      "to": "no_look"
+    },
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 14,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "Shivering",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "data",
+      "file": "AttackParam",
+      "path": "BaseAttackPower",
+      "to": 12
+    },
+    {
+      "op": "behavior",
+      "id": "crush_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Crush",
+        "chance": 35,
+        "at": 14,
+        "hold": 36,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15,
+        "react_as": "Shivering",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_slam",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSlam",
+        "chance": 55,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 0,
+        "recovery": 45,
+        "rush_from": 55,
+        "rush_rate": 1.8,
+        "cut": 78,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

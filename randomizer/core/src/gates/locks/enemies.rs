@@ -13,6 +13,7 @@ use crate::gates::build::*;
 use crate::gates::targets::wall::*;
 use crate::gerudo_card::{bool_node, multi_node};
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place::merge_load_group;
 
 pub const REACH: f32 = 8.0;
 pub const IGNORE: [&str; 9] = [
@@ -189,10 +190,6 @@ pub fn resolve_with(ys: &Byml, yd: &mut Byml, raws: &[&[u8]], g: &Gate, override
     Ok(Some(Found { guards, modes, add, ring }))
 }
 
-pub(crate) fn pair(a: u64, b: u64) -> Node {
-    Node::Arr(vec![Node::U64(a.min(b)), Node::U64(a.max(b))])
-}
-
 pub fn place(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found) -> Res<Plan> {
     place_with(y, raws, g, found, &[])
 }
@@ -210,15 +207,6 @@ pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_fl
             return Err(E::Msg(format!("enemy gates: the {} is already in the static map of {}", text(n, "Gyaml"), g.map)));
         }
         list(y, "Actors")?.push(n.clone());
-    }
-    if !found.ring.is_empty() {
-        let mut all: Vec<u64> = found.add.iter().filter_map(hash_of).collect();
-        all.sort();
-        for name in SHARED {
-            if y.root.get(name).is_some() {
-                list(y, name)?.push(Node::Arr(all.iter().map(|h| Node::U64(*h)).collect()));
-            }
-        }
     }
     let spots: Vec<([f32; 3], f32)> = pieces(g);
     let mut refs: Vec<Node> = Vec::new();
@@ -239,13 +227,6 @@ pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_fl
     area.set("Scale", floats(area_size(g)));
     list(y, "Actors")?.push(area);
     refs.push(link(&plan.area, area_hash));
-    for gh in &ghs {
-        for name in SHARED {
-            if y.root.get(name).is_some() {
-                list(y, name)?.push(pair(*gh, area_hash));
-            }
-        }
-    }
     for (n, (j, id)) in plan.counters.iter().enumerate() {
         let mut h: u64 = fresh(raws, &format!("{SEED} gate {} barrier hash {n}", g.id));
         while used.contains(&h) {
@@ -263,12 +244,8 @@ pub fn place_with(y: &mut Byml, raws: &[&[u8]], g: &Gate, found: &Found, soul_fl
         c.set("Links", Node::Arr(vec![l]));
         list(y, "Actors")?.push(c);
         refs.push(link(id, h));
-        for name in SHARED {
-            if y.root.get(name).is_some() {
-                list(y, name)?.push(pair(ghs[*j], h));
-            }
-        }
     }
+    merge_load_group(y, &used);
     let group: u64 = fresh(raws, &format!("{SEED} gate {} group", g.id));
     let mut n: Node = Node::Map(Vec::new());
     n.set("Hash", Node::U64(group));
@@ -365,4 +342,29 @@ pub(crate) fn puts_of(g: &Gate, found: &Found, file: &str) -> Res<Vec<Pt>> {
         slot += 1;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pot_slice::twin::place::assert_aigroup_load_groups;
+
+    #[test]
+    fn bug_aigroup_load_groups_gate_guards_area_and_barriers_load_as_one() {
+        let keys: [&str; 4] = ["Actors", "AiGroups", SHARED[0], SHARED[1]];
+        let bare: Byml = Byml { root: Node::Map(keys.iter().map(|k| (k.to_string(), Node::Arr(Vec::new()))).collect()), version: 7, big: false };
+        let mine: Vec<&Gate> = table().unwrap().iter().filter(|g| makes(g)).collect();
+        assert!(!mine.is_empty());
+        for g in mine {
+            let mut y: Byml = bare.clone();
+            let found: Found = resolve(&bare, &mut bare.clone(), &[], g).unwrap().unwrap();
+            let plan: Plan = place(&mut y, &[], g, &found).unwrap();
+            println!("gate {}: {} guards, {} hands, {} barriers", g.id, plan.guards.len(), plan.hands.len(), plan.counters.len());
+            assert_aigroup_load_groups(&y);
+            for k in SHARED {
+                let sizes: Vec<usize> = y.root.get(k).unwrap().as_arr().unwrap().iter().map(|l| l.as_arr().unwrap().len()).collect();
+                assert_eq!(sizes, vec![plan.guards.len() + plan.hands.len() + 1 + plan.counters.len()], "gate {}: {k}", g.id);
+            }
+        }
+    }
 }

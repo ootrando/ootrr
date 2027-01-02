@@ -8,6 +8,7 @@ use crate::boss_shuffle::Pairing as Pg;
 use crate::dungeon_credit::{action_slot, flag, set_bool, DUNGEONS, HOLDER, SET};
 use crate::dungeon_grant::struct_of;
 use crate::dungeon_text::{compose, is_english, name as text_of, place_label, NAMES, PLACES};
+use crate::enemy_health_bars::item;
 use crate::error::{Error as E, Res};
 use crate::hints::languages;
 use crate::msbt::{self, Msbt, Tok};
@@ -49,7 +50,7 @@ impl Kind {
             "BossKey" | "GanonBossKey" => Some(Kind::Boss),
             "Map" => Some(Kind::Map),
             "Compass" => Some(Kind::Compass),
-            crate::boss_souls::KIND | crate::enemy_souls::KIND => Some(Kind::Soul),
+            crate::boss_souls::KIND | crate::enemy_souls::KIND | item::KIND => Some(Kind::Soul),
             crate::slice::tcg_keys::KEY_KIND | crate::slice::tcg_keys::RING_KIND => Some(Kind::Tcg),
             crate::slice::silver::KIND => Some(Kind::Silver),
             _ => None,
@@ -102,12 +103,20 @@ pub struct Pack {
 
 impl Pack {
     pub fn name(&self) -> String {
-        format!("Obj_{}_{}", self.kind.tag(), self.dungeon)
+        if self.is_bar() { item::PICKUP.to_string() } else { format!("Obj_{}_{}", self.kind.tag(), self.dungeon) }
+    }
+
+    fn is_bar(&self) -> bool {
+        self.kind == Kind::Soul && self.dungeon == item::TAG
+    }
+
+    fn look(&self) -> Option<&'static str> {
+        if self.is_bar() { Some(item::BAR.look()) } else { self.kind.look() }
     }
 
     pub fn pick(&self) -> Pick {
         let mut args: Vec<String> = vec!["--name".to_string(), self.name(), "--own".to_string()];
-        if let Some(m) = self.kind.look() {
+        if let Some(m) = self.look() {
             args.push("--model-from".to_string());
             args.push(m.to_string());
         }
@@ -131,6 +140,9 @@ pub fn of_item(i: &Item) -> Option<Pack> {
 }
 
 pub fn by_name(name: &str) -> Option<Pack> {
+    if name == item::PICKUP {
+        return Some(Pack { kind: Kind::Soul, dungeon: item::TAG });
+    }
     let rest: &str = name.strip_prefix("Obj_")?;
     if let Some(t) = rest.strip_prefix(Kind::Soul.tag()).and_then(|r| r.strip_prefix('_')) {
         return crate::boss_souls::of_tag(t).map(|b| Pack { kind: Kind::Soul, dungeon: b.tag });
@@ -383,7 +395,8 @@ fn soul_text(m: &mut Msbt, p: &Pack, own: &str, english: bool, door: Option<&Pg>
     let said: String = crate::boss_souls::said(b, door);
     m.put_markup(&format!("{own}_Name"), &shelf_name(b, english))?;
     m.put_markup(&format!("{own}_GetMessage"), &said)?;
-    m.put_markup(&crate::shelf::text::caption(own), &shop_text(&said))?;
+    let shelf: String = if b.is_bar() { item::SHELF_TEXT.to_string() } else { shop_text(&said) };
+    m.put_markup(&crate::shelf::text::caption(own), &shelf)?;
     Ok(())
 }
 

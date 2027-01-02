@@ -1,11 +1,11 @@
-use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::anchors::{Link, Rig};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_MiddleBoss_Lizalfos";
@@ -14,12 +14,8 @@ pub const KIND: &str = CLASS;
 pub const SCAFFOLD: &str = "Scaffold";
 pub const RING_RADIUS: f32 = 2.0;
 
-const BSA_SRC: &str = "Component/BSAParam/Enemy_MiddleBoss_Lizalfos.game__component__BSAParam.bgyml";
-const BSA_DST: &str = "Component/BSAParam/Enemy_C_MiddleBossLizalfos.game__component__BSAParam.bgyml";
-const BSA_REF: &str = "BSARef";
-const BRAIN_KEY: &str = "BrainAinPath";
-const OLD_BRAIN: &str = "Work/AI/Root/Enemy_MiddleBoss_Lizalfos.brain.root.ain";
-const NEW_BRAIN: &str = "Work/AI/Root/Enemy_Lizalfos.brain.root.ain";
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_MiddleBossLizalfos.json");
+
 const fn scaffold(to: usize) -> Link {
     Link { gyaml: SCAFFOLD, name: SCAFFOLD, to }
 }
@@ -36,38 +32,26 @@ pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
 
-fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    if y.root.get(BRAIN_KEY).and_then(Nd::as_str) != Some(OLD_BRAIN) {
-        return Err(E::Format("enemy fix middle boss lizalfos: BSAParam BrainAinPath does not match vanilla"));
-    }
-    y.root.set(BRAIN_KEY, Nd::Str(NEW_BRAIN.to_string()));
-    y.write()
-}
-
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("enemy fix middle boss lizalfos: the {from} pack already holds files named {class}")));
-    }
-    let bsa: &Entry = crate::sarc::get(base, BSA_SRC).ok_or(E::Format("enemy fix middle boss lizalfos: pack missing BSAParam"))?;
-    let mut es: Vec<Entry> = base.to_vec();
-    es.push(Entry { name: BSA_DST.to_string(), data: patch_bsa(&bsa.data)? });
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(BSA_REF, format!("?{BSA_DST}"))])? });
-    Ok(es)
-}
-
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
-    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[BSA_DST])?;
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("middle boss lizalfos recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pack, rst, classes, base_of, build)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    if !classes.contains(&CLASS) {
+        return Ok((0, Vec::new()));
+    }
+    pk::write_staged_records(rf, pack, rst, "enemy fix middle boss lizalfos: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]
@@ -75,13 +59,17 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::ainb::{audit, Ainb};
+    use crate::byml::{Byml, Node as Nd};
     use crate::custom_enemies::anchors::ANCHOR;
     use crate::difficulty::extras::{gyaml as gy, EXT};
-    use crate::placement::hash_of as hof;
-    use crate::ainb::{audit, Ainb};
     use crate::enemy_rando::data::{self as ed, Placement, Scope, Source as Src};
     use crate::enemy_rando::plan::Pick;
     use crate::enemy_rando::write as ew;
+    use crate::placement::hash_of as hof;
+    use crate::sarc::Entry;
+
+    const BSA_DST: &str = "Component/BSAParam/Enemy_C_MiddleBossLizalfos.game__component__BSAParam.bgyml";
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None
@@ -112,6 +100,9 @@ mod tests {
         assert!(m.sizes.iter().any(|(k, _)| k == BSA_DST));
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
         assert!(rst.get(BSA_DST).is_some());
+        let bsa_entry: &Entry = es.iter().find(|e| e.name == BSA_DST).unwrap();
+        let bsa_by: Byml = Byml::parse(&bsa_entry.data).unwrap();
+        assert_eq!(bsa_by.root.get("BrainAinPath").and_then(Nd::as_str), Some("Work/AI/Root/Enemy_Lizalfos.brain.root.ain"));
         let mut ainbs: usize = 0;
         for e in es.iter().filter(|e: &&Entry| e.name.ends_with(".ainb")) {
             let a: Ainb = Ainb::parse(&e.data).unwrap();

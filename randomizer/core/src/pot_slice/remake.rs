@@ -138,7 +138,8 @@ mod tests {
         }
         for l in &ls {
             assert!(d.cat.by_name(&l.name).is_none(), "{}", l.name);
-            assert!(crate::pot_slice::pickup::of(&l.vanilla).is_some_and(crate::pot_slice::pickup::refill), "{}", l.name);
+            let refill: bool = crate::pot_slice::pickup::of(&l.vanilla).map_or_else(|| crate::pot_slice::pickup::known(&d, &l.vanilla), crate::pot_slice::pickup::refill);
+            assert!(refill, "{}", l.name);
         }
     }
 

@@ -1,14 +1,10 @@
-use super::floormaster_mini::stem;
-use crate::custom_enemies::readback as rb;
-use crate::ainb::build::Spec;
-use crate::ainb::{retitle, Ainb, Plug};
-use crate::byml::{Byml as By, Node as Nd};
 use crate::custom_enemies::pack::{self as pk, Made};
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs as Rf;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_MiddleBoss_BigOcto";
@@ -24,32 +20,11 @@ pub const BB_INFO_NEW: &str = "Component/Blackboard/BlackboardInfo/Enemy_C_BigOc
 pub const BSA: &str = "Component/BSAParam/Enemy_MiddleBoss_BigOcto.game__component__BSAParam.bgyml";
 pub const BSA_NEW: &str = "Component/BSAParam/Enemy_C_BigOcto.game__component__BSAParam.bgyml";
 pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_MiddleBoss_BigOcto.game__component__PerceptionReceiverParam.bgyml";
+pub const REACT_TABLE: &str = "System/CombinationDataTableData/game__life__ExternalDamageReactionTable_BigOcto.pp__CombinationDataTableData.bgyml";
 
 pub const ORBIT_RADIUS: f32 = 2.5;
-const PERC_REF: &str = "PerceptionReceiverRef";
-const BSA_REF: &str = "BSARef";
-const BB_REF: &str = "BlackboardRef";
-const USE_INTUITION: &str = "UseIntuition";
-const SIGHT_PARAM: &str = "SightParam";
-const DISCOVER_ANGLE: &str = "DiscoverAngle";
-const INTUITION_PARAM: &str = "IntuitionParam";
-const RANGE_KEY: &str = "Range";
-const FULL_ANGLE: f32 = 180.0;
-const INTUITION_RANGE: f32 = 4.0;
 
-const BOOL_ARR: &str = "BlackboardParamBoolArray";
-const BB_KEY: &str = "BBKey";
-const INIT_VAL: &str = "InitVal";
-const SKIP_KEYS: [&str; 2] = ["Enemy_MiddleBoss_BigOcto_BattleStartJump", "Enemy_MiddleBoss_BigOcto_BattleStartWait"];
-
-const SET_F32: &str = "ExecuteBlackboardSetF32";
-const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
-const ADD_VEC: &str = "QueryMathAddVector3f";
-const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
-const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
-const MOVE_RADIUS_KEY: &str = "Enemy_MiddleBoss_BigOcto_MoveRadius";
-const MATRIX_CLASS: &str = "const sead::Matrix33f";
-const RAY_DIST: f32 = 10.0;
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_BigOcto.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
@@ -59,175 +34,97 @@ pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    y.root.set(USE_INTUITION, Nd::Bool(true));
-    let Nd::Map(root) = &mut y.root else {
-        return Err(E::Format("big octo fix: perception root is not a map"));
-    };
-    let sight: &mut Nd = root.iter_mut().find(|e| e.0 == SIGHT_PARAM).map(|e| &mut e.1).ok_or(E::Format("big octo fix: perception lacks SightParam"))?;
-    sight.set(DISCOVER_ANGLE, Nd::F32(FULL_ANGLE));
-    let intui: &mut Nd = root.iter_mut().find(|e| e.0 == INTUITION_PARAM).map(|e| &mut e.1).ok_or(E::Format("big octo fix: perception lacks IntuitionParam"))?;
-    intui.set(RANGE_KEY, Nd::F32(INTUITION_RANGE));
-    rb::byml(&y, E::Format("big octo fix: perception file does not read back"))
-}
-
-fn patch_blackboard(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let Nd::Map(root) = &mut y.root else {
-        return Err(E::Format("big octo fix: blackboard root is not a map"));
-    };
-    let arr: &mut Nd = root.iter_mut().find(|e| e.0 == BOOL_ARR).map(|e| &mut e.1).ok_or(E::Format("big octo fix: blackboard lacks bool array"))?;
-    let Nd::Arr(items) = arr else {
-        return Err(E::Format("big octo fix: blackboard bool array is not an array"));
-    };
-    let mut hit: usize = 0;
-    for item in items.iter_mut() {
-        for key in SKIP_KEYS {
-            if item.get(BB_KEY) == Some(&Nd::Str(key.to_string())) {
-                item.set(INIT_VAL, Nd::Bool(true));
-                hit += 1;
-            }
-        }
+pub fn stage_with(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
+    if !classes.contains(&CLASS) {
+        return Ok(Made::default());
     }
-    if hit != SKIP_KEYS.len() {
-        return Err(E::Format("big octo fix: missing BattleStartJump or BattleStartWait key"));
-    }
-    rb::byml(&y, E::Format("big octo fix: blackboard does not read back"))
-}
-
-pub fn patch_brain(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let radius_setters: Vec<usize> = a
-        .find_els(SET_F32)
-        .into_iter()
-        .filter(|&i| a.prop_str(i, "BlackboardKey") == Some(MOVE_RADIUS_KEY) && a.find_in(i, 2, "F32").and_then(|g| a.input(2, g)).is_some_and(|x| x.src < 0))
-        .collect();
-    let [radius_node] = radius_setters.as_slice() else {
-        return Err(E::Format("big octo fix: brain lacks unique constant MoveRadius setter"));
-    };
-    a.force_f32(*radius_node, "F32", ORBIT_RADIUS)?;
-    let muls: Vec<usize> = a.find_els(MUL_VEC);
-    let [mul_node] = muls.as_slice() else {
-        return Err(E::Format("big octo fix: brain lacks unique offset multiplier"));
-    };
-    a.force_f32(*mul_node, "F32", ORBIT_RADIUS)?;
-    let adds: Vec<usize> = a.find_els(ADD_VEC);
-    let [add_node] = adds.as_slice() else {
-        return Err(E::Format("big octo fix: brain lacks unique offset adder"));
-    };
-    let refs: Vec<usize> = a.find_els(REF_QUERY);
-    let [ref_node] = refs.as_slice() else {
-        return Err(E::Format("big octo fix: brain lacks unique ReferenceStartPos query"));
-    };
-    let sel: usize = (0..a.els.len())
-        .find(|&i| a.find_in(i, 1, "Input").and_then(|g| a.input(1, g)).is_some_and(|x| x.src == *ref_node as i16))
-        .ok_or(E::Format("big octo fix: brain lacks ReferenceStartPos bool selector"))?;
-    let false_branch: usize = a.params[sel]
-        .group(2)
-        .iter()
-        .find(|p| a.pool.get(p.b) == Some("False"))
-        .map(|p| p.a as usize)
-        .ok_or(E::Format("big octo fix: bool selector lacks False branch"))?;
-    let spec: Spec = Spec::node(SET_HOME, "ootrr big octo offset home")
-        .prop(1, "ExecuteEveryFrame", vec![0; 4])
-        .idle(1, "IsRayCastAndGround", 0u32.to_le_bytes().to_vec())
-        .idle(2, "RayCastDist", RAY_DIST.to_le_bytes().to_vec())
-        .linked(4, "Position", *add_node, 0)
-        .idle_ptr("Rotation", MATRIX_CLASS);
-    let set_home: usize = a.add_node(&spec)?;
-    let empty: u32 = a.pool.add("");
-    let pos: usize = a.params[false_branch].group(2).len();
-    a.params[false_branch].add_plug(2, pos, Plug { a: set_home as u32, b: empty, extra: Vec::new() })?;
-    retitle(&mut a, stem(BRAIN_NEW));
-    rb::sound(&a, format_args!("big octo fix: brain failed audit: "), "; ")?;
-    rb::graph(&a, rb::Keep::Ins, E::Format("big octo fix: brain does not read back"))
-}
-
-fn patch_bb_info(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let tables: &mut Vec<Nd> = y
-        .root
-        .get_mut("BlackboardParamTables")
-        .and_then(|v: &mut Nd| v.as_arr_mut())
-        .ok_or(E::Format("big octo fix: BlackboardInfo missing BlackboardParamTables"))?;
-    let want: String = pk::work(BB_TABLE);
-    let next: String = pk::work(BB_TABLE_NEW);
-    let mut hit: usize = 0;
-    for item in tables.iter_mut() {
-        if item.as_str() == Some(want.as_str()) {
-            *item = Nd::Str(next.clone());
-            hit += 1;
-        }
-    }
-    if hit != 1 {
-        return Err(E::Msg(format!("big octo fix: BlackboardInfo does not reference {want} once")));
-    }
-    y.write()
-}
-
-fn patch_bsa(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let want: String = format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN));
-    if y.root.get("BrainAinPath").and_then(Nd::as_str) != Some(want.as_str()) {
-        return Err(E::Msg(format!("big octo fix: BSAParam BrainAinPath does not match {want}")));
-    }
-    y.root.set("BrainAinPath", Nd::Str(format!("Work/AI/Root/Enemy/{}.ain", stem(BRAIN_NEW))));
-    y.write()
-}
-
-fn entry<'a>(base: &'a [Entry], path: &str) -> Res<&'a Entry> {
-    base.iter().find(|e| e.name == path).ok_or_else(|| E::Msg(format!("big octo fix: pack lacks {path}")))
-}
-
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("big octo copy: the {from} pack already holds files named {class}")));
-    }
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: BRAIN_NEW.to_string(), data: patch_brain(&entry(base, BRAIN)?.data)? });
-    out.push(Entry { name: BB_TABLE_NEW.to_string(), data: patch_blackboard(&entry(base, BB_TABLE)?.data)? });
-    out.push(Entry { name: BB_INFO_NEW.to_string(), data: patch_bb_info(&entry(base, BB_INFO)?.data)? });
-    out.push(Entry { name: BSA_NEW.to_string(), data: patch_bsa(&entry(base, BSA)?.data)? });
-    let dst_perc: String = pk::perception_file(class);
-    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&entry(base, SRC_PERC)?.data)? });
-    out.push(Entry {
-        name: pk::actor_file(class),
-        data: pk::actor_param_with(
-            from,
-            &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{BSA_NEW}")), (BB_REF, format!("?{BB_INFO_NEW}"))],
-        )?,
-    });
-    Ok(out)
-}
-
-pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    let mut m: Made = pk::stage_with(rf, have, rst, classes, base_of, build)?;
-    for c in classes {
-        let perc: String = pk::perception_file(c);
-        pk::size_new(rf, have, rst, &mut m, BASE, c, &[&perc, BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW])?;
-    }
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("big octo recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    if classes.is_empty() {
-        return Ok(0);
+pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+    stage_with(rf, have, rst, classes, &Layers::default())
+}
+
+pub fn write(rf: &mut Rf, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    if !classes.contains(&CLASS) {
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pack, rst, "big octo copy: no size table", |rf, have, t| stage(rf, have, t, classes))
+    pk::write_staged_records(rf, pack, rst, "big octo copy: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::path::PathBuf as PB;
-    use crate::ainb::audit;
+
+    use super::*;
+    use crate::ainb::{audit, title, Ainb};
+    use crate::byml::{Byml as By, Node as Nd};
+    use crate::custom_enemies::floormaster_mini::{file, files, stem};
+    use crate::custom_enemies::kit;
     use crate::rsizetable;
-    use crate::sarc;
+    use crate::sarc::{self, Entry};
+
+    const RUN: &str = "AI/Enemy_MiddleBoss_BigOcto.action.run.module.ainb";
+    const RUN_NEW: &str = "AI/Enemy_C_BigOcto.action.run.module.ainb";
+    const ACTION_ROOT_NEW: &str = "AI/Enemy_C_BigOcto.action.root.ainb";
+    const RADIUS_TARGET: &str = "Enemy_C_BigOcto_RadiusTarget";
+    const SET_HOME: &str = "OneShotSetActorHomePosAndRot";
+    const MUL_VEC: &str = "QueryMathMulF32AndVector3f";
+    const USE_INTUITION: &str = "UseIntuition";
+    const SIGHT_PARAM: &str = "SightParam";
+    const DISCOVER_ANGLE: &str = "DiscoverAngle";
+    const FULL_ANGLE: f32 = 180.0;
+    const EXT_NONE: u32 = 3_069_107_721;
+    const HOOKSHOT_HASH: u32 = 3_010_012_571;
+    const ARROW_HASH: u32 = 1_499_870_550;
+    const HAMMER_HASH: u32 = 85_358_548;
+    const INTERRUPT_BOOMERANG: u32 = 4_066_352_561;
+    const VANILLA_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_MiddleBoss_BigOcto.json");
 
     fn game() -> Option<Rf> {
         let p: PB = PB::from(std::env::var_os("OOTRR_ROMFS")?);
         Rf::open(&p).ok()
+    }
+
+    fn assert_damage_and_reaction(es: &[Entry], enemy: &str) {
+        let dmg_name: String = kit::damage_params_file(enemy);
+        let dmg_entry: &Entry = es.iter().find(|e| e.name == dmg_name).expect("missing DamageParameters");
+        let dy: By = By::parse(&dmg_entry.data).unwrap();
+        assert_eq!(dy.root.get("DamageCalculatorExtensionType"), Some(&Nd::U32(EXT_NONE)));
+        assert_eq!(dy.root.get("GuardCalculatorExtensionType"), Some(&Nd::U32(EXT_NONE)));
+        let ext: &Nd = dy.root.get("ExternalDamageParameters").unwrap();
+        assert_eq!(ext.get("IsHeadshotOnlyDamage"), Some(&Nd::Bool(true)));
+        let Nd::Arr(hs) = ext.get("HeadshotDamageParameters").unwrap() else {
+            panic!("HeadshotDamageParameters is not an array");
+        };
+        assert_eq!(hs.len(), 1);
+        assert_eq!(hs[0].get("HeadshotBoneName"), Some(&Nd::Str("WeakPoint_Ball".to_string())));
+        assert_eq!(hs[0].get("HeadshotCheckRadius"), Some(&Nd::F32(1.35)));
+        assert_eq!(hs[0].get("HeadshotHitRadius"), Some(&Nd::F32(1.35)));
+        assert_eq!(hs[0].get("HeadshotDamageRatio"), Some(&Nd::F32(1.0)));
+        assert_eq!(hs[0].get("CheckNonWeakPointHitDamage"), Some(&Nd::Bool(true)));
+        let Nd::Hash(rates) = ext.get("DamageRates").unwrap() else {
+            panic!("DamageRates is not a hash map");
+        };
+        assert_eq!(rates.iter().find(|(h, _)| *h == HOOKSHOT_HASH).map(|(_, v)| v), Some(&Nd::F32(0.5)));
+        assert_eq!(rates.iter().find(|(h, _)| *h == ARROW_HASH).map(|(_, v)| v), Some(&Nd::F32(0.5)));
+        let hammer: f32 = match rates.iter().find(|(h, _)| *h == HAMMER_HASH).map(|(_, v)| v) {
+            Some(Nd::F32(v)) => *v,
+            other => panic!("unexpected Hammer rate: {other:?}"),
+        };
+        assert!(hammer > 0.0);
+        let life_name: String = kit::life_file(enemy);
+        let ly: By = By::parse(&es.iter().find(|e| e.name == life_name).unwrap().data).unwrap();
+        assert_eq!(ly.root.get("DamageParameters"), Some(&Nd::Str(pk::work(&dmg_name))));
+        let react_name: String = format!("System/CombinationDataTableData/game__life__ExternalDamageReactionTable_{enemy}.pp__CombinationDataTableData.bgyml");
+        let ry: By = By::parse(&es.iter().find(|e| e.name == react_name).unwrap().data).unwrap();
+        let cells: &Nd = ry.root.get("CellList").unwrap();
+        for key in ["Arrow___Weak", "Arrow___Moderate", "Hookshot___Weak", "Hookshot___Moderate"] {
+            assert_eq!(cells.get(key).and_then(|c| c.get("ActionVerb")), Some(&Nd::U32(INTERRUPT_BOOMERANG)), "{key}");
+        }
     }
 
     #[test]
@@ -247,22 +144,56 @@ mod tests {
             assert_eq!(got.data, b.data, "{CLASS} mutated vanilla path {}", b.name);
         }
         assert!(es.iter().any(|e| e.name == pk::actor_file(CLASS)));
+        assert_damage_and_reaction(&es, CLASS);
         let br: Ainb = Ainb::parse(&es.iter().find(|e| e.name == BRAIN_NEW).unwrap().data).unwrap();
         assert!(audit(&br).is_empty());
         assert_eq!(br.find_els(SET_HOME).len(), 2);
         let mul: usize = br.find_els(MUL_VEC)[0];
         let g: usize = br.find_in(mul, 2, "F32").unwrap();
         assert_eq!(br.input(2, g).unwrap().val, &ORBIT_RADIUS.to_le_bytes());
+        let run: Ainb = Ainb::parse(&es.iter().find(|e| e.name == RUN_NEW).unwrap().data).unwrap();
+        assert!(audit(&run).is_empty(), "{:?}", audit(&run));
+        assert_eq!(title(&run), Some(stem(RUN_NEW)));
+        let top: Ainb = Ainb::parse(&es.iter().find(|e| e.name == ACTION_ROOT_NEW).unwrap().data).unwrap();
+        assert!(audit(&top).is_empty(), "{:?}", audit(&top));
+        assert_eq!(top.find_els(stem(RUN_NEW)).len(), 1);
+        assert!(top.find_els(stem(RUN)).is_empty());
+        assert!(files(&top).contains(&file(RUN_NEW)) && !files(&top).contains(&file(RUN)));
+        let bsa: By = By::parse(&es.iter().find(|e| e.name == BSA_NEW).unwrap().data).unwrap();
+        assert!(bsa.root.get("ActionSlotMainAin").and_then(Nd::as_str).is_some_and(|p| p.contains("Enemy_C_BigOcto.action.root")));
+        let bb: By = By::parse(&es.iter().find(|e| e.name == BB_TABLE_NEW).unwrap().data).unwrap();
+        let f32s: &[Nd] = bb.root.get("BlackboardParamF32Array").and_then(Nd::as_arr).unwrap();
+        let row: &Nd = f32s.iter().find(|r| r.get("BBKey").and_then(Nd::as_str) == Some(RADIUS_TARGET)).unwrap();
+        assert_eq!(row.get("InitVal"), Some(&Nd::F32(ORBIT_RADIUS)));
+        assert_eq!(row.get("IsInstanceParam"), Some(&Nd::Bool(false)));
         let perc: By = By::parse(&es.iter().find(|e| e.name == pk::perception_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(perc.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
         assert_eq!(perc.root.get(SIGHT_PARAM).and_then(|s| s.get(DISCOVER_ANGLE)), Some(&Nd::F32(FULL_ANGLE)));
         let perc_file: String = pk::perception_file(CLASS);
-        for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW] {
+        for p in [perc_file.as_str(), BRAIN_NEW, BB_TABLE_NEW, BB_INFO_NEW, BSA_NEW, RUN_NEW, ACTION_ROOT_NEW] {
             assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size for {p}");
         }
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
         for (p, sz) in &m.sizes {
             assert_eq!(rst.get(p), Some(*sz), "missing rsize for {p}");
         }
+    }
+
+    #[test]
+    fn big_octo_vanilla_in_place_recipe_applies_weak_bone_and_stun_cleanly() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let rst: Rst = rsizetable::load(&mut rf).unwrap();
+        let r: Recipe = parse(VANILLA_RECIPE).unwrap();
+        let (m, notes): (Made, Vec<fa::Note>) = fa::stage_layers(&mut rf, &|_| None, &rst, &r, &Layers::default()).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        let out: &Out = m.outs.iter().find(|o| o.path == pk::pack_of(BASE)).unwrap();
+        let raw: Vec<u8> = rf.zs.decompress(&out.z).unwrap();
+        let es: Vec<Entry> = sarc::parse(&raw).unwrap();
+        let in_place: String = format!("{BASE}{}", fa::IN_PLACE_SUFFIX);
+        assert_damage_and_reaction(&es, &in_place);
+        let ap: By = By::parse(&es.iter().find(|e| e.name == pk::actor_file(BASE)).unwrap().data).unwrap();
+        assert_eq!(ap.root.get("Components").and_then(|c| c.get("LifeRef")), Some(&Nd::Str(format!("?{}", kit::life_file(&in_place)))));
     }
 }

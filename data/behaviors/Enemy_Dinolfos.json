@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dinolfos",
+  "base": "Enemy_Dinolfos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint_backstep",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 10,
+        "hold": 36,
+        "hold_long": 54,
+        "mode": "sway"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_double",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FlankDouble",
+        "chance": 40,
+        "steps": ["SideStep:Right", "BasicAttack", "BasicAttack:Fast"],
+        "gap": 8,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_breath",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "FireBreath",
+        "chance": 45,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Chin",
+        "charge": 40,
+        "charge_as": "Uproar",
+        "follow": 18,
+        "face_frames": 28,
+        "speed": 12.0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "cross_rush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "CrossRush",
+        "chance": 40,
+        "steps": ["RushAttack", "SideStep:Left", "BasicAttack:Fast"],
+        "gap": 8,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_blade",
+      "card": "attack_element",
+      "values": {
+        "element": "fire",
+        "replace_existing": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_blade_tell",
+      "card": "weapon_vfx",
+      "values": {
+        "effect": "Enm_Fire_Burn_L_00",
+        "light_effect": "Enm_Fire_Burn_PointLight_00",
+        "bone": "Weapon_R",
+        "offsets_z": "0.3,0.6,0.9,1.2,1.5",
+        "stagger": 4,
+        "commands": [
+          "BasicAttack",
+          "BasicAttack:Fast",
+          "BasicAttack:FeintShort",
+          "BasicAttack:FeintLong",
+          "BasicAttack:FlankDouble",
+          "RushAttack",
+          "RushAttack:CrossRush"
+        ]
+      }
+    }
+  ]
+}

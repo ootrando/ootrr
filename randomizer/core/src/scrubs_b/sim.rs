@@ -719,4 +719,93 @@ mod tests {
         stage_flow(&mut rf, &j, &mut files).unwrap();
         assert!(files.is_empty());
     }
+
+    fn with_empty_guard(r: &P) -> Flow {
+        let mut bf: Bf = Bf::parse(&Romfs::open(r).unwrap().read_zs(&path_of(FILE)).unwrap()).unwrap();
+        crate::scrubs_b::guard_empty(&mut bf.flows[0]).unwrap();
+        let back: Bf = Bf::parse(&bf.write().unwrap()).unwrap();
+        assert_eq!(back, bf);
+        back.flows.into_iter().next().unwrap()
+    }
+
+    #[test]
+    fn bug_empty_menu_scrub_falls_back_to_recovery_heart() {
+        let Some(r) = root() else { return };
+        let g: Flow = with_empty_guard(&r);
+        let mut vs: Sim = sim(&r, HM::new()).unwrap();
+        let mut gs: Sim = sim(&r, one(g)).unwrap();
+        let cases: [(&str, &str, &str, &str); 2] = [
+            ("Enemy_Scrub_Business_DekuSeed_01", "Shop_DekuSeedBundle_02", "Shop_DekuSeedBundle_01", "Obj_MagicJar_Small"),
+            ("Enemy_Scrub_Business_GreenPotion_01", "Item_Bottle_GreenPotion", "Obj_MagicJar_Small", "Item_ScrubBusinessSeed"),
+        ];
+        for (entry, i0, i1, i2) in cases {
+            let sc: Scene = scene(
+                entry,
+                &[
+                    ("PlayerStatus.CurrentRupee", "100"),
+                    ("Scrub_Business_TempItemName_00", i0),
+                    ("Scrub_Business_TempItemName_01", i1),
+                    ("Scrub_Business_TempItemName_02", i2),
+                ],
+                &[],
+            );
+            let vf: Vec<Fin> = run(&mut vs, &sc).unwrap();
+            assert!(!vf.is_empty(), "{entry} vanilla");
+            assert!(vf.iter().all(|f| wrote(f, "Enemy_Scrub_Business_Unopened01").as_deref() == Some("true")), "{entry} vanilla unopened01");
+            assert!(vf.iter().all(|f| wrote(f, "Enemy_Scrub_Business_Unopened02").as_deref() == Some("true")), "{entry} vanilla unopened02");
+            assert!(vf.iter().all(|f| wrote(f, "Enemy_Scrub_Business_Unopened03").as_deref() == Some("true")), "{entry} vanilla unopened03");
+            let gf: Vec<Fin> = run(&mut gs, &sc).unwrap();
+            assert!(!gf.is_empty(), "{entry} guarded");
+            assert!(gf.iter().all(|f| wrote(f, "Enemy_Scrub_Business_Unopened01").as_deref() == Some("false")), "{entry} guarded unopened01");
+            assert!(gf.iter().all(|f| wrote(f, "Scrub_Business_TempItemName_00").as_deref() == Some("Obj_Heart")), "{entry} guarded fallback");
+            assert!(gf.iter().any(|f| granted(f, "Shop_Heart") == 1), "{entry} guarded can buy heart");
+        }
+        let has_slingshot: Scene = scene(
+            "Enemy_Scrub_Business_DekuSeed_01",
+            &[
+                ("PlayerStatus.CurrentRupee", "100"),
+                ("IsGet.Weapon_Range_SlingShot", "true"),
+                ("Scrub_Business_TempItemName_00", "Shop_DekuSeedBundle_02"),
+                ("Scrub_Business_TempItemName_01", "Shop_DekuSeedBundle_01"),
+                ("Scrub_Business_TempItemName_02", "Obj_MagicJar_Small"),
+            ],
+            &[("Item_BulletBag_Small", 1)],
+        );
+        let sf: Vec<Fin> = run(&mut gs, &has_slingshot).unwrap();
+        assert!(sf.iter().all(|f| wrote(f, "Scrub_Business_TempItemName_00").is_none()), "slingshot keeps seeds");
+        assert!(sf.iter().any(|f| granted(f, "Shop_DekuSeedBundle_02") == 1), "slingshot sells seeds");
+        let stale_arrow: Scene = scene(
+            "Enemy_Scrub_Business_Arrow_01",
+            &[
+                ("PlayerStatus.CurrentRupee", "100"),
+                ("Enemy_Scrub_Business_Unopened01", "true"),
+                ("Enemy_Scrub_Business_Unopened02", "true"),
+                ("Scrub_Business_TempItemName_00", "Shop_ArrowBundle_01"),
+                ("Scrub_Business_TempItemName_01", "Shop_ArrowBundle_02"),
+                ("Scrub_Business_TempItemName_02", "Obj_MagicJar_Small"),
+            ],
+            &[],
+        );
+        let af: Vec<Fin> = run(&mut gs, &stale_arrow).unwrap();
+        assert!(af.iter().all(|f| wrote(f, "Enemy_Scrub_Business_Unopened01").as_deref() == Some("false")), "arrow clears stale unopened01");
+        assert!(af.iter().all(|f| wrote(f, "Enemy_Scrub_Business_Unopened02").as_deref() == Some("false")), "arrow clears stale unopened02");
+        assert!(af.iter().all(|f| wrote(f, "Scrub_Business_TempItemName_00").as_deref() == Some("Obj_Heart")), "arrow heart fallback");
+        assert!(af.iter().all(|f| wrote(f, "Scrub_Business_TempItemName_01").as_deref() == Some("Shop_Heart_Bundle")), "arrow bundle fallback");
+    }
+
+    #[test]
+    fn bug_empty_menu_scrub_guard_staged_without_scrub_shuffle() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let mut files: Vec<StagedFile> = Vec::new();
+        crate::scrubs_b::stage_empty(&mut rf, &mut files).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, path_of(FILE));
+        let raw: Vec<u8> = rf.zs.decompress(&files[0].z).unwrap();
+        let bf: Bf = Bf::parse(&raw).unwrap();
+        let f: &Flow = &bf.flows[0];
+        let v: Flow = vanilla(&r);
+        assert_eq!(f.events.len(), v.events.len() + 6);
+        assert!(crate::scrubs_b::guard_empty(&mut f.clone()).is_err());
+    }
 }

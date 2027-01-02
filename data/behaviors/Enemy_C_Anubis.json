@@ -1,0 +1,18 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Anubis",
+  "base": "Enemy_Anubis",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "home_symmetry",
+      "card": "anubis_home_symmetry",
+      "values": {
+        "center_name": "Center",
+        "home_link": "HomePos",
+        "symmetry_plug": "PointSymmetryMoving",
+        "skip_initial_warp": true
+      }
+    }
+  ]
+}

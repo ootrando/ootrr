@@ -177,7 +177,7 @@ mod tests {
     use crate::rsizetable::{self, Rst};
     use crate::sarc::{self, Entry};
 
-    const RECIPE: &str = include_str!("../../../../../data/fights/Enemy_C_MoblinClub.json");
+    const RECIPE: &str = include_str!("../../../../../data/behaviors/Enemy_C_MoblinClub.json");
     const MODULE_END: &str = ".action.basicattack.module.ainb";
     const LAND_BATTLE_NEW: &str = "AI/Enemy_C_MoblinClub_LandBattle.actionseq.root.ainb";
     const ACTION_ROOT_NEW: &str = "AI/Enemy_C_MoblinClub.action.root.ainb";

@@ -90,7 +90,7 @@ pub fn add_key_sweep(b: &mut Bf, cs: &[KeyCredit]) -> Res<usize> {
     for c in cs.iter().rev() {
         for n in c.names.iter().rev() {
             // In the pouch: take it out again, then credit its dungeon, then look again.
-            let credit: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, next)?;
+            let credit: u16 = crate::gift_keys::credit_saved(f, c.item, c.dungeon, next)?;
             let take: Cont = Cont {
                 items: vec![
                     ("Actor".to_string(), Val::Str(n.clone())),
@@ -301,7 +301,7 @@ fn credit_at(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
     };
     match then {
         Some(t) => {
-            let mut first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, t)?;
+            let mut first: u16 = crate::gift_keys::credit_saved(f, c.item, c.dungeon, t)?;
             if let Some(flag) = sold {
                 first = crate::gift_keys::only_if_bought(f, flag, first, t)?;
             }
@@ -311,7 +311,7 @@ fn credit_at(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
         }
         None => {
             let w: u16 = idx16(at)?;
-            let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, w)?;
+            let first: u16 = crate::gift_keys::credit_saved(f, c.item, c.dungeon, w)?;
             retarget_to(f, w, first);
         }
     }
@@ -335,7 +335,7 @@ fn credit_first(f: &mut Flow, at: usize, c: &LocCredit) -> Res<bool> {
         .cloned()
         .ok_or_else(|| E::Msg(format!("key credit: {} has no GameDataName to ask before it", f.events[at].name)))?;
     let w: u16 = idx16(at)?;
-    let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, next)?;
+    let first: u16 = crate::gift_keys::credit_saved(f, c.item, c.dungeon, next)?;
     let copy: u16 = push(f, Kind::Sub { next: first, flow, entry, params })?;
     let (qa, qi): (u16, u16) = query_slot(f, HOLDER, "EventQueryIsGameDataBool")?;
     let ask: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), flag)] };
@@ -544,7 +544,7 @@ pub fn stage_credit_chests(rf: &mut Romfs, d: &Data, work: &P, more: &mut Vec<Ou
                 let params: Option<Cont> = if args.is_empty() { None } else { Some(Cont { items: args.iter().map(|a| (a.clone(), Val::Arg(a.clone()))).collect() }) };
                 let at: u16 = idx16(f.events.len())?;
                 push(f, Kind::Sub { next: NONE, params, flow: String::new(), entry: r.entry.clone() })?;
-                let first: u16 = crate::gift_keys::credit(f, c.item, c.dungeon, NONE)?;
+                let first: u16 = crate::gift_keys::credit_saved(f, c.item, c.dungeon, NONE)?;
                 if let Kind::Sub { next, .. } = &mut f.events[usize::from(at)].kind {
                     *next = first;
                 }

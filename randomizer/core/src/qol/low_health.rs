@@ -137,26 +137,16 @@ fn hud(raw: &[u8]) -> Res<Vec<u8>> {
     if raw.get(6..8) != Some([0xff, 0xfe].as_slice()) {
         return Err(bad());
     }
-    let entries: Vec<sarc::Entry> = sarc::parse(raw)?;
-    let sfat: usize = u16_at(raw, 4)? as usize;
-    let data: usize = u32_at(raw, 12)? as usize;
-    let mut out: Vec<u8> = raw.to_vec();
     let mut counts: [usize; 2] = [0, 0];
-    for (i, entry) in entries.iter().enumerate() {
-        let gauge: bool = match entry.name.as_str() {
+    let out: Vec<u8> = sarc::patch_in_place(raw, |name, data| {
+        let gauge: bool = match name {
             "PaHeartGaugeChildNoGauge_00.buil" => false,
             "PaHeartGaugeChildGauge_00.buil" => true,
-            _ => continue,
+            _ => return Ok(()),
         };
-        let node: usize = sfat + 12 + i * 16;
-        let start: usize = data + u32_at(raw, node + 8)? as usize;
-        let end: usize = data + u32_at(raw, node + 12)? as usize;
-        if end < start || end - start != entry.data.len() {
-            return Err(bad());
-        }
-        layout(out.get_mut(start..end).ok_or_else(bad)?, gauge)?;
         counts[usize::from(gauge)] += 1;
-    }
+        layout(data, gauge)
+    })?;
     if counts != [4, 4] {
         return Err(bad());
     }

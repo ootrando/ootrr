@@ -1,0 +1,67 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Lizalfos",
+  "base": "Enemy_Lizalfos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 20,
+        "at": 12,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 40,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "echo_cut",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EchoCut",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack:Fast"],
+        "gap": 12,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "warning_cry",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RoarSlash",
+        "chance": 35,
+        "steps": ["Uproar", "BasicAttack:Fast"],
+        "gap": 4,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FlankLeap",
+        "chance": 50,
+        "steps": ["BasicAttack", "Jump", "BasicAttack:Fast"],
+        "gap": 4,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

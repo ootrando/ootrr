@@ -375,7 +375,7 @@ pub fn add_retry_count(a: &mut Ainb) -> Res<usize> {
     }
     let seq: usize = after_destroy(a)?;
     let mut pre: Vec<usize> = Vec::with_capacity(SAVED_COUNTERS.len());
-    let mut post: Vec<usize> = Vec::with_capacity(SAVED_COUNTERS.len() + 4);
+    let mut post: Vec<usize> = Vec::with_capacity(SAVED_COUNTERS.len());
     for (idx, &(saved_flag, carry_flag)) in SAVED_COUNTERS.iter().enumerate() {
         let g1: usize = add_get_int(a, saved_flag, &format!("ootrr-flair#retry-gs-{idx}"))?;
         let s1: usize = add_set_int_linked(a, carry_flag, g1, &format!("ootrr-flair#retry-sc-{idx}"))?;
@@ -384,19 +384,6 @@ pub fn add_retry_count(a: &mut Ainb) -> Res<usize> {
         pre.push(s1);
         post.push(s2);
     }
-    let hud_nm: Vec<u8> = a.pool.add(HUD_SCREEN).to_le_bytes().to_vec();
-    let unload: usize = a.add_node(
-        &Spec::node(UNLOAD_NODE, "ootrr-flair#retry-hud-unload")
-            .constant(BOOL, "IsDirect", 1u32.to_le_bytes().to_vec())
-            .constant(STR, "ScreenName", hud_nm.clone()),
-    )?;
-    let load: usize = a.add_node(
-        &Spec::node(LOAD_NODE, "ootrr-flair#retry-hud-load")
-            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
-            .constant(STR, "ScreenName", hud_nm),
-    )?;
-    post.push(unload);
-    post.push(load);
     let b: u32 = match a.params[seq].group(2).last().map(|g| g.b) {
         Some(b) => b,
         None => a.pool.add(""),
@@ -412,10 +399,37 @@ pub fn add_retry_count(a: &mut Ainb) -> Res<usize> {
     Ok(first_post)
 }
 
+pub fn add_retry_hud(a: &mut Ainb) -> Res<()> {
+    if a.find_els(UNLOAD_NODE).into_iter().any(|i| a.in_str(i, "ScreenName") == Some(HUD_SCREEN)) {
+        return Err(E::Format("flair retry: the Retry graph already reloads the HUD"));
+    }
+    let seq: usize = after_destroy(a)?;
+    let hud_nm: Vec<u8> = a.pool.add(HUD_SCREEN).to_le_bytes().to_vec();
+    let unload: usize = a.add_node(
+        &Spec::node(UNLOAD_NODE, "ootrr-flair#retry-hud-unload")
+            .constant(BOOL, "IsDirect", 1u32.to_le_bytes().to_vec())
+            .constant(STR, "ScreenName", hud_nm.clone()),
+    )?;
+    let load: usize = a.add_node(
+        &Spec::node(LOAD_NODE, "ootrr-flair#retry-hud-load")
+            .prop(BOOL, "ExecuteEveryFrame", vec![0; 4])
+            .constant(STR, "ScreenName", hud_nm),
+    )?;
+    append_kid(a, seq, unload)?;
+    append_kid(a, seq, load)?;
+    Ok(())
+}
+
 pub fn patch_retry_ainb(raw: &[u8]) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     add_retry_count(&mut a)?;
     check_and_write(&a, "retry")
+}
+
+pub fn patch_retry_hud_ainb(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    add_retry_hud(&mut a)?;
+    check_and_write(&a, "retry hud")
 }
 
 fn add_sequential(a: &mut Ainb, seed: &str, next_in_frame: bool, kids: &[usize]) -> Res<usize> {
@@ -686,19 +700,26 @@ fn add_time_write(raw: &[u8], join: fn(&mut Ainb, usize) -> Res<()>) -> Res<Vec<
     check_and_write(&a, "play time")
 }
 
-pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, l: &Layout) -> Res<()> {
+pub fn stage_tracking(rf: &mut Romfs, late: &mut Vec<Out>, work: &P) -> Res<()> {
+    crate::story_skip::stage_late(rf, late, work, OVER_FLOW, patch_game_over_flow)?;
+    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, patch_boot_flow)?;
+    crate::staging::edit_staged(rf, late, work, RETRY_AINB, false, patch_retry_ainb)?;
+    crate::staging::edit_staged(rf, late, work, MAIN_UPDATE_AINB, false, patch_main_update_ainb)?;
+    Ok(())
+}
+
+pub fn stage_ui(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, l: &Layout) -> Res<()> {
     let timed = |raw: Vec<u8>, join: fn(&mut Ainb, usize) -> Res<()>| -> Res<Vec<u8>> {
         if l.play.play_time.is_none() {
             return Ok(raw);
         }
         add_time_write(&raw, join)
     };
-    crate::story_skip::stage_late(rf, late, work, OVER_FLOW, patch_game_over_flow)?;
-    crate::story_skip::stage_late(rf, late, work, BOOT_FLOW, patch_boot_flow)?;
-    crate::staging::edit_staged(rf, late, work, RETRY_AINB, false, patch_retry_ainb)?;
-    crate::staging::edit_staged(rf, late, work, MAIN_UPDATE_AINB, false, |raw: &[u8]| timed(patch_main_update_ainb(raw)?, each_minute))?;
+    crate::staging::edit_staged(rf, late, work, RETRY_AINB, false, patch_retry_hud_ainb)?;
+    if l.play.play_time.is_some() {
+        crate::staging::edit_staged(rf, late, work, MAIN_UPDATE_AINB, false, |raw: &[u8]| add_time_write(raw, each_minute))?;
+    }
     crate::staging::edit_staged(rf, late, work, PLUS_MENU_AINB, false, patch_menu_refresh_ainb)?;
-    crate::staging::edit_staged(rf, late, work, MINUS_MENU_AINB, false, patch_menu_refresh_ainb)?;
     for path in HUD_AINBS {
         crate::staging::edit_staged(rf, late, work, path, false, |raw: &[u8]| timed(patch_hud_toggle_ainb(raw)?, when_shown))?;
     }
@@ -789,7 +810,15 @@ mod tests {
         let kids_before: Vec<u32> = before.params[seq].group(2).iter().map(|g| g.a).collect();
         assert!(!kids_before.is_empty());
 
-        let out: Vec<u8> = patch_retry_ainb(&raw).unwrap();
+        let tracked: Vec<u8> = patch_retry_ainb(&raw).unwrap();
+        let tracked_back: Ainb = Ainb::parse(&tracked).unwrap();
+        assert!(audit(&tracked_back).is_empty(), "{:?}", audit(&tracked_back));
+        assert_eq!(tracked_back.write().unwrap(), tracked);
+        assert_eq!(tracked_back.els.len(), before.els.len() + SAVED_COUNTERS.len() * 4);
+        assert!((before.els.len()..tracked_back.els.len()).all(|i| tracked_back.in_str(i, "ScreenName").is_none()));
+        assert!(patch_retry_ainb(&tracked).is_err());
+
+        let out: Vec<u8> = patch_retry_hud_ainb(&tracked).unwrap();
         let back: Ainb = Ainb::parse(&out).unwrap();
         assert!(audit(&back).is_empty(), "{:?}", audit(&back));
         assert_eq!(back.write().unwrap(), out);
@@ -799,7 +828,7 @@ mod tests {
         let screens: Vec<&str> = (before.els.len()..back.els.len()).filter_map(|i| back.in_str(i, "ScreenName")).collect();
         assert_eq!(screens, vec![HUD_SCREEN, HUD_SCREEN]);
         assert_eq!(&kids[SAVED_COUNTERS.len()..SAVED_COUNTERS.len() + kids_before.len()], kids_before.as_slice());
-        assert!(patch_retry_ainb(&out).is_err());
+        assert!(patch_retry_hud_ainb(&out).is_err());
     }
 
     #[test]
@@ -825,9 +854,9 @@ mod tests {
     }
 
     #[test]
-    fn real_romfs_plus_and_minus_menus_refresh_playtime_and_deaths_when_the_overlay_shows() {
+    fn real_romfs_plus_menu_refreshes_playtime_and_deaths_when_the_overlay_shows() {
         let Some(rf) = romfs() else { return };
-        for (path, want_parent) in [(PLUS_MENU_AINB, 130usize), (MINUS_MENU_AINB, 5usize)] {
+        for (path, want_parent) in [(PLUS_MENU_AINB, 130usize)] {
             let raw: Vec<u8> = rf.read(path).unwrap();
             let before: Ainb = Ainb::parse(&raw).unwrap();
             let parent: usize = shown_screen_parent(&before, PAUSE_SCREEN).unwrap();
@@ -959,7 +988,8 @@ mod tests {
             l.play.play_time = None;
         }
         let mut outs: Vec<Out> = Vec::new();
-        stage(rf, &mut outs, P::new("no work folder"), &l).unwrap();
+        stage_tracking(rf, &mut outs, P::new("no work folder")).unwrap();
+        stage_ui(rf, &mut outs, P::new("no work folder"), &l).unwrap();
         outs.into_iter().map(|o| (o.path, o.z)).collect()
     }
 
@@ -968,12 +998,21 @@ mod tests {
         let Some(mut rf) = romfs() else { return };
         let l: Vec<String> = crate::required::list(&crate::slice::data::Data::load().unwrap());
         let mut outs: Vec<Out> = Vec::new();
+        crate::flair::stage_tracking(&mut rf, P::new("no work folder"), &mut outs).unwrap();
         crate::flair::stage(&mut rf, P::new("no work folder"), &mut outs, 1, 2, &crate::flair::layout::shipped().unwrap()).unwrap();
         let changed: Vec<String> = outs.into_iter().map(|o| o.path).filter(|p| !p.starts_with("Mals/")).chain([crate::flair::hud::BNTX_PATH.to_string()]).collect();
-        assert_eq!(changed.len(), 12);
+        assert_eq!(changed.len(), 11);
         for p in changed {
             assert!(l.contains(&p), "missing {p}");
         }
+    }
+
+    #[test]
+    fn bug_minus_menu_keeps_overlay_resident() {
+        let Some(mut rf) = romfs() else { return };
+        let paths: Vec<String> = staged(&mut rf, true).into_iter().map(|(p, _)| p).collect();
+        assert!(paths.contains(&PLUS_MENU_AINB.to_string()));
+        assert!(!paths.contains(&MINUS_MENU_AINB.to_string()));
     }
 
     fn minute_nodes(a: &Ainb) -> (usize, usize, usize) {
@@ -1115,11 +1154,10 @@ mod tests {
             }
         }
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
-        let others: [(&str, fn(&[u8]) -> Res<Vec<u8>>); 4] = [
+        let others: [(&str, fn(&[u8]) -> Res<Vec<u8>>); 3] = [
             (RETRY_AINB, patch_retry_ainb),
             (MAIN_UPDATE_AINB, patch_main_update_ainb),
             (PLUS_MENU_AINB, patch_menu_refresh_ainb),
-            (MINUS_MENU_AINB, patch_menu_refresh_ainb),
         ];
         for (path, f) in others.into_iter().chain(HUD_AINBS.map(|p| (p, patch_hud_toggle_ainb as fn(&[u8]) -> Res<Vec<u8>>))) {
             let raw: Vec<u8> = rf.read(path).unwrap();

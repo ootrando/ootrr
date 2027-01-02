@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "enemy": "Enemy_DungeonBoss_Volvagia",
+  "base": "Enemy_DungeonBoss_Volvagia",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "rocks_flame",
+      "card": "attack_chain",
+      "values": { "move": "Volvagia: rocks then flame", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

@@ -85,10 +85,7 @@ pub fn apply(mod_root: &P, romfs: &P) -> Res<Vec<String>> {
     if !changed {
         return Ok(Vec::new());
     }
-    let z: Vec<u8> = match title_logo::splice(&rf.read(f)?, &raw)? {
-        Some(z) => z,
-        None => title_logo::compress(&raw)?,
-    };
+    let z: Vec<u8> = title_logo::repack(&rf.read(f)?, &raw)?;
     if let Some(d) = out.parent() {
         fs::create_dir_all(d)?;
     }

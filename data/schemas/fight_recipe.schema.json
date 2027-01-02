@@ -33,10 +33,14 @@
       ]
     },
     "scalar": { "type": ["string", "number", "boolean"] },
+    "value": {
+      "type": ["string", "number", "boolean", "array"],
+      "items": { "type": "string" }
+    },
     "values": {
       "type": "object",
       "propertyNames": { "pattern": "^[A-Za-z0-9_]+$" },
-      "additionalProperties": { "$ref": "#/$defs/scalar" }
+      "additionalProperties": { "$ref": "#/$defs/value" }
     },
     "change": {
       "type": "object",

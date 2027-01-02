@@ -3,6 +3,7 @@ pub mod fake;
 pub mod ground;
 pub mod keys;
 pub mod sensor;
+pub(crate) mod spin;
 pub mod trigger;
 pub mod typo;
 
@@ -557,7 +558,7 @@ fn add_actor(ts: &mut [Byml; 3], from: &str, name: &str, pouch: Option<&str>) ->
     Ok(())
 }
 
-fn tables(c: &mut Ctx, fakes: &[(String, String)], ids: &BM<String, String>, grounds: &[(String, String)]) -> Res<Vec<File>> {
+fn tables(c: &mut Ctx, fakes: &[(String, String)], ids: &BM<String, String>, grounds: &[(String, String)], spun: &[(String, String)]) -> Res<Vec<File>> {
     let firsts: Vec<Vec<u8>> = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO].iter().map(|t| c.read(t)).collect::<Res<Vec<Vec<u8>>>>()?;
     let mut ts: [Byml; 3] = [Byml::parse(&firsts[0])?, Byml::parse(&firsts[1])?, Byml::parse(&firsts[2])?];
     add_actor(&mut ts, sensor::SUN, sensor::NAME, None)?;
@@ -573,6 +574,9 @@ fn tables(c: &mut Ctx, fakes: &[(String, String)], ids: &BM<String, String>, gro
         let list: &mut Vec<Node> = ts[0].root.as_arr_mut().ok_or(E::Format("the actor table is not a list"))?;
         let r: &mut Node = list.iter_mut().find(|r| rows::id(r) == Some(g.as_str())).ok_or_else(|| E::Msg(format!("the actor table has no {g} row")))?;
         r.set(rows::ACTOR_NAME, Node::Str(fake.clone()));
+        if spun.iter().any(|s| s.0 == *g) {
+            spin::list(r, g)?;
+        }
         if let Some(q) = ts[2].root.as_arr_mut().and_then(|l| l.iter_mut().find(|r| rows::id(r) == Some(g.as_str()))) {
             disarm(q);
         }
@@ -746,11 +750,12 @@ fn shelf(raw: &[u8], shelf: &str, fake: &str) -> Res<Vec<u8>> {
 }
 
 fn banc_files(c: &mut Ctx, d: &Data, info: &Byml, traps: &[Trap]) -> Res<Vec<File>> {
+    let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&c.rf, info)?;
     let mut by_file: BM<String, BM<u64, chest::Swap>> = BM::new();
     for t in traps {
         let swap: chest::Swap = match t.place {
             Place::Chest => chest::Swap::Content(t.fake.clone()),
-            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, info, &t.look, &t.actor)),
+            Place::Ground => chest::Swap::Actor(ground::name_for(&t.fake), ground::lift(d, &mut lifts, &t.look, &t.actor)?),
             Place::Shop(_) | Place::Skull | Place::Holder | Place::Flow => continue,
         };
         let l: &crate::catalog::Loc = d.cat.by_name(&t.loc).ok_or_else(|| E::Msg(format!("{} is not in the location list", t.loc)))?;
@@ -805,29 +810,28 @@ pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, ho
         ids.insert(f.name.clone(), f.id.clone());
         packs.push((f.name, f.pack, f.fresh, f.peers));
     }
-    let mut grounds: Vec<(String, String)> = traps.iter().filter(|t| matches!(t.place, Place::Ground | Place::Holder)).map(|t| (ground::name_for(&t.fake), t.fake.clone())).collect();
-    grounds.sort();
-    grounds.dedup();
-    let mut renamed: Vec<(String, String)> = grounds.clone();
+    let mut spun: Vec<(String, String)> = Vec::new();
+    let mut renamed: Vec<(String, String)> = Vec::new();
     for t in traps {
-        if let Place::Shop(p) = t.place {
-            renamed.push((crate::shelf::shelf_name(&t.actor, p as i32), t.fake.clone()));
-        }
-        if t.place == Place::Skull {
-            renamed.push((t.kit.clone(), t.fake.clone()));
+        match t.place {
+            Place::Ground | Place::Holder => spun.push((ground::name_for(&t.fake), t.fake.clone())),
+            Place::Skull => spun.push((t.kit.clone(), t.fake.clone())),
+            Place::Shop(p) => renamed.push((crate::shelf::shelf_name(&t.actor, p as i32), t.fake.clone())),
+            Place::Chest | Place::Flow => {}
         }
     }
+    spun.sort();
+    spun.dedup();
+    renamed.extend(spun.iter().cloned());
     renamed.sort();
     renamed.dedup();
-    let mut files: Vec<File> = tables(&mut c, &fakes, &ids, &renamed)?;
-    for (g, fake) in &grounds {
-        files.push(c.file(&pack_of(g), |r: &[u8]| shelf(r, g, fake))?);
-    }
-    let mut kits: Vec<(String, String)> = traps.iter().filter(|t| t.place == Place::Skull).map(|t| (t.kit.clone(), t.fake.clone())).collect();
-    kits.sort();
-    kits.dedup();
-    for (k, fake) in &kits {
-        files.push(c.file(&pack_of(k), |r: &[u8]| shelf(r, k, fake))?);
+    let mut files: Vec<File> = tables(&mut c, &fakes, &ids, &renamed, &spun)?;
+    for (n, fake) in &spun {
+        files.push(c.file(&pack_of(n), |r: &[u8]| {
+            let out: Vec<u8> = spin::pack(&shelf(r, n, fake)?, n)?;
+            spin::fit(&mut rst, r, &out)?;
+            Ok(out)
+        })?);
     }
     let info: Byml = c.rf.read_byml(ACTOR_INFO)?;
     files.extend(banc_files(&mut c, &d, &info, traps)?);
@@ -928,6 +932,10 @@ pub fn after(traps: &[Trap], seed: &str, romfs: &P, load: &P, mod_name: &str, ho
         if f.raw.len() > f.old {
             rst.grow(&f.path, f.old as u64, f.raw.len() as u64, MARGIN)?;
         }
+    }
+    if !spun.is_empty() {
+        let (path, z): (String, Vec<u8>) = spin::model(&mut c.rf, &mut rst)?;
+        pk.write_romfs(&path, &z)?;
     }
     pk.write_romfs(TABLE_PATH, &rst.to_zs()?)?;
     if pk.root != b.root {
@@ -1314,6 +1322,210 @@ mod tests {
             let f: &crate::bfevfl::Flow = bf.flows.iter().find(|f| f.name == flow).unwrap();
             assert!(trigger::asks_wait(f), "{flow} asks for the picked name in the frame it is set");
         }
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    fn untrapped(d: &Data, seed: &str) -> SeedFile {
+        let mut s: Settings = wide();
+        s.set(SETTING, Value::Bool(false)).unwrap();
+        s.set("shuffle_chests", Value::s("all")).unwrap();
+        s.set("shuffle_shops", Value::s("deals_4")).unwrap();
+        generate_data(d, &s, seed, &on()).unwrap().seed_file
+    }
+
+    fn junk_spots(d: &Data, f: &SeedFile, want: fn(Place) -> bool) -> Vec<String> {
+        let contested: &[String] = &crate::slice::skulls::shared().unwrap().contested;
+        let ok = |l: &String, i: &String| crate::slice::place_rules::junk(d, i) && can_hold(d, l) && !crate::slice::silver::is_spot(l) && !contested.contains(l) && f.shops.get(l).is_none_or(|e| e.deal && e.item == *i) && d.cat.by_name(l).is_none_or(|c| c.kind != "gs" || c.conf != crate::catalog::Conf::Pool);
+        f.placements.iter().filter(|(l, i)| ok(l, i) && place_of(d, f, l).is_ok_and(want)).map(|(l, _)| l.clone()).collect()
+    }
+
+    fn set_trap(f: &mut SeedFile, l: &str) {
+        f.placements.insert(l.to_string(), TRAP.to_string());
+        if let Some(e) = f.shops.get_mut(l) {
+            e.item = TRAP.to_string();
+        }
+    }
+
+    fn built(f: &SeedFile, root: &P, tag: &str) -> (PB, PB) {
+        let load: PB = std::env::temp_dir().join(format!("ootrr_cold_{tag}_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&load);
+        let b: Built = crate::slice::edit::build_for(f, root, &load, tag, Host::Hookshot).unwrap();
+        (b.root.join("romfs"), load)
+    }
+
+    fn anim_names(n: &Node) -> Vec<String> {
+        n.get(crate::soul_model::ANIM_LIST).and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|a| a.get(crate::soul_model::PROJECT_ROW)?.as_str()).map(str::to_string).collect()
+    }
+
+    fn pool_and_chain(es: &[Entry], name: &str) -> (crate::pickup_pack::closure::Pool, crate::pickup_pack::closure::Chain) {
+        let mut p: crate::pickup_pack::closure::Pool = crate::pickup_pack::closure::Pool::default();
+        p.add_pack(es).unwrap();
+        let c: crate::pickup_pack::closure::Chain = crate::pickup_pack::closure::chain(&p, name).unwrap();
+        (p, c)
+    }
+
+    fn pack_anims(es: &[Entry], name: &str) -> Vec<String> {
+        let (p, c): (crate::pickup_pack::closure::Pool, crate::pickup_pack::closure::Chain) = pool_and_chain(es, name);
+        let Some(f) = c.comps.get(crate::soul_model::ANIM_REF).and_then(|v| crate::pickup_pack::closure::norm(v)) else { return Vec::new() };
+        let l: Option<Node> = crate::pickup_pack::kit::inherited(&p, &f, crate::soul_model::ANIM_LIST).unwrap();
+        l.map(|l| anim_names(&Node::Map(vec![(crate::soul_model::ANIM_LIST.to_string(), l)]))).unwrap_or_default()
+    }
+
+    #[test]
+    fn feat_world_ice_traps_spin_backward_while_real_items_and_shelves_do_not() {
+        use crate::soul_model::{pose_file, COMMON_ANIM};
+        use spin::COLD_ANIM;
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut f: SeedFile = untrapped(&d, "cold spin");
+        let mut ground: Vec<String> = junk_spots(&d, &f, |p| p == Place::Ground);
+        for look in LOOKS.iter().filter(|l| d.item(l).is_some_and(|i| i.tiers.is_empty()) && fits(&d, Place::Ground, "", l, "", false)) {
+            let at: Option<String> = f.placements.iter().find(|(l, i)| i.as_str() == *look && matches!(place_of(&d, &f, l), Ok(Place::Chest | Place::Holder))).map(|(l, _)| l.clone());
+            if let (Some(at), Some(to)) = (at, ground.pop()) {
+                let junk: String = f.placements.insert(to, look.to_string()).unwrap();
+                f.placements.insert(at, junk);
+            }
+        }
+        for (want, n) in [((|p| p == Place::Ground) as fn(Place) -> bool, 12), (|p| p == Place::Holder, 12), (|p| p == Place::Skull, 12), (|p| matches!(p, Place::Shop(_)), 3), (|p| p == Place::Chest, 3)] {
+            for l in junk_spots(&d, &f, want).iter().take(n) {
+                set_trap(&mut f, l);
+            }
+        }
+        let fire: String = crate::pickup_pack::kit::hang_of(crate::pickup_pack::DONOR);
+        let mut ts: Vec<Trap> = Vec::new();
+        for n in 0..40 {
+            f.seed = format!("cold spin {n}");
+            ts = prepare(&f).unwrap().1;
+            if ts.iter().any(|t| t.kit == fire) {
+                break;
+            }
+        }
+        assert!(ts.iter().any(|t| t.kit == fire && t.look == "Fire Arrows"), "no Gold Skulltula trap looks like Fire Arrows");
+        for p in [Place::Ground, Place::Holder, Place::Skull, Place::Chest] {
+            assert!(ts.iter().any(|t| t.place == p), "no trap at a {p:?}");
+        }
+
+        let (out, load): (PB, PB) = built(&f, &root, "spin");
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let rst: Rst = Rst::parse(&rf.zs.decompress(&fs::read(out.join(TABLE_PATH)).unwrap()).unwrap()).unwrap();
+        let info: Byml = Byml::parse(&rf.zs.decompress(&fs::read(out.join(ACTOR_INFO)).unwrap()).unwrap()).unwrap();
+
+        let common_z: Vec<u8> = rf.read(&pose_file(COMMON_ANIM)).unwrap();
+        assert!(out.join(pose_file(COLD_ANIM)).is_file(), "the backward spin is not in the mod");
+        let cold_z: Vec<u8> = fs::read(out.join(pose_file(COLD_ANIM))).unwrap();
+        assert!(zs::dict_of(&common_z).is_some());
+        assert_eq!(zs::dict_of(&cold_z), zs::dict_of(&common_z));
+        let common: Vec<u8> = rf.zs.decompress(&common_z).unwrap();
+        assert!(rf.zs.decompress(&cold_z).unwrap() == spin::reversed(&common).unwrap());
+        assert!(rst.get(&pose_file(COLD_ANIM)).is_some());
+        assert_eq!(rst.get(&pose_file(COLD_ANIM)), rst.get(&pose_file(COMMON_ANIM)));
+
+        let mut packs: BM<String, Vec<Entry>> = BM::new();
+        for e in fs::read_dir(out.join("Pack").join("Actor")).unwrap() {
+            let p: PB = e.unwrap().path();
+            let name: String = p.file_name().unwrap().to_string_lossy().trim_end_matches(".pack.zs").to_string();
+            packs.insert(name, sarc::parse(&rf.zs.decompress(&fs::read(&p).unwrap()).unwrap()).unwrap());
+        }
+        let donor: Vec<(String, usize)> = sarc::parse(&rf.read_zs(&pack_of(crate::pickup_pack::DONOR)).unwrap()).unwrap().iter().map(|e| (e.name.clone(), e.data.len())).collect();
+        assert!(sizes::overhead(&rst, &donor, &crate::pickup_pack::model::anim_file("X")).is_some_and(|n| n > 0));
+        let mut turned: Vec<String> = Vec::new();
+        let mut posed: usize = 0;
+        for t in &ts {
+            let n: String = match t.place {
+                Place::Ground | Place::Holder => ground::name_for(&t.fake),
+                Place::Skull => t.kit.clone(),
+                _ => continue,
+            };
+            let es: &Vec<Entry> = &packs[&n];
+            let (p, c): (crate::pickup_pack::closure::Pool, crate::pickup_pack::closure::Chain) = pool_and_chain(es, &n);
+            let own: String = crate::pickup_pack::model::anim_file(&n);
+            assert_eq!(c.comps[crate::soul_model::ANIM_REF], format!("?{own}"), "{n}");
+            let names: Vec<String> = pack_anims(es, &n);
+            assert!(names.iter().any(|a| a == COLD_ANIM) && !names.iter().any(|a| a == COMMON_ANIM), "{n} loads {names:?}");
+            assert_eq!(anim_names(rows::find(&info, &n).unwrap()), names, "{n}");
+            let item: Vec<String> = pack_anims(&sarc::parse(&rf.read_zs(&pack_of(&t.actor)).unwrap()).unwrap(), &t.actor);
+            if item.iter().any(|a| a == COMMON_ANIM) {
+                let want: Vec<String> = item.iter().map(|a| if a == COMMON_ANIM { COLD_ANIM.to_string() } else { a.clone() }).collect();
+                assert_eq!(names, want, "{n}");
+                posed += usize::from(want.len() > 1);
+            }
+            let play: String = crate::pickup_pack::closure::norm(&c.comps[crate::pickup_pack::actor::AS_INFO_REF]).unwrap();
+            let auto: Option<Node> = crate::pickup_pack::kit::inherited(&p, &play, crate::pickup_pack::actor::AUTO_PLAY).unwrap();
+            assert_eq!(auto, Some(s(crate::pickup_pack::actor::SPIN)), "{n}");
+            assert_eq!(c.comps.get(crate::soul_model::AS_REF).map(|v| v.as_str()), Some("?AS/Item_Common.root.asb"), "{n}");
+            let shared: Vec<(String, usize)> = es.iter().filter(|e| !e.name.contains(&n)).map(|e| (e.name.clone(), e.data.len())).collect();
+            for e in es {
+                let size: u64 = u64::from(rst.get(&e.name).unwrap_or_else(|| panic!("{n}: {} has no size table entry", e.name)));
+                let over: u64 = if e.name.contains(&n) { sizes::overhead(&rst, &shared, &e.name).or_else(|| sizes::overhead(&rst, &donor, &e.name)).unwrap_or(0) } else { 0 };
+                assert!(size >= e.data.len() as u64 + over, "{n}: {} has {size} for {} + {over}", e.name, e.data.len());
+                assert!(e.name == own || !e.data.windows(COLD_ANIM.len()).any(|w| w == COLD_ANIM.as_bytes()), "{n}: {} is shared and was edited", e.name);
+            }
+            assert!(rst.get(&pack_of(&n)).unwrap() >= sizes::pack_size(sarc::write(es).unwrap().len()).unwrap(), "{n}");
+            turned.push(n);
+        }
+        assert!(turned.contains(&fire));
+        assert!(posed > 0, "no trap look has a pose of its own");
+
+        for (n, es) in packs.iter().filter(|(n, _)| !turned.contains(n)) {
+            assert!(!es.iter().any(|e| e.data.windows(COLD_ANIM.len()).any(|w| w == COLD_ANIM.as_bytes())), "{n} is no world trap and spins backward");
+        }
+        for r in info.root.as_arr().unwrap() {
+            let n: &str = rows::id(r).unwrap();
+            assert_eq!(anim_names(r).iter().any(|a| a == COLD_ANIM), turned.iter().any(|t| t == n), "{n}");
+        }
+        let (mut reals, mut shelves): (usize, usize) = (0, 0);
+        for t in &ts {
+            let n: String = match t.place {
+                Place::Shop(p) => crate::shelf::shelf_name(&t.actor, p as i32),
+                Place::Ground | Place::Holder => crate::slice::key_spots::resolve(&d, &t.look, d.item(&t.look).is_some_and(|i| !i.tiers.is_empty()).then_some(t.actor.as_str())).unwrap().pack,
+                _ => continue,
+            };
+            let Some(es) = packs.get(&n) else {
+                assert!(!matches!(t.place, Place::Shop(_)), "{n} was not built");
+                continue;
+            };
+            assert!(pack_anims(es, &n).iter().any(|a| a == COMMON_ANIM), "{n}");
+            assert!(anim_names(rows::find(&info, &n).unwrap()).iter().any(|a| a == COMMON_ANIM), "{n}");
+            if matches!(t.place, Place::Shop(_)) {
+                shelves += 1;
+            } else {
+                reals += 1;
+            }
+        }
+        assert!(reals > 0, "no trap shares its look with a real pickup");
+        assert!(shelves > 0, "no trap on a shelf");
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn feat_a_seed_with_ice_traps_only_in_chests_has_no_backward_spin() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let mut f: SeedFile = untrapped(&d, "cold chests");
+        for l in junk_spots(&d, &f, |p| p == Place::Chest).iter().take(3) {
+            set_trap(&mut f, l);
+        }
+        assert_eq!(prepare(&f).unwrap().1.len(), 3);
+        let (out, load): (PB, PB) = built(&f, &root, "chests");
+        assert!(out.join(pack_of(sensor::NAME)).is_file());
+        assert!(!out.join(crate::soul_model::pose_file(spin::COLD_ANIM)).exists());
+        let _ = fs::remove_dir_all(&load);
+    }
+
+    #[test]
+    fn feat_a_default_seed_has_no_backward_spin() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let f: SeedFile = generate_data(&d, &Settings::default(), "cold default", &on()).unwrap().seed_file;
+        let (out, load): (PB, PB) = built(&f, &root, "default");
+        assert!(out.join(TABLE_PATH).is_file());
+        assert!(!out.join(crate::soul_model::pose_file(spin::COLD_ANIM)).exists());
         let _ = fs::remove_dir_all(&load);
     }
 }

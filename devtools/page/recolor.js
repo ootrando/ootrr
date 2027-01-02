@@ -363,6 +363,7 @@ function rcShowLive(info) {
   rcUpdateConnBadge();
   rcRenderPidSelect();
   if (typeof window !== "undefined" && window.ScaleStudio && window.ScaleStudio.setLive) window.ScaleStudio.setLive(RC.liveInfo);
+  if (typeof window !== "undefined" && window.FightStudio && window.FightStudio.setLive) window.FightStudio.setLive(RC.liveInfo);
 }
 
 function rcApplyGate() {
@@ -573,9 +574,11 @@ function rcRenderActor() {
   if (pills) {
     rcClear(pills);
     for (const name of matNames) {
+      const lbl = name === "*" ? `All Materials (${mats.length})` : ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.material(name)) || name);
       const btn = rcMk("button", {
         className: "rc-pill" + (name === RC.selectedMat ? " on" : ""),
-        textContent: name === "*" ? `All Materials (${mats.length})` : name
+        textContent: lbl,
+        title: name === "*" ? "" : name
       });
       btn.addEventListener("click", () => {
         RC.selectedMat = name;
@@ -640,7 +643,8 @@ function rcRenderParams() {
       });
       right.appendChild(undo);
     }
-    tile.appendChild(rcMk("div", { className: "rc-phead" }, rcMk("span", { className: "rc-pname", textContent: p.name }), right));
+    const pLabel = (typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(p.name)) || p.name;
+    tile.appendChild(rcMk("div", { className: "rc-phead" }, rcMk("span", { className: "rc-pname", textContent: pLabel, title: p.name }), right));
 
     if (p.kind === "float") {
       const val = Number(p.value) || 0;

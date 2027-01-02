@@ -154,6 +154,11 @@ pub fn after(f: &mut Flow, tier: &str, then: u16) -> Res<u16> {
     push(f, Kind::Action { next, actor: pa, act: px, params: Some(Cont { items: add }) })
 }
 
+pub fn after_saved(f: &mut Flow, tier: &str, then: u16) -> Res<u16> {
+    let save: u16 = crate::autosave::save_then(f, then)?;
+    after(f, tier, save)
+}
+
 const PICK_PREFIX: &str = "OOTRRPickOcarina";
 
 fn push_pick(f: &mut Flow, k: Kind) -> Res<u16> {
@@ -215,8 +220,8 @@ pub fn follow_sale(f: &mut Flow, i: usize, name: &str) -> Res<()> {
         _ => return Err(Error::Msg(format!("ocarina: event {i} of {} is not the sale {name}, the game files differ", f.name))),
     };
     let best: &str = OCARINAS[1];
-    let to_best: u16 = after(f, best, then)?;
-    let to_first: u16 = after(f, OCARINAS[0], then)?;
+    let to_best: u16 = after_saved(f, best, then)?;
+    let to_first: u16 = after_saved(f, OCARINAS[0], then)?;
     let first: u16 = owns(f, OCARINAS[0], to_first, then)?;
     let ask: u16 = owns(f, best, to_best, first)?;
     if let Kind::Action { next, .. } | Kind::Sub { next, .. } = &mut f.events[i].kind {
@@ -722,8 +727,9 @@ mod pickup_tests {
         let equip = |t: &str| format!("EventTriggerSetGameDataString64 {t}");
         for (_, i, _) in &evs {
             assert_eq!(walk(f, *i as u16, "", &[]), [sale.clone()]);
-            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy"]), [sale.clone(), add("Item_Ocarina_Fairy"), equip("Item_Ocarina_Fairy")]);
-            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]), [sale.clone(), add("Item_Ocarina_Time"), equip("Item_Ocarina_Time")]);
+            let save: String = crate::difficulty::flows::AUTOSAVE.to_string();
+            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy"]), [sale.clone(), add("Item_Ocarina_Fairy"), equip("Item_Ocarina_Fairy"), save.clone()]);
+            assert_eq!(walk(f, *i as u16, "", &["Item_Ocarina_Fairy", "Item_Ocarina_Time"]), [sale.clone(), add("Item_Ocarina_Time"), equip("Item_Ocarina_Time"), save]);
         }
     }
 
@@ -771,7 +777,7 @@ mod pickup_tests {
             let bought: u16 = cases.iter().find(|c| c.val == 0).unwrap().ev;
             let refused: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
             assert_eq!(refused, crate::bfevfl::flow::NONE);
-            assert_eq!(walk(f, bought, "", &[]), [format!("EventTriggerAddOrRemovePouchContent {tier}"), format!("EventTriggerSetGameDataString64 {tier}")]);
+            assert_eq!(walk(f, bought, "", &[]), [format!("EventTriggerAddOrRemovePouchContent {tier}"), format!("EventTriggerSetGameDataString64 {tier}"), crate::difficulty::flows::AUTOSAVE.to_string()]);
         }
     }
 

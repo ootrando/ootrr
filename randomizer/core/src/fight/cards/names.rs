@@ -346,7 +346,7 @@ mod tests {
         let want: Vec<(&str, &str)> = vec![("in_front", "Is Link in front?"), ("may_attack", "Can attack?"), ("attack_worked", "Is Link downed?"), ("aim_side", "Which side is Link on?"), ("club_lands", "Attack Apex")];
         assert_eq!(got, want);
         assert_eq!(n.action("Turn").unwrap().name, "Turn to Link");
-        assert_eq!(n.action("Run").unwrap().says.as_deref(), Some("Run until he is close"));
+        assert_eq!(n.action("Run").unwrap().says.as_deref(), Some("Sprint toward Link until within stop distance"));
         assert_eq!(n.action("Wait").unwrap().name, "Stand still");
         assert_eq!(n.action("WalkBackwards").unwrap().name, "Back away");
         assert_eq!(n.step("ExecutePhysicsSetForwardDir").unwrap().name, "Turn while doing this");

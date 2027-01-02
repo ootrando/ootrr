@@ -199,8 +199,8 @@ fn plan<'k>(a: &mut Ainb, kit: Option<&'k Kit>, what: &str, items: &[(usize, &Ch
                 let from: Option<(usize, Exit, String)> = match (from, exit) {
                     (Source::Start, _) => None,
                     (Source::Card(Card::Added(id)), Some(x)) => {
-                        let el: usize = added(&ids, id, at)?.exit(x).map_err(|t| fail(Refusal::new(Kind::NoExit, t).at_card(id.as_str()).at_exit(x.as_str()), at))?;
-                        Some((el, exit_ref(a, el, x, at)?, x.clone()))
+                        let (el, plug): (usize, String) = added(&ids, id, at)?.exit(x).map_err(|t| fail(Refusal::new(Kind::NoExit, t).at_card(id.as_str()).at_exit(x.as_str()), at))?;
+                        Some((el, exit_ref(a, el, &plug, at)?, plug))
                     }
                     (Source::Card(c), Some(x)) => {
                         let el: usize = node(a, &ids, c, at)?;
@@ -231,7 +231,11 @@ fn plan<'k>(a: &mut Ainb, kit: Option<&'k Kit>, what: &str, items: &[(usize, &Ch
                 out.push(Step::Set { at, el, slot, name: value.clone(), to: to.clone() });
             }
             Change::Feed { node: n, value, source, source_value, .. } => out.push(feed(a, &ids, (n, value), (source, source_value), at)?),
-            Change::Code { .. } | Change::Data { .. } => {
+            Change::Code { .. }
+            | Change::Data { .. }
+            | Change::Blackboard { .. }
+            | Change::ActionRoot { .. }
+            | Change::Behavior { .. } => {
                 return Err(fail(Refusal::new(Kind::NotBuilt, "this change is not a graph change that is built yet"), at));
             }
         }
@@ -489,7 +493,8 @@ fn open_exits(a: &Ainb, o: &Open, what: &str) -> Result<(), Fail> {
     let seen: Vec<bool> = verify::reached(a);
     for (el, id) in o.owners.iter().filter(|x| seen[x.0]) {
         if let Some(q) = a.params[*el].group(2).iter().find(|q| q.a as usize == n) {
-            let x: &str = a.s(q.b);
+            let plug: &str = a.s(q.b);
+            let x: &str = o.exit_names.get(&(*el, plug.to_string())).map_or(plug, String::as_str);
             return Err(Fail::Refused(Refusal::new(Kind::OpenExit, format!("{what}: the added card {id} runs, and its exit {x} leads nowhere: link it to a card or to end")).at_card(id.as_str()).at_exit(x)));
         }
     }
@@ -498,9 +503,9 @@ fn open_exits(a: &Ainb, o: &Open, what: &str) -> Result<(), Fail> {
 
 pub fn patch(raw: &[u8], title: &str, what: &str, items: &[(usize, &Change)], kit: Option<&Kit>) -> Result<(Vec<u8>, Vec<Note>, Adds), Fail> {
     let mut a: Ainb = Ainb::parse(raw)?;
-    let mut open: Open = Open { node: None, owners: Vec::new() };
+    let mut open: Open = Open { node: None, owners: Vec::new(), exit_names: BM::new() };
     let (steps, ids): (Vec<Step>, Ids) = plan(&mut a, kit, what, items, &mut open)?;
-    let mut cards: Vec<Put> = ids.into_iter().map(|(id, x)| Put { id, card: x.card.id.clone(), els: x.els, made: x.made, first: x.first }).collect();
+    let mut cards: Vec<Put> = ids.into_iter().map(|(id, x)| Put { id, card: x.card.id.clone(), els: x.els, made: x.made, first: x.first, exits: x.exits, weights: x.weights, duration: x.duration }).collect();
     cards.sort_by_key(|p| p.first);
     let adds: Adds = Adds { cards, open: open.node };
     let mut w: Work = Work { a, rows: BM::new(), touched: BS::new(), end: None, notes: Vec::new(), fight: what.starts_with(FIGHT), loops: BS::new() };

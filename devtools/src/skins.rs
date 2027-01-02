@@ -896,7 +896,7 @@ mod tests {
             }
         }
         assert!(miss.is_empty(), "{} skins the card lists have no verdict:\n{}", miss.len(), miss.join("\n"));
-        assert_eq!(open, 32);
+        assert_eq!(open, 34);
     }
 
     #[test]

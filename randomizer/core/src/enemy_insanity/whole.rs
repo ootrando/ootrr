@@ -114,6 +114,7 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
     }).collect();
     let rst: Rst = Rst::parse(&read(&mut rf, TABLE_PATH)).unwrap();
     let banc: Vec<(&String, Byml)> = fa.iter().filter(|(k, _)| k.starts_with("Banc/") && k.ends_with("_Static.bcett.byml.zs")).map(|(k, z)| (k, Byml::parse(&rf.zs.decompress(z).unwrap()).unwrap())).collect();
+    let d: Data = Data::load().unwrap();
     let mut maps: BS<&str> = BS::new();
     let mut graphs: BM<String, Vec<crate::pot_slice::twin::logic::Member>> = BM::new();
     let mut spots: usize = 0;
@@ -148,6 +149,10 @@ fn a_built_seed_gives_each_enemy_check_a_hidden_pickup_and_builds_the_same_twice
                 assert!(ws.iter().any(|m| m.flag == flag), "{gp} does not set {flag}");
                 assert_eq!(rows.get(&ph), Some(&24), "{loc} keeps its pickup row");
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
+                if let Some(req) = y.root.get("Actors").and_then(|a| a.as_arr()).unwrap().iter().find(|a| hash_of(a) == Some(crate::enemy_insanity::scene::req_hash(h))) {
+                    let want_ev: &str = crate::enemy_insanity::scene::event_for(crate::enemy_insanity::credit::is_junk(&d, item));
+                    assert_eq!(req.get("Dynamic").and_then(|d| d.get(crate::enemy_insanity::scene::REQUEST_KEY)).and_then(Node::as_str), Some(want_ev), "{loc} ({item})");
+                }
                 spots += 1;
             }
         }

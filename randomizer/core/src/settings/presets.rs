@@ -193,9 +193,7 @@ mod tests {
         // The string as it was handed over decodes to exactly the preset (this build may write
         // the same settings as a different, canonical string).
         let l = Settings::decode(RACES_STRING).unwrap();
-        // More owl rides was retired after the string was handed over: its warning is the only one.
-        let owl: String = format!("({})", crate::qol::owl::SETTING);
-        assert!(l.warnings.iter().all(|w| w.contains(&owl)), "{:?}", l.warnings);
+        assert!(l.warnings.is_empty(), "{:?}", l.warnings);
         assert_eq!(l.settings, s);
     }
 

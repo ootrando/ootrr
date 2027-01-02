@@ -560,7 +560,20 @@ pub(crate) fn extras(seed: &str, mix: Mix, extra_pct: i64, d: &Data) -> Res<Vec<
     Ok(extras_with(seed, mix, extra_pct, d, None, &[])?.adds)
 }
 
-pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
+#[cfg(test)]
+pub(crate) fn extras_with<'a>(seed: &str, mix: Mix, extra_pct: i64, d: &'a Data, groups: Option<&[String]>, base: &[Pick]) -> Res<Extras> {
+    extras_with_joints(seed, mix, extra_pct, d, groups, base, &[])
+}
+
+pub(crate) fn extras_with_joints<'a>(
+    seed: &str,
+    mix: Mix,
+    extra_pct: i64,
+    d: &'a Data,
+    groups: Option<&[String]>,
+    base: &[Pick],
+    extra_joints: &'a [(String, Age, [f64; 3], u32)],
+) -> Res<Extras> {
     let mut joints: Joints<'_> = Joints::after(d, base)?;
     let mut res: Extras = Extras::default();
     let swapped: Set<(&str, u8)> = over_maps(&joints);
@@ -571,6 +584,9 @@ pub(crate) fn extras_with(seed: &str, mix: Mix, extra_pct: i64, d: &Data, groups
                 joints.put(&p.map, p.age, p.pos, jb::cost(d, &k.to, &p.id)?);
             }
         }
+    }
+    for (map, age, pos, cost) in extra_joints {
+        joints.put(map.as_str(), *age, *pos, *cost);
     }
     overrun(&joints, &swapped, "plando or gate guard", &mut res.warn);
     if extra_pct <= 0 {
@@ -1797,7 +1813,7 @@ mod tests {
         let mut both_dh: usize = 0;
         let mut deku_dh: usize = 0;
         for a in &adds {
-            if always_ids.contains(a.id.as_str()) || a.kind != "Enemy_DeadHand" {
+            if always_ids.contains(a.id.as_str()) || !matches!(a.kind.as_str(), "Enemy_DeadHand" | "Enemy_C_DeadHandMob" | "Enemy_C_DeadHandSolo") {
                 continue;
             }
             if a.age == Age::Child {
@@ -1911,7 +1927,7 @@ mod tests {
         }
     }
 
-    const DH: &str = "Enemy_DeadHand";
+    const DH: &str = "Enemy_C_DeadHandMob";
 
     fn crowd(spots: &[(&str, f64, &str, bool)]) -> Data {
         crowd_of(21, spots)
@@ -2266,5 +2282,13 @@ mod tests {
             }
         }
         assert!(saw_when_off > 0, "overlapping spots should still appear when gates are off");
+        let p0: &Placement = overlap
+            .iter()
+            .filter_map(|id| d.placement(id))
+            .find(|p| jb::cost(d, extra_kind_remap(&p.kind), &p.id).unwrap() > 0)
+            .unwrap();
+        let dark_joints: Vec<(String, Age, [f64; 3], u32)> = vec![(p0.map.clone(), p0.age, p0.pos, JOINT_BUDGET)];
+        let ex_dark: Extras = extras_with_joints("s1", Mix::Vanilla, 900, d, None, &[], &dark_joints).unwrap();
+        assert!(!ex_dark.adds.iter().any(|a| a.id == p0.id));
     }
 }

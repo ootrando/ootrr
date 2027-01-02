@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Biri",
+  "base": "Enemy_Biri",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "leap_shock",
+      "card": "attack_chain",
+      "values": { "move": "Biri: leap then shock", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

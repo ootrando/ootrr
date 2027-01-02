@@ -1,0 +1,43 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BubbleBlue",
+  "base": "Enemy_Bubble_Blue",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "omni_perception",
+      "values": {
+        "discover_angle": 180.0,
+        "discover_range": 12.0,
+        "sub_discover_range": 18.0,
+        "track_range": 20.0,
+        "vert_close_min": -15.0,
+        "vert_min": -20.0,
+        "intuition_range": 4.0,
+        "use_intuition": true,
+        "ignore_forbid_area": true,
+        "default_filter": "PerceptionFilterEnemy"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ground_ray",
+      "card": "ground_ray_length",
+      "values": {
+        "length": 30.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flight",
+      "card": "bubble_flight",
+      "values": {
+        "float_height": 1.0,
+        "wander_approach_dist": 12.0,
+        "escape_time": 60.0,
+        "with_move_circle": false
+      }
+    }
+  ]
+}

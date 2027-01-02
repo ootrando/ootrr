@@ -1,0 +1,15 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_TektiteBlue",
+  "base": "Enemy_Tektite_Blue",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "indoor",
+      "card": "ignore_indoor_check",
+      "values": {
+        "enabled": true
+      }
+    }
+  ]
+}

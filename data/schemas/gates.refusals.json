@@ -50,7 +50,7 @@
       "set_placement": {"map": "InsideTheDekuTree", "room": 3, "age": "child"}
     },
     {"case": "a guard kind with no kill rule", "id": "extra/gate_40", "expect": "no_kill_rule", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_Nobody", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
-    {"case": "nothing at that age beats the guard", "id": "extra/gate_40", "expect": "nothing_beats_it", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_C_BigOcto", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
+    {"case": "nothing at that age beats the guard", "id": "extra/gate_40", "expect": "nothing_beats_it", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_C_PoeBig", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
     {"case": "a guard only a pair of weapons beats, on the adult's map", "id": "extra/gate_40", "expect": "ok", "base": "ok one age", "set": {"can_have": {"enemies": {"guard_kind": "Enemy_C_FlareDancer", "more_kind": null, "zone": {"center": [28.978, 131.5, -93.672], "half": [10.0, 10.0], "height": 8.0, "yaw": 0.0}}}}},
     {"case": "the chest does not stand on the target's map", "id": "extra/gate_40", "expect": "not_its_id", "base": "ok one age", "set": {"targets": [{"kind": "chest", "name": "t", "map": "KokiriForest_Adult", "hash": "ab4dd26b0113ac53"}]}},
     {"case": "guards that cannot be swapped", "id": "extra/gate_40", "expect": "guards_fixed", "base": "ok one age", "set": {"can_be_swapped": false, "cannot_be_swapped_reason": "test"}},

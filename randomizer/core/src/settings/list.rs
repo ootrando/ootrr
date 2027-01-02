@@ -6,9 +6,8 @@ pub const SCHEMA_VERSION: u32 = 1;
 /// still imports, with a warning that its value is ignored, and no setting may reuse them.
 /// 55 and 92 (remake only chests and pots) now follow Chests, Pots and Crates. 53 (the trade hand
 /// ins gave one extra item, the trade items stayed) turns 171 on instead
-/// (crate::open_world::trade_shuffle::merge_old). 52 (Gold Skulltulas with confident or pooled
-/// matches) became 220 (crate::slice::skulls::merge_old). 153 (More owl rides) is gone and always off.
-pub const RETIRED: [(u16, &str); 21] = [
+pub const RETIRED: [(u16, &str); 22] = [
+    (crate::difficulty::GOHMA_LASER_NUM, crate::difficulty::GOHMA_LASER),
     (crate::difficulty::ENCOUNTERS_NUM, crate::difficulty::ENCOUNTERS),
     (crate::difficulty::ZORA_AMBUSH_NUM, crate::difficulty::ZORA_AMBUSH),
     (crate::difficulty::BEAN_PITCH_NUM, crate::difficulty::BEAN_PITCH),
@@ -16,9 +15,9 @@ pub const RETIRED: [(u16, &str); 21] = [
     (crate::difficulty::SIZES_HEALTH_NUM, crate::difficulty::SIZES_HEALTH),
     (crate::difficulty::FIREBALLS_NUM, crate::difficulty::FIREBALLS),
     (crate::difficulty::VOLVAGIA_NUM, crate::difficulty::VOLVAGIA),
+    crate::difficulty::enhance_enemies::OLD_FEINTS,
     crate::open_world::trade_shuffle::OLD,
     crate::slice::skulls::OLD,
-    (crate::qol::owl::NUM, crate::qol::owl::SETTING),
     (55, "shuffle_remake_chests"),
     (63, "shop_deal_gear"),
     (92, "shuffle_remake_pots"),
@@ -224,7 +223,7 @@ fn difficulty() -> Vec<Setting> {
             .tip("Enemy and boss health, from 0.5x to 5x. Insta-Kill sets every enemy and boss to 1 health."),
         Setting::number(d::DAMAGE_NUM, d::DAMAGE, "difficulty", "Enemy Damage", d::NORMAL, d::STAT_RANGE.0, d::STAT_RANGE.1)
             .multiplier(d::STAT_STEP, d::NORMAL)
-            .tip("How hard enemies hit, including grabs, from 0.5x to 5x. Untested in game."),
+            .tip("How hard enemies hit, including grabs, from 0.5x to 5x."),
         Setting::choice(d::HURT_NUM, d::HURT, "difficulty", "Damage Link Takes", "normal")
             .opt("normal", "Normal", "Usual damage.")
             .opt("double", "Double", "Twice the damage.")
@@ -236,7 +235,7 @@ fn difficulty() -> Vec<Setting> {
             .multiplier(d::SPEED_STEP, d::NORMAL)
             .tip("How fast most enemies move and attack, from 0.75x to 2x. Bosses and minibosses keep their usual speed. Untested in game."),
         Setting::toggle(d::REGEN_NUM, d::REGEN, "difficulty", "Enemy Health Regen", false)
-            .tip("Enemies heal if you stop hitting them."),
+            .tip("Enemies heal if you stop hitting them. Stronger enemies wait longer and heal faster in combat, and enemies out of combat start healing right away."),
         Setting::toggle(d::BACKUP_NUM, d::BACKUP, "difficulty", "Enemy Backup", false)
             .tip("An enemy you fight too long calls in one weaker helper."),
         Setting::toggle(d::NO_HEARTS_NUM, d::NO_HEARTS, "difficulty", "No Heart Drops", false)
@@ -339,6 +338,10 @@ fn difficulty() -> Vec<Setting> {
             .tip("Using a fairy heals every awake enemy and boss too."),
         Setting::toggle(d::ONE_HIT_NUM, d::ONE_HIT, "difficulty", "One-hit bosses", false)
             .tip("For testing. Every boss has 1 health, so one hit wins the fight."),
+        Setting::number(d::EXTRA_DARKNESS_NUM, d::EXTRA_DARKNESS, "difficulty", "Extra Darkness", 0, d::DARKNESS_RANGE.0, d::DARKNESS_RANGE.1)
+            .tip("How many areas are cursed with darkness, spooky music and roaming Dead Hand hands. Defeating the area's Dead Hands lifts the darkness step by step and restores normal weather and music for the run."),
+        Setting::toggle(d::enhance_enemies::NUM, d::enhance_enemies::SETTING, "difficulty", d::enhance_enemies::TITLE, false)
+            .tip(d::enhance_enemies::TIP),
     ]
 }
 
@@ -819,6 +822,10 @@ pub fn build() -> Schema {
             .tip("Gossip Stones tell you which areas you need, which hold nothing useful, and where some items are. No Mask of Truth needed."),
     );
     s.push(
+        Setting::toggle(crate::kaepora::NUM, crate::kaepora::SETTING, "world", "Kaepora hint", false)
+            .tip("Speak to Kaepora Gaebora on Death Mountain Trail or at Lake Hylia to make him perch at a random spot in Kokiri Forest as a child. He tells you where the next item you need lies."),
+    );
+    s.push(
         Setting::multi(80, crate::npc_hints::SETTING, "world", "Character hints")
             .tip("Picked characters tell you where an item is or what a reward will be.")
             .opt("altar", "Temple of Time altar", "Tells where each Medallion is.")
@@ -838,6 +845,10 @@ pub fn build() -> Schema {
     s.push(
         Setting::toggle(141, crate::qol::blocks::SETTING, "world", "Faster sliding blocks", false)
             .tip("Blocks and Goron statues slide twice as fast."),
+    );
+    s.push(
+        Setting::toggle(crate::qol::owl::NUM, crate::qol::owl::SETTING, "world", "More owl rides", false)
+            .tip(crate::qol::owl::NOTE),
     );
     s.push(
         Setting::toggle(45, crate::chest_size::SETTING, "world", "Chest size matches contents", false)
@@ -1109,6 +1120,45 @@ mod tests {
         assert!(t.contains("special encounters"), "{t}");
         assert!(t.contains("10x"), "{t}");
         assert!(t.contains("Untested in game."), "{t}");
+        assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
+    }
+
+    #[test]
+    fn enemy_enhancements_toggle_reads_and_defaults_off() {
+        use crate::difficulty as d;
+        use crate::settings::Settings as S;
+
+        let sc: Schema = build();
+        assert!(sc.settings.iter().all(|s| !matches!(s.id.as_str(), "enemy_feints" | "gohma_laser_poc")));
+        assert_eq!(retired_num(790), Some("gohma_laser_poc"));
+        assert_eq!(retired_num(166), Some("enemy_feints"));
+        let s: &Setting = sc.settings.iter().find(|s| s.id == d::enhance_enemies::SETTING).unwrap();
+        assert_eq!(s.num, 776);
+        assert_eq!(s.label, "Enhanced Enemies");
+        assert_eq!(s.tip, d::enhance_enemies::TIP);
+        assert_eq!(s.default, Value::Bool(false));
+        assert!(s.choices.is_empty());
+        let mut bad: Vec<String> = Vec::new();
+        let o: d::Opts = d::read(&S::default(), &mut bad);
+        assert!(bad.is_empty() && !o.enhance_enemies.enabled && !o.any());
+        let mut on: S = S::default();
+        on.set(d::enhance_enemies::SETTING, Value::Bool(true)).unwrap();
+        let back: S = S::decode(&on.encode().unwrap()).unwrap().settings;
+        let o: d::Opts = d::read(&back, &mut bad);
+        assert!(bad.is_empty() && o.enhance_enemies.enabled && o.any() && !o.packs());
+        assert_eq!(o.notes(), ["Enhanced Enemies: On"]);
+        let mut off: S = S::default();
+        off.set(d::enhance_enemies::SETTING, Value::Bool(false)).unwrap();
+        assert_eq!(off.encode().unwrap(), S::default().encode().unwrap());
+    }
+
+    #[test]
+    fn feat_enemy_damage_tip_notes_grabs_and_is_tested() {
+        let s: &Setting = schema().get(crate::difficulty::DAMAGE).unwrap();
+        let t: &str = s.tip.as_str();
+        assert!(t.contains("grabs"), "{t}");
+        assert!(t.contains("0.5x to 5x"), "{t}");
+        assert!(!t.contains("Untested in game."), "{t}");
         assert!(!t.contains(';') && !t.contains('\u{2014}'), "{t}");
     }
 }

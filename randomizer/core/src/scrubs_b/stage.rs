@@ -8,7 +8,7 @@ use crate::progressive::{add_rows, ANALYZED_TABLE, SETTING_TABLE};
 use crate::romfs::Romfs;
 use crate::scrubs_b::banc::point;
 use crate::scrubs_b::data::{book, Book, Scrub};
-use crate::scrubs_b::flow::{edit, Sale};
+use crate::scrubs_b::flow::{edit, guard_empty, Sale};
 use crate::settings::seed::SeedFile;
 use crate::slice::data::Data;
 use crate::slice::edit::Edited;
@@ -110,26 +110,40 @@ fn edit_flow(raw: &[u8], jobs: &[Job]) -> Res<Vec<u8>> {
     bf.write()
 }
 
-pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()> {
-    if jobs.is_empty() {
-        return Ok(());
-    }
-    let b: &Book = book()?;
-    let path: String = path_of(&b.flow);
+fn patch_flow(rf: &mut Romfs, files: &mut Vec<StagedFile>, edit_fn: impl FnOnce(&[u8]) -> Res<Vec<u8>>) -> Res<()> {
+    let path: String = path_of(crate::scrubs_b::flow::FILE);
     match files.iter().position(|x| x.path == path) {
         Some(i) => {
             let id: Option<u32> = dict_id(&files[i].z);
             let raw: Vec<u8> = rf.zs.decompress(&files[i].z)?;
-            let out: Vec<u8> = edit_flow(&raw, jobs)?;
+            let out: Vec<u8> = edit_fn(&raw)?;
             files[i].new = out.len();
             files[i].z = zs::compress_raw(&out, id)?;
         }
         None => {
-            let o: Out = rewrite(rf, &path, |raw: &[u8]| edit_flow(raw, jobs))?;
+            let o: Out = rewrite(rf, &path, edit_fn)?;
             files.push(StagedFile { path: o.path, z: o.z, old: o.old, new: o.new });
         }
     }
     Ok(())
+}
+
+pub fn flow(rf: &mut Romfs, jobs: &[Job], files: &mut Vec<StagedFile>) -> Res<()> {
+    if jobs.is_empty() {
+        return Ok(());
+    }
+    patch_flow(rf, files, |raw: &[u8]| edit_flow(raw, jobs))
+}
+
+fn edit_empty(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut bf: Bf = Bf::parse(raw)?;
+    let f: &mut Flow = bf.flows.first_mut().ok_or(E::Format("scrubs_b: the scrub flow file holds no flow"))?;
+    guard_empty(f)?;
+    bf.write()
+}
+
+pub fn empty(rf: &mut Romfs, files: &mut Vec<StagedFile>) -> Res<()> {
+    patch_flow(rf, files, edit_empty)
 }
 
 /// Adds the Death Mountain Crater scrub's tier chain when he sells an upgrade beside the menu

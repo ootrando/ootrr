@@ -12,6 +12,7 @@ function applyLongshotGate(on, dataEdit) {
   for (const studio of [window.RecolorStudio, window.ScaleStudio]) {
     if (studio && typeof studio.gateChanged === "function") studio.gateChanged();
   }
+  if (typeof ftGateChanged === "function") ftGateChanged();
 }
 async function begin() {
   const info = await get("/api/info");
@@ -26,7 +27,8 @@ async function begin() {
   P.checks = j.checks; P.byName = new Map(j.checks.map(c => [c.n, c]));
   await useSeed(P.body);
   const h = readHash(), name = S.check;
-  if (h.map) await openMap(h.map, h.view);
+  if (window.OwlFlights && window.OwlFlights.wants()) await window.OwlFlights.applyHash(h);
+  else if (h.map) await openMap(h.map, h.view);
   if (name) { S.check = name; await openCheck(name); }
   if (D.want !== null) { depTab(true); if (D.want) depRoot(D.want); D.want = null; }
 }

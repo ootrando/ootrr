@@ -1,0 +1,45 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Keese",
+  "base": "Enemy_Keese",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "double_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 40,
+        "steps": ["BasicAttack", "Walk:AfterAttack", "BasicAttack"],
+        "retreat_step": "Walk:AfterAttack",
+        "retreat_speed": 6.0,
+        "retreat_distance": 7.0,
+        "retreat_frames": 75,
+        "track": true,
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Walk"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Flank",
+        "chance": 67,
+        "steps": ["CircleMove:AfterAttack", "BasicAttack"],
+        "orbit_step": "CircleMove:AfterAttack",
+        "orbit_speed": 6.5,
+        "orbit_frames": 95,
+        "orbit_as": "Glide",
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Walk"
+      }
+    }
+  ]
+}

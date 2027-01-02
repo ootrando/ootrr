@@ -1,0 +1,26 @@
+{
+  "format": 2,
+  "enemy": "Enemy_DungeonBoss_Ganon",
+  "base": "Enemy_DungeonBoss_Ganon",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "returning_blade",
+      "card": "attack_chain",
+      "values": { "move": "Ganon: returning blade", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_rush",
+      "card": "attack_chain",
+      "values": { "move": "Ganon: spin after rush", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "bellow_leap",
+      "card": "attack_chain",
+      "values": { "move": "Ganon: bellow then leap", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

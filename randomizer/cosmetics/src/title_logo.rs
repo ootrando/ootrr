@@ -235,6 +235,10 @@ pub fn splice(vz: &[u8], raw: &[u8]) -> Res<Option<Vec<u8>>> {
     Ok(Some(out))
 }
 
+pub fn repack(vz: &[u8], raw: &[u8]) -> Res<Vec<u8>> {
+    splice(vz, raw)?.map_or_else(|| compress(raw), Ok)
+}
+
 /// Names the logo can take in the Title archive, all as long as the game's name.
 const NEW_NAMES: [&str; 4] = ["Logo_USEU_0p", "Logo_USEU_0r", "Logo_USEU_0x", "Logo_USEU_0z"];
 
@@ -361,10 +365,7 @@ fn title_only(mod_root: &P, rf: &mut Romfs, p: &Patch, hash: Option<&[usize]>) -
         }
     }
     let mut notes: Vec<String> = Vec::new();
-    let tz: Vec<u8> = match splice(&rf.read(title)?, &tex)? {
-        Some(z) => z,
-        None => compress(&tex)?,
-    };
+    let tz: Vec<u8> = repack(&rf.read(title)?, &tex)?;
     let mb = |n: usize| n as f64 / 1_048_576.0;
     for (f, z) in std::iter::once((title.clone(), tz)).chain(layouts.iter().map(|(f, b)| Ok::<_, E>((f.clone(), compress(b)?))).collect::<Res<Vec<_>>>()?) {
         let o: PB = out(&f);
@@ -397,7 +398,7 @@ pub fn touched(p: &Patch) -> Vec<String> {
 }
 
 pub fn ours(raw: &[u8], p: &Patch) -> bool {
-    NEW_NAMES.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) || matches!(state(raw, p), Ok(State::Done)) || crate::hud_icon::drawn(raw)
+    NEW_NAMES.iter().any(|n| raw.windows(n.len()).any(|w| w == n.as_bytes())) || matches!(state(raw, p), Ok(State::Done)) || crate::hud_icon::drawn(raw) || crate::world_map_fog::drawn(raw)
 }
 
 pub fn conflicts(mod_root: &P, files: &[String], rf: &mut Romfs, p: &Patch) -> Vec<(String, String)> {
@@ -506,10 +507,7 @@ pub fn apply_with(mod_root: &P, romfs: &P, hash: Option<&[usize]>) -> Res<Vec<St
         if let Some(d) = out.parent() {
             fs::create_dir_all(d)?;
         }
-        let z: Vec<u8> = match splice(&rf.read(f)?, &raw)? {
-            Some(z) => z,
-            None => compress(&raw)?,
-        };
+        let z: Vec<u8> = repack(&rf.read(f)?, &raw)?;
         let mb = |n: usize| n as f64 / 1_048_576.0;
         notes.push(format!("Title logo: the Randomizer line is drawn under the logo in {f} ({:.1} MB)", mb(z.len())));
         fs::write(&out, z)?;

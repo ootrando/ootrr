@@ -8,6 +8,11 @@
   "properties": {
     "version": { "const": 1 },
     "kinds_from": { "type": "string", "minLength": 1 },
+    "spawn_only": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^Enemy_[A-Za-z0-9_]+$" },
+      "uniqueItems": true
+    },
     "weights": {
       "type": "object",
       "additionalProperties": false,

@@ -30,6 +30,9 @@ pub struct Opts {
     pub recipe: Option<PB>,
     pub base: Option<PB>,
     pub out: Option<PB>,
+    pub donor: Option<String>,
+    pub bone_maps: Vec<String>,
+    pub list_donors: bool,
     pub placements: Option<PB>,
     pub gates: bool,
     pub fireballs: bool,
@@ -110,6 +113,7 @@ impl Opts {
                 "--all" => o.all = true,
                 "--gates" => o.gates = true,
                 "--fireballs" => o.fireballs = true,
+                "--list-donors" => o.list_donors = true,
                 _ => {
                     let t: &String = rest.next_if(|n| !n.starts_with("--")).ok_or_else(|| format!("{x} takes a value"))?;
                     o.value(x, t)?;
@@ -138,6 +142,8 @@ impl Opts {
             "--recipe" => self.recipe = Some(PB::from(t)),
             "--base" => self.base = Some(PB::from(t)),
             "--out" => self.out = Some(PB::from(t)),
+            "--donor" => self.donor = Some(t.to_string()),
+            "--bone-map" => self.bone_maps.push(t.to_string()),
             "--placements" => self.placements = Some(PB::from(t)),
             "--target" => self.target = Some(t.parse::<usize>().ok().filter(|n| *n <= crate::reshuffle::MOST).ok_or_else(|| format!("{x} takes a whole number from 0 to {}, not {t}", crate::reshuffle::MOST))?),
             "--for" => self.who = Some(t.to_string()),

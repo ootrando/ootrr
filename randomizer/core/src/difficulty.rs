@@ -1,6 +1,7 @@
 pub mod ambush;
 pub mod banc_rails;
 pub mod boulders;
+pub mod darkness;
 pub mod fire_boulders;
 pub mod fireballs;
 pub mod gates;
@@ -31,7 +32,9 @@ pub mod ground;
 pub mod moving_ground;
 pub mod horde;
 pub mod fairy;
+pub mod enhance_enemies;
 pub mod fairy_cutscene;
+pub mod dead_hand_darkness;
 pub mod fast_redead;
 pub mod flows;
 pub use ootrr_game::elink;
@@ -40,6 +43,7 @@ pub mod fx;
 pub mod lottery;
 pub mod minibosses;
 pub mod minions;
+pub mod museum_presence;
 pub mod regen;
 pub mod respawn;
 pub mod saved_flags;
@@ -50,6 +54,7 @@ pub mod size_data;
 pub mod size_clone;
 pub mod size_place;
 pub mod size_shapes;
+pub mod size_spawn;
 pub mod target;
 pub mod timers;
 pub mod wake;
@@ -99,6 +104,7 @@ pub const TALON: &str = "harder_talon_cuccos";
 pub const FIREBALLS: &str = "fireball_storms";
 pub const EXTRA_HAZARDS: &str = "extra_hazards";
 pub const VOLVAGIA: &str = "volvagia_roams";
+pub const GOHMA_LASER: &str = "gohma_laser_poc";
 pub const MEGA_LIKE: &str = "mega_like_likes";
 pub const FUSES: &str = "random_fuses";
 pub const RANDOMIZER: &str = "enemy_randomizer";
@@ -110,6 +116,7 @@ pub const RANDOM_SIZES: &str = "random_enemy_sizes";
 pub const SIZES_NOTE: &str = "Enemies come in five sizes from tiny to giant: smaller ones are faster and weaker, bigger ones slower and tougher, and each size only appears where it has room.";
 pub const ONE_HIT: &str = "one_hit_bosses";
 pub const INVISIBLE: &str = "invisible_enemies";
+pub const EXTRA_DARKNESS: &str = "extra_darkness";
 
 pub const HEALTH_NUM: u16 = 110;
 pub const DAMAGE_NUM: u16 = 111;
@@ -140,6 +147,7 @@ pub const TALON_NUM: u16 = 155;
 pub const FIREBALLS_NUM: u16 = 140;
 pub const EXTRA_HAZARDS_NUM: u16 = 159;
 pub const VOLVAGIA_NUM: u16 = 143;
+pub const GOHMA_LASER_NUM: u16 = 790;
 pub const MEGA_LIKE_NUM: u16 = 144;
 pub const FUSES_NUM: u16 = 151;
 pub const RANDOMIZER_NUM: u16 = 150;
@@ -150,6 +158,7 @@ pub const SIZES_HEALTH_NUM: u16 = 146;
 pub const RANDOM_SIZES_NUM: u16 = 621;
 pub const ONE_HIT_NUM: u16 = 214;
 pub const INVISIBLE_NUM: u16 = 603;
+pub const EXTRA_DARKNESS_NUM: u16 = 775;
 
 pub const NORMAL: i64 = 100;
 pub const STAT_RANGE: (i64, i64) = (50, 500);
@@ -162,6 +171,7 @@ pub const MORE_RANGE: (i64, i64) = (100, 1000);
 pub const MORE_STEP: i64 = 50;
 pub const EXTRA_HAZARDS_RANGE: (i64, i64) = (0, 100);
 pub const EXTRA_HAZARDS_STEP: i64 = 10;
+pub const DARKNESS_RANGE: (i64, i64) = (0, 10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Regate {
@@ -210,13 +220,15 @@ pub struct Opts {
     pub mido_gone: bool,
     pub entrances: gates::Shuffle,
     pub timers: i64,
+    pub extra_darkness: i64,
     pub insanity: crate::slice::support::Mode,
     pub regates: BM<String, Regate>,
+    pub enhance_enemies: enhance_enemies::Opts,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
-        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, extra_hazards: 0, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() }
+        Opts { health: NORMAL, damage: NORMAL, hurt: hurt::Hurt::Normal, speed: NORMAL, no_hearts: false, no_fairies: false, no_ammo: false, lose_heart: false, no_bottles: false, no_target: false, no_dupes: false, extra: 0, respawn: false, minibosses: false, regen: false, minions: false, fairy_helps: false, backup: false, gates: false, encounters: false, cucco: false, bowling: false, talon: false, extra_hazards: 0, spawn_combo: false, mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: false, random_sizes: false, one_hit: false, invisible: invisible::Mode::Default, fuses: false, mega_like: false, forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, extra_darkness: 0, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts::default() }
     }
 }
 
@@ -257,7 +269,7 @@ impl Opts {
     }
 
     pub fn any(&self) -> bool {
-        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.extra_hazards > 0 || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.timers != NORMAL || self.gates() || self.random_sizes
+        self.packs() || self.no_fairies || self.lose_heart || self.no_bottles || self.no_dupes || self.extra > 0 || self.respawn || self.minibosses || self.regen || self.minions || self.fairy_helps || self.backup || self.encounters || self.cucco || self.bowling || self.talon || self.extra_hazards > 0 || self.spawn_combo || self.mix.on() || self.fuses || self.mega_like || self.timers != NORMAL || self.extra_darkness > 0 || self.gates() || self.random_sizes || self.enhance_enemies.any()
     }
 
     pub fn sizes(&self) -> Res<Option<&'static size_data::SizeTable>> {
@@ -289,6 +301,9 @@ impl Opts {
         }
         if self.regen {
             out.push("Enemies and bosses you leave alone heal. About 15 seconds after the last hit they get back one point of health every 5 seconds, up to their usual health.".to_string());
+        }
+        if let Some(n) = self.enhance_enemies.note() {
+            out.push(n);
         }
         if self.backup {
             out.push(backup::NOTE.to_string());
@@ -352,6 +367,9 @@ impl Opts {
         }
         if self.timers != NORMAL {
             out.push(timers::NOTE.to_string());
+        }
+        if self.extra_darkness > 0 {
+            out.push(darkness::note(self.extra_darkness));
         }
         if self.spawn_combo {
             out.push(spawn::NOTE.to_string());
@@ -471,7 +489,7 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
             false
         })
     };
-    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), extra_hazards, spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, insanity: crate::slice::support::Mode::Off, regates: BM::new() };
+    let o: Opts = Opts { health, damage, hurt, speed, no_hearts: flag(NO_HEARTS), no_fairies: flag(NO_FAIRIES), no_ammo: flag(NO_AMMO), lose_heart: flag(LOSE_HEART), no_bottles: flag(NO_BOTTLES), no_target: flag(NO_TARGET), no_dupes: flag(NO_DUPES), extra: 0, respawn: flag(RESPAWN), minibosses: flag(MINIBOSSES), regen: flag(REGEN), minions: flag(MINIONS), fairy_helps: flag(FAIRY_HELPS), backup: flag(BACKUP), gates: flag(GATES), encounters: false, cucco: flag(CUCCO), bowling: flag(BOWLING), talon: flag(TALON), extra_hazards, spawn_combo: flag(SPAWN_COMBO), mix: swap_mix::Mix::Vanilla, groups: None, minibosses_anywhere: flag(MINIBOSSES_ANYWHERE), random_sizes: flag(RANDOM_SIZES), one_hit: flag(ONE_HIT), invisible: invisible::Mode::Default, fuses: flag(FUSES), mega_like: flag(MEGA_LIKE), forest_open: false, market_open: false, shops: false, mido_gone: false, entrances: gates::Shuffle::Off, timers: NORMAL, extra_darkness: 0, insanity: crate::slice::support::Mode::Off, regates: BM::new(), enhance_enemies: enhance_enemies::Opts { enabled: flag(enhance_enemies::SETTING) } };
     let forest_open: bool = chosen(s.text(FOREST), bad).map(|t| t == "open").unwrap_or(true);
     let market_open: bool = s.text(crate::start_age::SETTING).map(|t| t == "adult").unwrap_or(false) && s.text(crate::door_gate::SETTING).map(|t| t != crate::door_gate::OPEN).unwrap_or(false) && s.flag(crate::enemy_souls::SETTING).unwrap_or(false);
     let entrances: gates::Shuffle = chosen(s.text(ENTRANCES), bad).map(|t| gates::Shuffle::from_setting(t)).unwrap_or(gates::Shuffle::Wide);
@@ -488,9 +506,20 @@ pub fn read(s: &Settings, bad: &mut Vec<String>) -> Opts {
         }
     };
     let timers: i64 = chosen(s.text(timers::SETTING), bad).and_then(timers::percent).unwrap_or(NORMAL);
+    let extra_darkness: i64 = match s.int(EXTRA_DARKNESS) {
+        Ok(v) if (DARKNESS_RANGE.0..=DARKNESS_RANGE.1).contains(&v) => v,
+        Ok(v) => {
+            bad.push(format!("{EXTRA_DARKNESS} is {v}, which is outside {} to {}", DARKNESS_RANGE.0, DARKNESS_RANGE.1));
+            0
+        }
+        Err(e) => {
+            bad.push(e.to_string());
+            0
+        }
+    };
     let insanity: crate::slice::support::Mode = crate::enemy_insanity::plan::read(s, bad);
     let invisible: invisible::Mode = chosen(s.text(INVISIBLE), bad).map(invisible::Mode::from_setting).unwrap_or_default();
-    Opts { extra, mix, groups, timers, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, invisible, ..o }
+    Opts { extra, mix, groups, timers, extra_darkness, encounters: extra > 0, forest_open, market_open, mido_gone, entrances, shops, insanity, invisible, ..o }
 
 }
 
@@ -803,6 +832,12 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     if o.timers != NORMAL {
         step(rf, &mut outs, have, |rf, have| timers::stage(rf, have, o.timers))?;
     }
+    let mut dark_joints: Vec<(String, enemy_data::Age, [f64; 3], u32)> = Vec::new();
+    if o.extra_darkness > 0 {
+        let mut dn: Vec<String> = Vec::new();
+        step(rf, &mut outs, have, |rf, have| darkness::stage_with_joints(rf, have, seed, o.extra_darkness, &mut dn, &mut dark_joints))?;
+        notes.extend(dn);
+    }
     if o.spawn_combo {
         step(rf, &mut outs, have, spawn::stage)?;
     }
@@ -845,7 +880,7 @@ pub fn stage_planned_mode(rf: &mut Romfs, o: &Opts, have: Have, seed: &str, plan
     let mut puts: Vec<enemy_write::Put> = Vec::new();
     if o.extra > 0 || (!gl.is_empty() && (o.mix.on() || !plando.is_empty())) {
         let base: Vec<enemy_plan::Pick> = picked.iter().chain(gate.iter()).cloned().collect();
-        let ex: enemy_plan::Extras = enemy_plan::extras_with(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base)?;
+        let ex: enemy_plan::Extras = enemy_plan::extras_with_joints(seed, o.mix, o.extra, enemy_data::data()?, o.groups.as_deref(), &base, &dark_joints)?;
         notes.extend(ex.note());
         notes.extend(ex.warn);
         adds = ex.adds;
@@ -2054,7 +2089,7 @@ mod tests {
         let vanilla_emits = |n: &str| -> usize { crate::ainb::Ainb::parse(&sarc::get(&vanilla, n).unwrap().data).unwrap().find_els(fx::EMIT).len() };
         for name in ["AI/Enemy_Stalfos.utility.root.ainb", "AI/EnemyBase.utility.root.ainb"] {
             let caller: crate::ainb::Ainb = crate::ainb::Ainb::parse(&sarc::get(&shared, name).unwrap().data).unwrap();
-            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (4, 1, 1, 4), "{name} carries regen, fairy and backup, each with its flash");
+            assert_eq!((caller.find_els(regen::HEAL).len(), caller.find_els(fairy::CLEAR).len(), caller.find_els(backup::REQUEST).len(), caller.find_els(fx::EMIT).len() - vanilla_emits(name)), (10, 1, 1, 11), "{name} carries regen, fairy and backup, each with its flash");
             assert!(crate::ainb::audit(&caller).is_empty());
         }
         assert_eq!(outs.iter().filter(|x| x.path == "Pack/Actor/Enemy_Stalfos.pack.zs").count(), 1);
@@ -2971,7 +3006,7 @@ mod tests {
         let mut clone_outs: Vec<Out> = Vec::new();
         clone_outs.extend(crate::custom_enemies::darklink::stage(&mut rf, &have_outs, &rst).unwrap().outs);
         clone_outs.extend(crate::custom_enemies::gerudo::stage(&mut rf, &have_outs, &rst).unwrap().outs);
-        clone_outs.extend(crate::custom_enemies::tektites::stage_with(&mut rf, &have_outs, &rst, &crate::custom_enemies::knuckles::copies(), crate::custom_enemies::knuckles::base_of, crate::custom_enemies::knuckles::build).unwrap().outs);
+        clone_outs.extend(crate::custom_enemies::knuckles::stage(&mut rf, &have_outs, &rst, &crate::custom_enemies::knuckles::copies(), false).unwrap().outs);
         clone_outs.extend(crate::custom_enemies::middle_boss_lizalfos::stage(&mut rf, &have_outs, &rst).unwrap().outs);
         clone_outs.extend(crate::custom_enemies::moblin_spear::stage(&mut rf, &have_outs, &rst).unwrap().outs);
         clone_outs.extend(crate::custom_enemies::poe::stage(&mut rf, &have_outs, &rst, &["Enemy_C_PoeFire", "Enemy_C_PoeGreen", "Enemy_C_PoeBlue", "Enemy_C_PoeRed", "Enemy_C_PoeBig"]).unwrap().outs);

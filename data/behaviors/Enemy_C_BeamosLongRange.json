@@ -1,0 +1,33 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BeamosLongRange",
+  "base": "Enemy_Beamos",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "sight",
+      "card": "sight_cone",
+      "values": {
+        "discover_range": 14.0,
+        "discover_angle": 60.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "statue",
+      "card": "beamos_statue_sleep",
+      "values": {
+        "statue_key": "OotrrBeamosStatue",
+        "woken_key": "OotrrBeamosWoken",
+        "wake_x": 99.25,
+        "wake_y": 103.94,
+        "wake_z": -34.0,
+        "wake_radius": 5.5,
+        "sleep_as": "Sleep_St",
+        "cct_move_state": 2,
+        "rb_motion_type": 0,
+        "wake_on_damage": true
+      }
+    }
+  ]
+}

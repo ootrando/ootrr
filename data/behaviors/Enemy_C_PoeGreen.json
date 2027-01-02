@@ -1,0 +1,47 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_PoeGreen",
+  "base": "Enemy_Poe_Amy",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "vert_close_min": -30.0,
+        "vert_min": -30.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room",
+      "card": "ignore_dungeon_room_check",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "wake",
+      "card": "poe_wake_unlinked",
+      "values": {
+        "mode": "anchor_gate",
+        "anchor_name": "PoeSistersMoveToAnchor",
+        "boot_plug": "IsBoot",
+        "wake_verb": 4,
+        "rewrite_getup_to_verb": -1,
+        "event_performer_common": false
+      }
+    }
+  ]
+}

@@ -12,6 +12,7 @@ use crate::enemy_rando::data as ed;
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::multi_node;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place::sync_load_groups;
 
 pub const SEED: &str = "ootrr gate scene";
 const MAX_TILT_DEG: f32 = 6.0;
@@ -320,7 +321,10 @@ fn join(ys: &mut Byml, plan: &Plan, lock: &Scene, other: &Scene) -> Res<(Vec<u64
     refs.extend(other.refs.iter().cloned());
     let foes: Vec<&str> = plan.guards.iter().chain(plan.hands.iter()).map(String::as_str).collect();
     let bars: Vec<&str> = plan.counters.iter().map(|c| c.1.as_str()).collect();
-    Ok((hashes_of(refs, &foes)?, hashes_of(refs, &bars)?))
+    let out: (Vec<u64>, Vec<u64>) = (hashes_of(refs, &foes)?, hashes_of(refs, &bars)?);
+    let all: Vec<u64> = plan_hashes(ys, plan);
+    sync_load_groups(ys, &all);
+    Ok(out)
 }
 
 pub fn place_gate(ys: &mut Byml, yd: &Byml, raws: &[&[u8]], g: &Gate, found: &Found, plan: &Plan) -> Res<(Scene, Scene)> {
@@ -469,9 +473,12 @@ pub fn reveal_chest(a: &mut Ainb, s: &Scene, open: Signal, prior: &[(usize, u16)
 mod tests {
     use super::*;
     use crate::ainb::{audit, Input};
-    use crate::gates::build::GRAPH;
+    use crate::gates::build::{makes, stage, table, GRAPH, SHARED};
+    use crate::gates::locks::enemies::{place, resolve};
     use crate::gerudo_card::bool_node;
+    use crate::pot_slice::twin::place::assert_aigroup_load_groups;
     use crate::romfs::Romfs;
+    use crate::staging::Out;
 
     const ZR_CHEST: u64 = 8838426083116998768;
     const ZR_MAP: &str = "ZoraRiver_Child";
@@ -684,6 +691,62 @@ mod tests {
         let mut again_d: Byml = Byml::parse(&raw_d).unwrap();
         assert!(take_chest(&mut again, &mut again_d, ZR_CHEST).unwrap());
         assert!(!take_chest(&mut again, &mut again_d, ZR_CHEST).unwrap());
+    }
+
+    fn assert_gate_loads_as_one(g: &Gate) {
+        let mut y: Byml = empty();
+        for k in SHARED {
+            y.root.set(k, Node::Arr(Vec::new()));
+        }
+        let mut yd: Byml = empty();
+        let found: Found = resolve(&y, &mut yd, &[], g).unwrap().unwrap();
+        let plan: Plan = place(&mut y, &[], g, &found).unwrap();
+        match g.target.chest() {
+            Some(h) => {
+                list(&mut yd, "Actors").unwrap().push(actor("Obj_TBox_A_01", h, g.spot, euler(0.0, 0.0)));
+                place_chest_gate(&mut y, &mut yd, &[], g.id, &found, &plan, h, g.cameras).unwrap();
+            }
+            None => {
+                place_gate(&mut y, &yd, &[], g, &found, &plan).unwrap();
+            }
+        }
+        println!("gate {}: {} actors in its logic group", g.id, plan_hashes(&y, &plan).len());
+        assert_aigroup_load_groups(&y);
+        for k in SHARED {
+            let sizes: Vec<usize> = y.root.get(k).unwrap().as_arr().unwrap().iter().map(|l| l.as_arr().unwrap().len()).collect();
+            assert_eq!(sizes, vec![plan_hashes(&y, &plan).len()], "gate {}: {k}", g.id);
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_wall_gate_scenes_load_with_their_guards() {
+        let mine: Vec<&Gate> = table().unwrap().iter().filter(|g| makes(g) && g.target.chest().is_none()).collect();
+        assert!(!mine.is_empty());
+        mine.into_iter().for_each(assert_gate_loads_as_one);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_chest_gate_scenes_and_chest_load_with_their_guards() {
+        let mine: Vec<&Gate> = table().unwrap().iter().filter(|g| makes(g) && g.target.chest().is_some()).collect();
+        assert!(!mine.is_empty());
+        mine.into_iter().for_each(assert_gate_loads_as_one);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_game_maps_load_every_gate_as_one() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_TESTS=difficulty and OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let outs: Vec<Out> = stage(&mut rf, &|_| None, table().unwrap()).unwrap();
+        let maps: Vec<&Out> = outs.iter().filter(|o| o.path.ends_with("_Static.bcett.byml.zs")).collect();
+        assert!(!maps.is_empty());
+        for o in maps {
+            let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            println!("{}", o.path);
+            assert_aigroup_load_groups(&y);
+        }
     }
 
     fn multi_of(a: &Ainb, i: usize) -> Vec<(usize, u16)> {

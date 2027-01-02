@@ -80,7 +80,7 @@
         "means": { "enum": ["yes", "no"] }
       }
     },
-    "unit": { "enum": ["rad", "deg", "rad/s", "deg/s", "m", "m/s", "frames", "percent", "ratio", "text"] },
+    "unit": { "enum": ["rad", "deg", "rad/s", "deg/s", "m", "m/s", "frames", "percent", "ratio", "text", "none"] },
     "seen": {
       "type": "object",
       "additionalProperties": false,

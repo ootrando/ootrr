@@ -12,7 +12,13 @@ use crate::romfs::Romfs as Rf;
 use crate::staging::Out as Ot;
 
 pub const AREA: &str = "StalchildAutoPlacementArea";
-const KINDS: [(&str, &str); 4] = [(AREA, "Stalchild"), (crate::custom_enemies::mad_scrub::LEAF, "Mad_Scrub"), ("GuaySpawnPosAnchor", "Guay"), ("GuayBossSpawnPosAnchor", "Guay")];
+const KINDS: [(&str, &str); 5] = [
+    (AREA, "Stalchild"),
+    (crate::custom_enemies::mad_scrub::LEAF, "Mad_Scrub"),
+    ("GuaySpawnPosAnchor", "Guay"),
+    ("GuayBossSpawnPosAnchor", "Guay"),
+    ("TombstoneDropManagementActor", "Poe"),
+];
 
 fn kind_of(a: &Nd) -> Option<&'static str> {
     KINDS.iter().map(|k| k.0).find(|k| a.get("Gyaml").and_then(Nd::as_str) == Some(*k))
@@ -66,7 +72,7 @@ pub fn stage(rf: &mut Rf, have: Hv, mode: Mode) -> Res<(Vec<Ot>, Tally)> {
 }
 
 pub fn note(t: &Tally) -> String {
-    format!("Enemy souls: {} Stalchild night areas, Mad Scrub leaves and Guay flock spots wait for their soul in {} map files.", t.plain + t.exp, t.files)
+    format!("Enemy souls: {} Stalchild night areas, Mad Scrub leaves, Guay flock spots and gravestone Poe spawners wait for their soul in {} map files.", t.plain + t.exp, t.files)
 }
 
 #[cfg(test)]
@@ -143,11 +149,12 @@ mod tests {
         };
         let s: Tree<(&str, u64), Vec<String>> = spots(&mut rf, &none).unwrap();
         let pairs: usize = s.values().map(|f| f.len()).sum();
-        let want: [(&str, usize, &str); 4] = [
+        let want: [(&str, usize, &str); 5] = [
             (AREA, 44, "Ootrr_EnemySoul_Stalchild"),
             ("Enemy_Scrub_Mad_Leaf", 24, "Ootrr_EnemySoul_Mad_Scrub"),
             ("GuaySpawnPosAnchor", 70, "Ootrr_EnemySoul_Guay"),
             ("GuayBossSpawnPosAnchor", 5, "Ootrr_EnemySoul_Guay"),
+            ("TombstoneDropManagementActor", 2, "Ootrr_EnemySoul_Poe"),
         ];
         for (k, n, _) in want {
             let per: Tree<&String, usize> = s.iter().filter(|x| x.0 .0 == k).flat_map(|x| x.1.iter()).fold(Tree::new(), |mut m, f| {
@@ -227,6 +234,26 @@ mod tests {
             }
             println!("LEAVES {mode:?}: {n} leaves wait with their scrub");
             assert_eq!(n, 24, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn bug_graveyard_tombstone_poe_spawner_waits_for_poe_soul_or_region_soul() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let cases: [(&str, u64); 2] = [
+            ("Banc/Graveyard/Graveyard_Child_Static.bcett.byml.zs", 0xe0f376c574c98884),
+            ("Banc/Graveyard/Graveyard_Adult_Static.bcett.byml.zs", 0xf5eecde598443836),
+        ];
+        for (mode, want_flag) in [(Mode::Enemies, "Ootrr_EnemySoul_Poe"), (Mode::Regional, "Ootrr_EnemySoul_Region_Grave")] {
+            let (outs, _): (Vec<Ot>, Tally) = stage(&mut rf, &none, mode).unwrap();
+            for (file, hash) in cases {
+                let all: Vec<Nd> = acts(&mut rf, &outs, file);
+                let spawner: &Nd = all.iter().find(|a| hof(a) == Some(hash)).unwrap();
+                assert_eq!(spawner.get("Gyaml").and_then(Nd::as_str), Some("TombstoneDropManagementActor"));
+                assert_eq!(spawner.get(KEY), Some(&presence(want_flag)), "{mode:?} {file}");
+            }
         }
     }
 }

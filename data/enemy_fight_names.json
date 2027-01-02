@@ -5,7 +5,7 @@
   "actions": {
     "BasicAttack": {
       "name": "Attack",
-      "says": "His normal attack",
+      "says": "Standard melee attack",
       "verb": 112,
       "verb_sure": "read",
       "group": "fight",
@@ -13,21 +13,21 @@
     },
     "Turn": {
       "name": "Turn to Link",
-      "says": "Turn on the spot until he faces Link",
+      "says": "Turn in place to face Link",
       "verb": 22,
       "verb_sure": "read",
       "group": "fight",
       "sure": "seen"
     },
     "Turn:Quick": {
-      "name": "Turn to Link, fast",
-      "says": "The same turn, with a quicker start",
+      "name": "Quick turn to Link",
+      "says": "Turn faster in place to face Link",
       "group": "fight",
       "sure": "guess"
     },
     "Run": {
       "name": "Run to Link",
-      "says": "Run until he is close",
+      "says": "Sprint toward Link until within stop distance",
       "verb": 4,
       "verb_sure": "read",
       "group": "fight",
@@ -35,7 +35,7 @@
     },
     "Walk": {
       "name": "Walk to Link",
-      "says": "Walk until he is close",
+      "says": "Walk toward Link until within stop distance",
       "verb": 1,
       "verb_sure": "read",
       "group": "fight",
@@ -43,7 +43,7 @@
     },
     "WalkBackwards": {
       "name": "Back away",
-      "says": "Walk backwards, still facing Link",
+      "says": "Walk backward while facing Link",
       "verb": 2,
       "verb_sure": "guess",
       "group": "fight",
@@ -51,7 +51,7 @@
     },
     "Strafe": {
       "name": "Circle Link",
-      "says": "Walk sideways, still facing Link",
+      "says": "Strafe sideways while facing Link",
       "verb": 3,
       "verb_sure": "read",
       "group": "fight",
@@ -59,7 +59,7 @@
     },
     "Search": {
       "name": "Look around",
-      "says": "Look around on the spot, without turning",
+      "says": "Look around in place without turning",
       "verb": 73,
       "verb_sure": "guess",
       "group": "fight",
@@ -67,15 +67,15 @@
     },
     "Wait": {
       "name": "Stand still",
-      "says": "Stand and do nothing",
+      "says": "Hold position and idle",
       "verb": 40,
       "verb_sure": "read",
       "group": "fight",
       "sure": "guess"
     },
     "ForceReturnHome": {
-      "name": "Go home",
-      "says": "Return to where he was placed",
+      "name": "Return home",
+      "says": "Return to spawn point",
       "group": "system",
       "sure": "guess"
     },
@@ -152,9 +152,9 @@
     }
   },
   "action_groups": {
-    "fight": "Offered as cards",
-    "reaction": "Not offered: the game starts these when he is hit",
-    "system": "Not offered: the game's own housekeeping"
+    "fight": "Available as cards",
+    "reaction": "Not offered: triggered automatically when hit",
+    "system": "Not offered: internal engine housekeeping"
   },
   "action_calls": [
     "ExecuteBSAInvokeActionVerbWithArgs",
@@ -163,7 +163,7 @@
   "questions": {
     "in_front": {
       "name": "Is Link in front?",
-      "says": "Link is within {Range}° of the way he faces",
+      "says": "True when Link is within {Range}° of facing direction",
       "node": "SelectorRangeAntiChattering",
       "reads": "QueryCalcSubsTwoVecAngleXZ",
       "classes": [
@@ -181,7 +181,7 @@
           "sure": "seen"
         },
         "ConsiderWeaponRange": {
-          "name": "Count his weapon's reach",
+          "name": "Include weapon reach",
           "unit": "",
           "sure": "guess"
         }
@@ -190,7 +190,7 @@
     },
     "may_attack": {
       "name": "Can attack?",
-      "says": "The game has not told him to hold back",
+      "says": "True when attack permission is allowed",
       "node": "BoolSelector",
       "reads": "QueryTargetGetTargetInfoActor.isForbidAttackPermission",
       "classes": [
@@ -205,7 +205,7 @@
     },
     "attack_worked": {
       "name": "Is Link downed?",
-      "says": "Link is in a state numbered 37; the enemy then plays his 'AttackSuccess' animation",
+      "says": "Link is in state 37; triggers the AttackSuccess animation",
       "node": "BoolSelector",
       "reads": "QueryIsTargetHaveActionVerbAttribute (ActionVerbAttr 37)",
       "classes": [
@@ -220,7 +220,7 @@
     },
     "aim_side": {
       "name": "Which side is Link on?",
-      "says": "Left, right or straight ahead of the way he faced at the start",
+      "says": "Left, right, or straight ahead relative to starting facing",
       "node": "SelectorMathLessOrEqualF32, two in a row",
       "reads": "QueryMathMulF32 (Link's sideways offset)",
       "classes": [
@@ -280,7 +280,7 @@
     },
     "OneShotShooterShoot": {
       "name": "Shoot projectile",
-      "says": "Lets go of what he throws or shoots: a rock, a nut, the club's shockwave",
+      "says": "Fires or throws the projectile (rock, Deku Nut, shockwave)",
       "sure": "read"
     },
     "OneShotGenericRequestCameraShake": {
@@ -321,6 +321,33 @@
         "BasicAttack": {
           "name": "Swing the club",
           "says": "One swing at Link, with a shockwave"
+        }
+      }
+    },
+    "Enemy_Dinolfos": {
+      "name": "Dinolfos",
+      "actions": {
+        "BasicAttack": {
+          "name": "Sword slash",
+          "says": "A sword slash at Link"
+        }
+      }
+    },
+    "Enemy_TorchSlug": {
+      "name": "Torch Slug",
+      "actions": {
+        "BasicAttack": {
+          "name": "Charge",
+          "says": "A fiery lunge at Link"
+        }
+      }
+    },
+    "Enemy_ShellBlade": {
+      "name": "Shell Blade",
+      "actions": {
+        "BasicAttack": {
+          "name": "Bite",
+          "says": "A lunging snap at Link"
         }
       }
     }

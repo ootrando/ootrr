@@ -17,6 +17,11 @@ pub const PREFIX: &str = "OOTRR_PickTier";
 const DATA: &str = "GameDataActor";
 const ASK: &str = "EventQueryIsGameDataString64";
 const SET_TEXT: &str = "EventTriggerSetGameDataString64";
+pub(crate) const SET_BOOL: &str = "EventTriggerSetGameDataBool";
+const SET_INT: &str = "EventTriggerSetGameDataInt";
+const MP_MAX: &str = "PlayerStatus.MPMax";
+const MP_NOW: &str = "PlayerStatus.MP";
+const SINGLE_MP: i32 = 240;
 const ARG: &str = "ActorName";
 const WAITER: &str = "EventSystemActor";
 const WAIT: &str = "EventWait";
@@ -131,6 +136,18 @@ fn settle(f: &mut Flow, next: u16) -> Res<u16> {
     f.push_as(PREFIX, Kind::Action { next, actor: wa, act: wx, params: Some(c) })
 }
 
+pub(crate) fn forget(f: &mut Flow, prefix: &str, flag: &str, next: u16) -> Res<u16> {
+    let (a, x): (u16, u16) = crate::start_state::slot(f, DATA, SET_BOOL)?;
+    let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Bool(0)), ("GameDataName".to_string(), Val::Str(flag.to_string()))] };
+    f.push_as(prefix, Kind::Action { next, actor: a, act: x, params: Some(c) })
+}
+
+fn set_int(f: &mut Flow, flag: &str, value: i32, next: u16) -> Res<u16> {
+    let (a, x): (u16, u16) = crate::start_state::slot(f, DATA, SET_INT)?;
+    let c: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Int(value)), ("GameDataName".to_string(), Val::Str(flag.to_string()))] };
+    f.push_as(PREFIX, Kind::Action { next, actor: a, act: x, params: Some(c) })
+}
+
 fn ask(f: &mut Flow, value: &str, hit: u16, miss: u16) -> Res<u16> {
     let (a, q): (u16, u16) = crate::progressive::ensure(f, DATA, ASK)?;
     let c: Cont = Cont { items: vec![("GameDataName".to_string(), Val::Str(NAME.to_string())), ("Index".to_string(), Val::Int(-1)), ("Value".to_string(), Val::Str(value.to_string()))] };
@@ -149,6 +166,14 @@ fn path(f: &mut Flow, t: &Tail, family: &str, picked: usize, given: usize) -> Re
     let mut next: u16 = t.then;
     // An Ocarina is added like Saria's gift and equipped, or the D-pad cannot play it.
     let ocarina: bool = crate::ocarina_hold::OCARINAS.contains(&ts[given]);
+    if picked > given && !ocarina {
+        if family == "Magic" && given == 0 {
+            next = set_int(f, MP_NOW, SINGLE_MP, next)?;
+            next = set_int(f, MP_MAX, SINGLE_MP, next)?;
+        }
+        next = forget(f, PREFIX, &format!("IsGet.{}", owners(family)?[picked]), next)?;
+        next = settle(f, next)?;
+    }
     if ocarina {
         next = crate::ocarina_hold::after(f, ts[given], next)?;
     } else if picked != given {
@@ -301,7 +326,12 @@ mod tests {
                         Some(Val::Int(n)) => n.to_string(),
                         _ => String::new(),
                     };
-                    out.push(format!("{what} {actor_name} {num}").trim().to_string());
+                    let flag: String = match params.as_ref().map(|c| (c.get("GameDataName"), c.get("Value"))) {
+                        Some((Some(Val::Str(s)), Some(Val::Bool(b)))) if what == SET_BOOL => format!("{s} {}", *b != 0),
+                        Some((Some(Val::Str(s)), Some(Val::Int(v)))) if what == SET_INT => format!("{s} {v}"),
+                        _ => String::new(),
+                    };
+                    out.push(format!("{what} {actor_name}{flag} {num}").trim().to_string());
                     *next
                 }
                 Kind::Sub { next, flow, entry, .. } => {
@@ -379,6 +409,57 @@ mod tests {
                 assert_eq!(w[at + 1], WAIT, "{w:?}");
                 assert_eq!(w[add], SET_TEXT, "the Ocarina is not equipped: {w:?}");
             }
+        }
+    }
+
+    #[test]
+    fn bug_higher_tier_pickup_clears_unowned_higher_is_get_flag() {
+        let Some(root) = dump() else { return };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let flags: crate::flags::FlagList = crate::flags_build::load(&mut rf).unwrap();
+        assert_eq!(flags.find(MP_MAX).map(|x| x.ty.as_str()), Some("Int"));
+        assert_eq!(flags.find(MP_NOW).map(|x| x.ty.as_str()), Some("Int"));
+        for (flow, i, name) in GETS {
+            let raw: Vec<u8> = rf.read_zs(&format!("Event/EventFlow/{flow}.bfevfl.zs")).unwrap();
+            let mut cleared: usize = 0;
+            for (family, ts) in crate::progressive::FAMILIES.iter().filter(|(f, _)| *f != "Ocarina") {
+                let fams: BS<&str> = [*family].into_iter().collect();
+                let mut b: Bf = Bf::parse(&raw).unwrap();
+                assert!(patch(flow_mut(&mut b, flow).unwrap(), i, name, &fams).unwrap());
+                let b: Bf = Bf::parse(&b.write().unwrap()).unwrap();
+                let f: &Flow = b.flows.iter().find(|x| x.name == flow).unwrap();
+                assert!(crate::dungeon_credit::sound(f).is_empty(), "{flow} {family} {:?}", crate::dungeon_credit::sound(f));
+                let os: &[&str] = owners(family).unwrap();
+                for picked in (0..ts.len()).filter(|&p| crate::slice::key_spots::pick(ts[p]).is_some()) {
+                    let flag: String = format!("IsGet.{}", os[picked]);
+                    assert_eq!(flags.find(&flag).map(|x| x.ty.as_str()), Some("Bool"), "{family} {flag}");
+                    for given in 0..ts.len() {
+                        let w: Vec<String> = walk(f, entry_of(f, family, picked), &os[..given]);
+                        let case: String = format!("{flow} {family} picked {picked} given {given} {w:?}");
+                        assert_eq!(w.first(), Some(&format!("{ADD} {} 1", ts[given])), "{case}");
+                        let clears: Vec<&String> = w.iter().filter(|s| s.starts_with(&format!("{SET_BOOL} IsGet."))).collect();
+                        let mp_sets: Vec<&String> = w.iter().filter(|s| s.starts_with(SET_INT)).collect();
+                        if picked <= given {
+                            assert!(clears.is_empty(), "{case}");
+                            assert!(mp_sets.is_empty(), "{case}");
+                            continue;
+                        }
+                        let own: usize = w.iter().position(|s| s == ADD_OWN).unwrap();
+                        let want: [String; 5] = [WAIT.to_string(), format!("{ADD} {} -1", ts[picked]), format!("{ADD} {} 1", ts[given]), WAIT.to_string(), format!("{SET_BOOL} {flag} false")];
+                        assert_eq!(w.get(own + 1..own + 6), Some(want.as_slice()), "{case}");
+                        if *family == "Magic" && given == 0 {
+                            let mp_want: [String; 2] = [format!("{SET_INT} {MP_MAX} {SINGLE_MP}"), format!("{SET_INT} {MP_NOW} {SINGLE_MP}")];
+                            assert_eq!(w.get(own + 6..own + 8), Some(mp_want.as_slice()), "{case}");
+                            assert_eq!(mp_sets.len(), 2, "{case}");
+                        } else {
+                            assert!(mp_sets.is_empty(), "{case}");
+                        }
+                        assert_eq!(clears.len(), 1, "{case}");
+                        cleared += 1;
+                    }
+                }
+            }
+            assert_eq!(cleared, 21, "{flow}");
         }
     }
 

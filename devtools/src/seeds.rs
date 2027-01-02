@@ -156,7 +156,7 @@ impl Chosen {
             *pool.entry(shown(&p.w.items.names[i])).or_default() += 1;
         }
         let pool: Vec<Json> = pool.iter().map(|(k, n)| Json::Arr(vec![(*k).into(), Json::Int(*n as i64)])).collect();
-        let ctx: Ctx = Ctx { chus: p.p.chus, owned: p.p.start.owned.clone() };
+        let ctx: Ctx = Ctx { chus: p.p.chus, owned: p.p.start.owned.clone(), sight: p.p.qol.enemy_health_bars.key() };
         let homes: BM<&str, &str> = homes(&p);
         let big = |k: &str, v: &str| d.item(unshown(v)).or_else(|| d.item(v)).is_some_and(|i| major(i, &spot(d, &homes, k), &ctx));
         let majors: BS<&str> = self.items.iter().filter(|(k, v)| big(k, v)).map(|(k, _)| plain(k)).collect();

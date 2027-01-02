@@ -1,0 +1,109 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Stalchild_Big",
+  "base": "Enemy_Stalchild_Big",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "handed_swings",
+      "card": "handed_swings",
+      "values": {
+        "command": "BasicAttack",
+        "left_angle": -10.0,
+        "right_angle": 10.0,
+        "mirror_spawn_chance": 50,
+        "upper_postures": 5
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "pack_turn_taking",
+      "card": "attack_permission_limit",
+      "values": {
+        "limit": 1
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "claw_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 20,
+        "at": 6,
+        "hold": 32,
+        "mode": "sway",
+        "react_as": "SmallDamage",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "back_walk",
+      "card": "back_walk",
+      "values": {
+        "frames": 75,
+        "speed": 1.6,
+        "rate": 0.85,
+        "settle": 24
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 25,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
+        "gap": 4,
+        "gap_as": "Wait",
+        "recovery": 16,
+        "rush_from": 38,
+        "rush_rate": 1.6,
+        "cut": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "triple_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Triple",
+        "chance": 33,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BackWalk"],
+        "gap": 4,
+        "gap_as": "Wait",
+        "recovery": 16,
+        "rush_from": 38,
+        "rush_rate": 1.6,
+        "cut": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "quad_swipe",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Quad",
+        "chance": 50,
+        "steps": ["BasicAttack:Left", "BasicAttack:Right", "BasicAttack:Left", "BasicAttack:Right", "BackWalk"],
+        "gap": 4,
+        "gap_as": "Wait",
+        "recovery": 12,
+        "rush_from": 38,
+        "rush_rate": 1.6,
+        "cut": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

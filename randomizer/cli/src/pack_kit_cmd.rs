@@ -2,6 +2,7 @@ use std::path::Path as P;
 
 use ootrr_core::error::{Error as E, Res};
 use ootrr_core::modpack::Host;
+use ootrr_core::pickup_pack::catalog::thousandths;
 use ootrr_core::pickup_pack::kit::{default_kit, run_with as add};
 use ootrr_core::pickup_pack::write::{Done, Opts};
 use ootrr_core::pickup_pack::{Layers, Spec, Style};
@@ -47,6 +48,10 @@ pub fn parse(a: &[String]) -> Res<(Spec, Opts, Vec<u64>, Layers)> {
             }
             "--model-from" => {
                 l.model = Some(arg(a, i + 1, "missing model donor actor")?.to_string());
+                2
+            }
+            "--scale" => {
+                l.scale = thousandths(arg(a, i + 1, "missing model scale")?)?;
                 2
             }
             "--drop" => {

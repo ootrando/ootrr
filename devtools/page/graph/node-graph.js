@@ -76,8 +76,19 @@ var NodeGraph = (function () {
       return { x: ev.clientX - r.left, y: ev.clientY - r.top };
     }
 
+    function fmtFieldKey(k) {
+      return (typeof window !== 'undefined' && window.HumanNames && window.HumanNames.field) ? window.HumanNames.field(k) : k;
+    }
+
+    function fmtFieldVal(n, k, v) {
+      if (k === 'ActionVerb' && n && n.verb_label) return n.verb_label;
+      var u = (typeof window !== 'undefined' && window.HumanNames && window.HumanNames.unit) ? window.HumanNames.unit(k) : '';
+      if (typeof v === 'number' && u) return valueText(v) + (u === '°' ? u : ' ' + u);
+      return valueText(v);
+    }
+
     function measureNode(n, wired) {
-      var logic = !!n.short, b = { n: n, logic: logic, fam: family(n.cls) };
+      var logic = !!(n.short && !n.label), b = { n: n, logic: logic, fam: family(n.cls) };
       var paramNames = Object.keys(n.params || {});
       function wanted(pin, side) {
         return wired[n.id + '\u0000' + side + '\u0000' + pin.name] || (side === 'in' && paramNames.indexOf(pin.name) >= 0);
@@ -86,19 +97,28 @@ var NodeGraph = (function () {
       b.outs = (n.outs || []).filter(function (p) { return wanted(p, 'out'); });
       b.fields = [];
       if (!logic) {
-        b.fields.push({ text: isOurs(n) ? n.cls + ' (ours)' : 'Node: ' + n.cls, cls: 'ng-head' });
-        if (n.actor && n.actor.gyaml) b.fields.push({ text: 'Actor: ' + n.actor.gyaml, cls: 'ng-field' });
+        var head = n.label || n.short || n.cls;
+        b.fields.push({ text: isOurs(n) ? head + ' (ours)' : head, cls: 'ng-head', full: n.cls + (n.desc ? ' — ' + n.desc : '') });
+        if (n.actor && (n.actor.label || n.actor.gyaml)) {
+          b.fields.push({ text: n.actor.label || n.actor.gyaml, cls: 'ng-field', full: 'Actor: ' + (n.actor.gyaml || '') });
+        }
       }
-      paramNames.forEach(function (k) { b.fields.push({ text: k + ': ' + valueText(n.params[k]), cls: 'ng-field', full: k + ': ' + JSON.stringify(n.params[k]) }); });
+      paramNames.forEach(function (k) {
+        b.fields.push({ text: fmtFieldKey(k) + ': ' + fmtFieldVal(n, k, n.params[k]), cls: 'ng-field', full: k + ': ' + JSON.stringify(n.params[k]) });
+      });
       var dyn = n.actor && n.actor.dynamic;
-      if (dyn) Object.keys(dyn).forEach(function (k) { b.fields.push({ text: k + ': ' + valueText(dyn[k]), cls: 'ng-field', full: k + ': ' + JSON.stringify(dyn[k]) }); });
-      if (logic && n.actor && n.actor.gyaml) b.fields.unshift({ text: 'Actor: ' + n.actor.gyaml, cls: 'ng-field' });
+      if (dyn) Object.keys(dyn).forEach(function (k) {
+        b.fields.push({ text: fmtFieldKey(k) + ': ' + fmtFieldVal(n, k, dyn[k]), cls: 'ng-field', full: k + ': ' + JSON.stringify(dyn[k]) });
+      });
+      if (logic && n.actor && (n.actor.label || n.actor.gyaml)) {
+        b.fields.unshift({ text: n.actor.label || n.actor.gyaml, cls: 'ng-field', full: 'Actor: ' + (n.actor.gyaml || '') });
+      }
       b.titleH = logic ? BIG_H + SMALL_H : 0;
       var pinRows = Math.max(b.ins.length, b.outs.length);
       b.pinTop = logic ? b.titleH + 4 : 0;
       b.pinRows = pinRows;
       if (!logic) {
-        var nHead = n.actor && n.actor.gyaml ? 2 : 1;
+        var nHead = n.actor && (n.actor.label || n.actor.gyaml) ? 2 : 1;
         b.nHead = nHead;
         b.pinTop = PAD / 2 + nHead * ROW + 2;
         b.paramTop = b.pinTop + pinRows * ROW + 4;
@@ -124,7 +144,7 @@ var NodeGraph = (function () {
       F.insL = F.f.ins || [];
       F.outsL = F.f.outs || [];
       F.pinRows = Math.max(F.insL.length, F.outsL.length);
-      F.titleW = textW('▾ ' + F.f.file, 'ng-ftitle') + 2 * PAD;
+      F.titleW = textW('▾ ' + (F.f.label || F.f.file), 'ng-ftitle') + 2 * PAD;
       var inW = 0, outW = 0, rowW = 0, i;
       for (i = 0; i < F.pinRows; i++) {
         var a = F.insL[i] ? textW(F.insL[i].name, 'ng-pin') + 16 : 0;
@@ -461,7 +481,7 @@ var NodeGraph = (function () {
         F.g = g;
         el(g, 'rect', { 'class': 'ng-body', x: 0, y: 0, width: F.w, height: F.h, rx: 5 });
         el(g, 'title', null, f.file + ' (module call ' + F.id + ', folded; click to unfold)');
-        el(g, 'text', { 'class': 'ng-ftitle', x: PAD, y: 15 }, '▸ ' + f.file);
+        el(g, 'text', { 'class': 'ng-ftitle', x: PAD, y: 15 }, '▸ ' + (f.label || f.file));
         el(g, 'line', { 'class': 'ng-sep', x1: 0, x2: F.w, y1: TITLE_H, y2: TITLE_H });
         F.insL.forEach(function (p, i) {
           var y = TITLE_H + 6 + i * ROW + ROW / 2;
@@ -482,7 +502,7 @@ var NodeGraph = (function () {
       el(fg, 'rect', { 'class': 'ng-fbox', x: F.x, y: F.y, width: F.w, height: F.h, rx: 8 });
       var tg = el(fg, 'g', { 'class': 'ng-ftitleg' });
       el(tg, 'rect', { 'class': 'ng-ftbar', x: F.x, y: F.y, width: F.w, height: TITLE_H, rx: 8 });
-      el(tg, 'text', { 'class': 'ng-ftitle', x: F.x + PAD, y: F.y + 15 }, '▾ ' + f.file);
+      el(tg, 'text', { 'class': 'ng-ftitle', x: F.x + PAD, y: F.y + 15 }, '▾ ' + (f.label || f.file));
       el(tg, 'title', null, f.file + ' (module call ' + F.id + '; click to fold)');
       bindFrameTitleHandlers(tg, F.id);
       F.insL.forEach(function (p, i) {
@@ -501,7 +521,7 @@ var NodeGraph = (function () {
       var n = b.n, g = el(nodeLayer, 'g', { 'class': 'ng-node ng-fam-' + b.fam + (b.logic ? ' ng-logic' : '') + (isOurs(n) ? ' ng-ours' : ''), 'data-id': n.id });
       b.g = g;
       el(g, 'rect', { 'class': 'ng-body', x: 0, y: 0, width: b.w, height: b.h, rx: 5 });
-      el(g, 'title', null, n.cls + (n.actor ? ' / ' + n.actor.instance : '') + ' (id ' + n.id + ')');
+      el(g, 'title', null, n.cls + (n.desc ? '\n' + n.desc : '') + (n.actor ? '\nActor: ' + (n.actor.gyaml || '') + (n.actor.instance ? ' / ' + n.actor.instance : '') : '') + '\nNode id: ' + n.id);
       if (b.logic) {
         el(g, 'text', { 'class': 'ng-big', x: b.w / 2, y: BIG_H - 6, 'text-anchor': 'middle' }, n.short);
         el(g, 'text', { 'class': 'ng-small', x: b.w / 2, y: BIG_H + SMALL_H - 4, 'text-anchor': 'middle' }, n.cls);
@@ -601,7 +621,8 @@ var NodeGraph = (function () {
         if (reps.length < 2) return;
         var g = el(gdLayer, 'g', { 'class': 'ng-gd' });
         var lines = reps.map(function () { return el(g, 'line', { 'class': 'ng-gdline' }); });
-        var label = el(g, 'text', { 'class': 'ng-gdlabel', 'text-anchor': 'middle' }, flag);
+        var flLabel = (record.flag_labels && record.flag_labels[flag]) || flag;
+        var label = el(g, 'text', { 'class': 'ng-gdlabel', 'text-anchor': 'middle' }, flLabel);
         el(label, 'title', null, 'GameData flag ' + flag + ' (our link, not a game wire). Reads: ' + (d.reads || []).join(', ') + '. Writes: ' + (d.writes || []).join(', ') + '.');
         gdItems.push({ g: g, reps: reps, lines: lines, label: label, ids: ids });
       });

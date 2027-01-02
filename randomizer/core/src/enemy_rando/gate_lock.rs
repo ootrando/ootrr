@@ -555,9 +555,12 @@ mod tests {
         let dancer: &Ek = &d.kinds["Enemy_C_FlareDancer"];
         let octo: &Ek = &d.kinds["Enemy_C_BigOcto"];
         assert!(beats(dancer, Age::Adult) && beats(dancer, Age::Child) && beats(dancer, Age::Both));
-        assert!(beats(octo, Age::Child) && !beats(octo, Age::Adult));
+        assert!(beats(octo, Age::Adult) && beats(octo, Age::Child) && beats(octo, Age::Both));
         let mut split: Ek = dancer.clone();
         split.dies_by_combo = vec![["slingshot", "hammer"]];
         assert!(!beats(&split, Age::Both), "a slingshot and a hammer are never in one age's hands");
+        let mut child_only: Ek = split.clone();
+        child_only.dies_by_combo = vec![["boomerang", "sword"]];
+        assert!(beats(&child_only, Age::Child) && !beats(&child_only, Age::Adult));
     }
 }

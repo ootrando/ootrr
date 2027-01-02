@@ -46,13 +46,16 @@ pub const ASSET_NAME: u32 = 0;
 pub const RUNTIME_NAME: u32 = 1;
 pub const DURATION: u32 = 7;
 pub const BONE: u32 = 12;
+pub const POSITION_X: u32 = 14;
+pub const POSITION_Z: u32 = 16;
+pub const ROTATION_Z: u32 = 19;
+pub const FADE: &str = "OneShotXLinkFadeByKey";
 pub const HANDLE: &str = "xlink2::HandleSet";
 pub const LIFE: &str = "QueryActorLife";
 pub const FULL: &str = "SelectorMathLessOrEqualS32";
 pub const INT_LINKS: usize = 5;
 pub const CUE_ADDED: usize = 2;
 pub const HURT_ADDED: usize = 6;
-pub const REGEN_HURT_ADDED: usize = 4;
 pub const FAIRY_HURT_ADDED: usize = 5;
 
 pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
@@ -64,6 +67,18 @@ pub fn cue(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
             .constant(1, "SLinkCall", flag(false))
             .constant(3, "XLinkKeyName", key)
             .spare_ptr("HandleSet", HANDLE),
+    )
+}
+
+pub fn fade(a: &mut Ainb, seed: &str, name: &str) -> Res<usize> {
+    let key: Vec<u8> = a.pool.add(name).to_le_bytes().to_vec();
+    a.add_node(
+        &Spec::node(FADE, seed)
+            .prop(1, "ExecuteEveryFrame", flag(false))
+            .idle(1, "IsELink", flag(true))
+            .constant(1, "IsKill", flag(false))
+            .constant(1, "IsSLink", flag(false))
+            .constant(3, "KeyName", key),
     )
 }
 
@@ -197,6 +212,55 @@ pub fn add_parts(raw: &[u8], users: &[String], spec: &[Part], frames: f32) -> Re
     Ok((l.write()?, done))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoneFx {
+    pub user: String,
+    pub effect: String,
+    pub bone: String,
+    pub key: String,
+    pub offset_z: f32,
+}
+
+pub(crate) fn add_bone_effects(raw: &[u8], adds: &[BoneFx]) -> Res<Vec<u8>> {
+    let mut l: Link = Link::parse(raw)?;
+    for add in adds {
+        let u: usize = l.user(&add.user).ok_or_else(|| Error::Msg(format!("elink: no effect user named {}", add.user)))?;
+        let base: Param = l.users[u]
+            .calls
+            .iter()
+            .filter(|c| c.asset() != elink::CONTAINER)
+            .filter_map(|c| l.param_at(c.param_pos()))
+            .find(|p| p.get(RUNTIME_NAME).and_then(|v| l.text(v)) == Some(add.effect.as_str()))
+            .cloned()
+            .ok_or_else(|| Error::Msg(format!("elink: {} plays no effect named {}", add.user, add.effect)))?;
+        let z: u32 = l.direct_f32(add.offset_z).ok_or_else(|| Error::Msg(format!("elink: no stored value for the offset {}", add.offset_z)))?;
+        let key: u32 = (TEXT << 24) | l.add_name(&add.key)? as u32;
+        let bone: u32 = (TEXT << 24) | l.add_name(&add.bone)? as u32;
+        let pairs: Vec<(u32, u32)> = base
+            .pairs()
+            .into_iter()
+            .filter(|(b, _)| ![ASSET_NAME, DURATION, BONE].contains(b) && !(POSITION_X..=ROTATION_Z).contains(b))
+            .chain([(ASSET_NAME, key), (BONE, bone), (POSITION_Z, z)])
+            .collect();
+        let param: Param = Param::from_pairs(&pairs)?;
+        if let Some(c) = l.find_key(u, &add.key) {
+            if l.param_at(l.users[u].calls[c].param_pos()) == Some(&param) {
+                continue;
+            }
+            return Err(Error::Msg(format!("elink: {} already has another effect under the key {}", add.user, add.key)));
+        }
+        l.add_call(u, &add.key, param)?;
+    }
+    l.write()
+}
+
+pub fn bone_stage(rf: &mut Romfs, have: Have, adds: &[BoneFx]) -> Res<Vec<Out>> {
+    if adds.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(vec![edit_zs(rf, have, elink::FILE, |raw| add_bone_effects(raw, adds))?])
+}
+
 pub fn heal_link(raw: &[u8], users: &[String]) -> Res<(Vec<u8>, Vec<String>)> {
     add_parts(raw, users, &PARTS, HEAL_FRAMES)
 }
@@ -222,7 +286,7 @@ pub fn link_stage_parts(rf: &mut Romfs, have: Have, parts: &[Part], frames: f32)
     Ok(vec![edit_zs(rf, have, elink::FILE, |raw| Ok(add_parts(raw, &users, parts, frames)?.0))?])
 }
 
-fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
+pub(crate) fn one_source(a: &mut Ainb, el: usize, from: usize, name: &str) -> Res<()> {
     let e: &mut [u8] = &mut a.els[el];
     let n: u16 = u16::from_le_bytes([e[0x26], e[0x27]]);
     if n != 2 || a.qids.len() < 4 {
@@ -304,6 +368,43 @@ mod tests {
         let ptr: &[u8] = &back.outs[crate::ainb::build::PTR];
         assert!(!ptr.is_empty());
         assert!(show(&back).contains("HandleSet"));
+    }
+
+    #[test]
+    fn the_fade_matches_the_game_fade_node() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let mut a: Ainb = graph(&mut rf, "AI/EnemyBase.utility.root.ainb");
+        let i: usize = fade(&mut a, "fx test fade", "OotrrTest").unwrap();
+        let back: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        let mine: String = block(&back, i);
+        for line in ["prop bool ExecuteEveryFrame = false", "in bool IsELink = true flags 0x1800000", "in bool IsKill = false flags 0x800000", "in bool IsSLink = false flags 0x800000", "in str KeyName = \"OotrrTest\" flags 0x800000"] {
+            assert!(mine.contains(line), "{line} is missing from\n{mine}");
+        }
+        let common: Ainb = graph(&mut rf, "AI/Common.event.root.ainb");
+        let theirs: usize = common.find_els(FADE)[0];
+        assert_eq!(fields(&mine), fields(&block(&common, theirs)));
+    }
+
+    #[test]
+    fn bone_effects_join_the_heal_effects_and_are_added_once() {
+        let Some(dir) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&dir).unwrap();
+        let user: String = "Enemy_Dinolfos".to_string();
+        let (healed, _): (Vec<u8>, Vec<String>) = add_parts(&rf.read_zs(elink::FILE).unwrap(), std::slice::from_ref(&user), &REGEN_PARTS, REGEN_FRAMES).unwrap();
+        let add: BoneFx = BoneFx { user: user.clone(), effect: "Enm_Fire_Burn_M_00".to_string(), bone: "Weapon_R".to_string(), key: "OotrrTest".to_string(), offset_z: 0.5 };
+        let once: Vec<u8> = add_bone_effects(&healed, std::slice::from_ref(&add)).unwrap();
+        let l: Link = Link::parse(&once).unwrap();
+        let u: usize = l.user(&user).unwrap();
+        assert!(l.find_key(u, REGEN_KEY).is_some() && l.find_key(u, "OotrrTest").is_some());
+        assert_eq!(add_bone_effects(&once, std::slice::from_ref(&add)).unwrap(), once);
+        assert!(add_bone_effects(&once, &[BoneFx { offset_z: 0.7, ..add }]).is_err(), "one key cannot hold two effects");
     }
 
     #[test]

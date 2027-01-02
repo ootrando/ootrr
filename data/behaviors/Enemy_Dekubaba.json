@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dekubaba",
+  "base": "Enemy_Dekubaba",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "nut_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Spit",
+        "chance": 25,
+        "donor_actor": "Enemy_Octorok",
+        "donor_projectile": "ScrubDeku_DekuNut",
+        "slot": "Octorok_Bullet",
+        "bone": "Tongue_A_1",
+        "face_bone": "Body_Root",
+        "charge": 34,
+        "charge_as": "Attack",
+        "speed": 7.0,
+        "follow": 0,
+        "recovery": 60,
+        "recover_as": "Miss"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "bite_feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 14,
+        "hold": 28,
+        "hold_long": 38,
+        "mode": "sway",
+        "react_as": "Stun_Start",
+        "react_frames": 30,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 35,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 4,
+        "recovery": 48,
+        "rush_from": 52,
+        "rush_rate": 3.0,
+        "cut": 94,
+        "recover_as": "Miss"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "burrow_ambush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Ambush",
+        "chance": 35,
+        "steps": ["Dive", "GetUp", "BasicAttack"],
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Miss"
+      }
+    }
+  ]
+}

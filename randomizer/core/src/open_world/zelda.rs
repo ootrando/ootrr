@@ -436,8 +436,6 @@ pub fn hatch_bytes(raw: &[u8]) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-/// The Weird Egg shuffle edits (Plan.gates.egg): the castle flow on top of the always-on late
-/// edit, and the hatch area's logic module.
 pub fn stage_egg(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Out>, work: &std::path::Path) -> Res<()> {
     crate::story_skip::stage_late(rf, late, work, CASTLE_FLOW, egg_flow)?;
     for (flow, i, name) in crate::starter_bags::ADDS {
@@ -446,19 +444,61 @@ pub fn stage_egg(rf: &mut crate::romfs::Romfs, late: &mut Vec<crate::staging::Ou
     Ok(())
 }
 
-/// With the egg shuffled, the castle quest's Step03 (Malon's gift in the game, which starts the
-/// egg's hatch timer) comes from getting the egg instead, wherever it is: right after each item
-/// get's pouch add (crate::starter_bags::ADDS: chests and gifts, ground pickups, pickups with no
-/// Link), while the Weird Egg is held and the quest is not past Step02_01. The game's own timer
-/// and Navi's step start then hatch it as they do after Malon's gift. (The castle grounds hatch
-/// area, the other trigger, lies past Talon in the courtyard, so it cannot be the way to the cucco.)
+pub fn after_egg_shop(seed: &crate::settings::seed::SeedFile, romfs: &std::path::Path, b: crate::slice::edit::Built) -> Res<crate::slice::edit::Built> {
+    if !crate::slice::support::plan(&seed.settings()?.settings)?.gates.egg {
+        return Ok(b);
+    }
+    let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(romfs)?;
+    let base: std::path::PathBuf = b.root.join("romfs");
+    let rel: &str = crate::dungeon_packs::SHOP_FLOW;
+    let dst: std::path::PathBuf = base.join(rel);
+    let orig_z: Vec<u8> = rf.read(rel)?;
+    let dict: Option<u32> = crate::zs::dict_of(&orig_z);
+    let src_z: Vec<u8> = if dst.is_file() { std::fs::read(&dst)? } else { orig_z.clone() };
+    let old: Vec<u8> = rf.zs.decompress(&src_z)?;
+    let mut bf: Bf = Bf::parse(&old)?;
+    egg_shop(&mut bf)?;
+    let out: Vec<u8> = bf.write_checked()?;
+    if let Some(p) = dst.parent() {
+        std::fs::create_dir_all(p)?;
+    }
+    std::fs::write(&dst, crate::zs::compress_raw(&out, dict)?)?;
+    if out.len() > old.len() {
+        let tp: std::path::PathBuf = base.join(crate::rsizetable::TABLE_PATH);
+        let mut rst: crate::rsizetable::Rst = if tp.is_file() {
+            crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(&tp)?)?)?
+        } else {
+            crate::rsizetable::load(&mut rf)?
+        };
+        rst.grow(rel, old.len() as u64, out.len() as u64, crate::staging::MARGIN)?;
+        if let Some(p) = tp.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        std::fs::write(&tp, rst.to_zs()?)?;
+    }
+    Ok(b)
+}
+
 pub const EGG_GET_PREFIX: &str = "OOTRRZeldaEggGet";
 pub const EGG_COUNT: &str = "PouchData.Item_WeirdEgg.StockNum";
+pub const EGG_SETTLE: i32 = 5;
+
+fn egg_chain(f: &mut Flow, next: u16, tag: &str) -> Res<u16> {
+    use crate::bfevfl::{Case, Cont, Kind, Val};
+    let then: u16 = if next == crate::bfevfl::flow::NONE { wait(f, 1, next, format!("{tag}End"))? } else { next };
+    let step: u16 = request_of(f, "Goto_HyruleCastle", HATCH_STEP, true, then, format!("{tag}Step"))?;
+    let early: u16 = super::quest_order::ask(f, super::quest_order::EXP_QUERY, MALON_ASK_EXP, then, step, format!("{tag}Early"))?;
+    let (a, x): (u16, u16) = super::guard::query_slot(f, "EventQueryIsGameDataInt")?;
+    let cases: Vec<Case> = vec![Case { val: 0, ev: early }, Case { val: 1, ev: then }, Case { val: 2, ev: early }];
+    let params: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(EGG_COUNT.to_string())), ("Value".to_string(), Val::Int(0))] };
+    let held: u16 = f.push(format!("{tag}Held"), Kind::Switch { actor: a, query: x, cases, params: Some(params) })?;
+    wait(f, EGG_SETTLE, held, format!("{tag}Wait"))
+}
 
 pub fn egg_get(b: &mut Bf, flow: &str, i: usize, name: &str) -> Res<()> {
-    use crate::bfevfl::{Case, Cont, Event, Kind, Val};
+    use crate::bfevfl::{Event, Kind};
     use crate::error::Error;
-    let f = super::guard::flow_mut(b, flow)?;
+    let f: &mut Flow = super::guard::flow_mut(b, flow)?;
     if f.events.iter().any(|e| e.name.starts_with(EGG_GET_PREFIX)) {
         return Err(Error::Msg(format!("zelda: {flow} already starts the egg's hatch")));
     }
@@ -466,16 +506,33 @@ pub fn egg_get(b: &mut Bf, flow: &str, i: usize, name: &str) -> Res<()> {
         Some(Event { name: n, kind: Kind::Action { next, .. } }) if n == name => *next,
         _ => return Err(Error::Msg(format!("zelda: event {i} of {flow} is not the pouch add {name}, the game files differ"))),
     };
-    let then: u16 = if next == crate::bfevfl::flow::NONE { wait(f, 1, next, format!("{EGG_GET_PREFIX}End"))? } else { next };
-    let step: u16 = request_of(f, "Goto_HyruleCastle", HATCH_STEP, true, then, format!("{EGG_GET_PREFIX}Step"))?;
-    let early: u16 = super::quest_order::ask(f, super::quest_order::EXP_QUERY, MALON_ASK_EXP, then, step, format!("{EGG_GET_PREFIX}Early"))?;
-    let (a, x): (u16, u16) = super::guard::query_slot(f, "EventQueryIsGameDataInt")?;
-    // Below 0 is a parked egg (adult trade shuffle's child group): still held.
-    let cases: Vec<Case> = vec![Case { val: 0, ev: early }, Case { val: 1, ev: then }, Case { val: 2, ev: early }];
-    let params: Cont = Cont { items: vec![("Index".to_string(), Val::Int(-1)), ("GameDataName".to_string(), Val::Str(EGG_COUNT.to_string())), ("Value".to_string(), Val::Int(0))] };
-    let held: u16 = f.push(format!("{EGG_GET_PREFIX}Held"), Kind::Switch { actor: a, query: x, cases, params: Some(params) })?;
+    let start: u16 = egg_chain(f, next, EGG_GET_PREFIX)?;
     if let Kind::Action { next, .. } = &mut f.events[i].kind {
-        *next = held;
+        *next = start;
+    }
+    Ok(())
+}
+
+pub fn egg_shop(b: &mut Bf) -> Res<()> {
+    use crate::bfevfl::Kind;
+    use crate::error::Error;
+    let f: &mut Flow = super::guard::flow_mut(b, "DisplayShop")?;
+    if f.events.iter().any(|e| e.name.starts_with(EGG_GET_PREFIX)) {
+        return Err(Error::Msg("zelda: DisplayShop already starts the egg's hatch".to_string()));
+    }
+    let grants: Vec<usize> = crate::dungeon_packs::shop_grants(f);
+    if grants.len() != crate::dungeon_packs::SHOP_GRANTS {
+        return Err(Error::Msg(format!("zelda: DisplayShop grants {} times and not {}, the game files differ", grants.len(), crate::dungeon_packs::SHOP_GRANTS)));
+    }
+    for (k, g) in grants.into_iter().enumerate() {
+        let next: u16 = match &f.events[g].kind {
+            Kind::Action { next, .. } => *next,
+            _ => return Err(Error::Format("zelda: a shop grant is not an action")),
+        };
+        let start: u16 = egg_chain(f, next, &format!("{EGG_GET_PREFIX}Shop{k}"))?;
+        if let Kind::Action { next, .. } = &mut f.events[g].kind {
+            *next = start;
+        }
     }
     Ok(())
 }
@@ -569,18 +626,10 @@ pub const FIELD_OWL: [(&str, bool); 6] = [
     ("NaviHint_Disp_FieldHint_01", false),
     (crate::start_state::FIELD_FIRST_VISIT, false),
 ];
-/// What Link's first steps into Hyrule Field leave behind in a vanilla save that this build's saves
-/// lacked (diff of a frozen-clock save against the eden playthrough saves): the field opening
-/// scene (Dm_HrlField_0000, which also marks the field visited, see crate::start_state::visits),
-/// the field arrival boot event (Saria's bridge cut keeps Link on the bridge, so it never runs),
-/// Kaepora's talk marker and the opening's own load event. The clock is code side; these are the
-/// field intro state the game has whenever it runs. Written at every new game and again at the end
-/// of Saria's gift (crate::story_skip::patch_saria_give).
-pub const FIELD_INTRO: [(&str, bool); 9] = [
+pub const FIELD_INTRO: [(&str, bool); 8] = [
     ("HavePlayedEvent.Dm_HrlField_0000", true),
     ("HavePlayedEvent.Dm_HrlField_0005", true),
     ("HavePlayedEvent.Dm_HrlField_0010", true),
-    ("IsVisitLocation.HyruleField", true),
     ("HavePlayedEvent.Dm_SY_BancChangeArrive_HyruleField", true),
     ("HaveTalked.Npc_Kaepora", true),
     ("HavePlayedEvent.Opening_LoadingKokiriForest", true),
@@ -1078,18 +1127,31 @@ mod tests {
         let no = &f.events[cases.iter().find(|c| c.val == 1).unwrap().ev as usize];
         assert!(matches!(&no.kind, Kind::Sub { flow, entry, .. } if flow == SHOW_FLOW && entry == SHOW_NOBODY));
         Bf::parse(&b.write().unwrap()).unwrap();
-        // Getting the egg anywhere asks for Step03 (the hatch timer), only while it is held and the
-        // quest has not passed Step02_01.
         for (flow, i, name) in crate::starter_bags::ADDS {
             let mut g: Bf = load(&mut rf, flow);
             egg_get(&mut g, flow, i, name).unwrap();
             assert!(egg_get(&mut g, flow, i, name).is_err(), "{flow}: a second hook is refused");
             let back: Bf = Bf::parse(&g.write().unwrap()).unwrap();
             let f: &Flow = back.flows.iter().find(|f| f.name == flow).unwrap();
-            let Kind::Action { next, .. } = f.events[i].kind else { panic!() };
-            let held = &f.events[next as usize];
+            let Kind::Action { next: wait_i, .. } = f.events[i].kind else { panic!() };
+            let settle: &crate::bfevfl::Event = &f.events[wait_i as usize];
+            assert_eq!(settle.kind.params().and_then(|c| c.get("Frames")), Some(&Val::Int(EGG_SETTLE)), "{flow}");
+            let Kind::Action { next, .. } = settle.kind else { panic!() };
+            let held: &crate::bfevfl::Event = &f.events[next as usize];
             assert_eq!(held.kind.params().and_then(|c| c.get("GameDataName")), Some(&Val::Str(EGG_COUNT.to_string())), "{flow}");
             assert!(f.events.iter().any(|e| e.name.starts_with(EGG_GET_PREFIX) && e.kind.params().and_then(|c| c.get("StepName")) == Some(&Val::Str(HATCH_STEP.to_string()))));
+            let chall: &crate::bfevfl::Actor = f.actors.iter().find(|a| a.name == crate::start_state::CHALLENGE_ACTOR).unwrap();
+            let bind: Option<&Val> = chall.params.as_ref().and_then(|c| c.get("ExceptionalBindType"));
+            assert!(bind.is_none() || bind == Some(&Val::Int(0)), "{flow}: {bind:?}");
         }
+        let mut shop: Bf = load(&mut rf, "DisplayShop");
+        egg_shop(&mut shop).unwrap();
+        assert!(egg_shop(&mut shop).is_err());
+        let shop_back: Bf = Bf::parse(&shop.write().unwrap()).unwrap();
+        let sf: &Flow = shop_back.flows.iter().find(|f| f.name == "DisplayShop").unwrap();
+        assert_eq!(sf.events.iter().filter(|e| e.name.starts_with(EGG_GET_PREFIX) && e.kind.params().and_then(|c| c.get("StepName")) == Some(&Val::Str(HATCH_STEP.to_string()))).count(), crate::dungeon_packs::SHOP_GRANTS);
+        let chall: &crate::bfevfl::Actor = sf.actors.iter().find(|a| a.name == crate::start_state::CHALLENGE_ACTOR).unwrap();
+        let bind: Option<&Val> = chall.params.as_ref().and_then(|c| c.get("ExceptionalBindType"));
+        assert!(bind.is_none() || bind == Some(&Val::Int(0)), "DisplayShop: {bind:?}");
     }
 }

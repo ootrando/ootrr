@@ -10,6 +10,7 @@ use crate::error::{Error as E, Res};
 use crate::flow_locations::dict_id;
 use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place as tp;
 use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
@@ -66,12 +67,9 @@ impl Nook {
     pub fn plan(&self, sword: bool) -> Plan {
         let key: String = if sword { format!("{} {SWORD_KEY}", self.name) } else { self.name.to_string() };
         let hang: String = id_for(HANG, &format!("{SEED} {key} hang"), &[]);
-        let mut guards: Vec<String> = vec![hang];
-        let mut modes: Vec<Mode> = vec![Mode::Trigger];
-        if sword {
-            guards.push(id_for(WALL, &format!("{SEED} {key} wall"), &guards));
-            modes.push(Mode::Always);
-        }
+        let wall: String = id_for(WALL, &format!("{SEED} {key} wall"), &[hang.clone()]);
+        let guards: Vec<String> = vec![hang, wall];
+        let modes: Vec<Mode> = vec![Mode::Trigger, Mode::Always];
         let area: String = id_for(AREA, &format!("{SEED} {key} area"), &guards);
         let tag: u32 = murmur3_32(format!("{SEED} {key} module").as_bytes(), 0) & 0xffff;
         let stem: String = if sword { format!("{}_{SWORD_KEY}", self.name) } else { self.name.to_string() };
@@ -210,32 +208,23 @@ pub fn place(y: &mut Byml, f: &Frame, raws: &[&[u8]], map: &str) -> Res<Vec<(Str
         acts.push(actor(WALL, wall, f.point(k.wall), euler(FRAC_PI_2, f.turn(k.face))));
         acts.push(h);
         acts.push(s);
-        foes.push((format!("{ROW}{}", k.name), if sword { vec![hang, wall] } else { vec![hang] }));
+        foes.push((format!("{ROW}{}", k.name), vec![hang, wall]));
         let mut g: Node = Node::Map(Vec::new());
         g.set("Hash", Node::U64(group));
         g.set("Logic", Node::Str(plan.module.clone()));
-        let mut refs: Vec<Node> = vec![link(&plan.guards[0], hang)];
-        if sword {
-            refs.push(link(&plan.guards[1], wall));
-        }
-        refs.push(link(&plan.area, area));
+        let refs: Vec<Node> = vec![link(&plan.guards[0], hang), link(&plan.guards[1], wall), link(&plan.area, area)];
         g.set("References", Node::Arr(refs));
         let gs: &mut Vec<Node> = list(y, "AiGroups")?;
         let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
         gs.insert(i, g);
-        for name in GROUPS {
-            list(y, name)?.push(Node::Arr(vec![Node::U64(hang.min(area)), Node::U64(hang.max(area))]));
-            if sword {
-                list(y, name)?.push(Node::Arr(vec![Node::U64(wall.min(area)), Node::U64(wall.max(area))]));
-            }
-        }
+        tp::merge_load_group(y, &[hang, wall, area]);
     }
     Ok(foes)
 }
 
 pub fn graph(raw: &[u8], k: &Nook, sword: bool, soul: Option<&str>) -> Res<Out> {
     let mut p: Plan = k.plan(sword);
-    p.soul = soul.map(str::to_string);
+    p.soul_flags = vec![soul.map(str::to_string); p.guards.len()];
     let mut a: Ainb = Ainb::parse(raw)?;
     wire(&mut a, &p)?;
     let g: Vec<u8> = a.write()?;
@@ -360,7 +349,7 @@ mod tests {
         let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
         assert_eq!(acts.len(), 10);
         assert_eq!(foes.iter().map(|x| x.0.as_str()).collect::<Vec<&str>>(), ["extra/ambush/zora_a", "extra/ambush/zora_b", "extra/ambush/zora_c"]);
-        assert!(foes.iter().all(|x| x.1.len() == 1 && acts.iter().any(|a| text(a, "Gyaml") == HANG && hash_of(a) == Some(x.1[0]))));
+        assert!(foes.iter().all(|x| x.1.len() == 2 && acts.iter().any(|a| text(a, "Gyaml") == HANG && hash_of(a) == Some(x.1[0])) && acts.iter().any(|a| text(a, "Gyaml") == WALL && hash_of(a) == Some(x.1[1]))));
         for (name, n) in [(WALL, 3), (HANG, 3), (AREA, 3), (BASE, 1)] {
             assert_eq!(acts.iter().filter(|a| text(a, "Gyaml") == name).count(), n, "{name}");
         }
@@ -387,19 +376,11 @@ mod tests {
             assert!(text(g, "Logic").starts_with(&format!("Logic/Module/{PREFIX}")));
             let rs: &[Node] = g.get("References").unwrap().as_arr().unwrap();
             let ids: Vec<&str> = rs.iter().map(|r| text(r, "Id")).collect();
-            assert!(ids[0].starts_with(HANG) && ids[1].starts_with(AREA));
+            assert!(ids[0].starts_with(HANG) && ids[1].starts_with(WALL) && ids[2].starts_with(AREA));
             let plan: Plan = NOOKS.iter().map(|k| k.plan(false)).find(|p| p.module == text(g, "Logic")).unwrap();
-            assert_eq!(ids, vec![plan.guards[0].as_str(), plan.area.as_str()]);
+            assert_eq!(ids, vec![plan.guards[0].as_str(), plan.guards[1].as_str(), plan.area.as_str()]);
             let own = |r: &Node, name: &str| acts.iter().any(|a| text(a, "Gyaml") == name && a.get("Hash") == r.get("Reference"));
-            assert!(own(&rs[0], HANG) && own(&rs[1], AREA));
-        }
-        for name in GROUPS {
-            let v: &[Node] = y.root.get(name).unwrap().as_arr().unwrap();
-            assert_eq!(v.len(), 3);
-            for p in v {
-                let [Node::U64(a), Node::U64(b)] = p.as_arr().unwrap() else { panic!() };
-                assert!(a < b);
-            }
+            assert!(own(&rs[0], HANG) && own(&rs[1], WALL) && own(&rs[2], AREA));
         }
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back.root, y.root);
@@ -458,12 +439,11 @@ mod tests {
         let names: Vec<Plan> = [false, true].iter().flat_map(|w| NOOKS.iter().map(|k| k.plan(*w))).collect();
         for (i, p) in names.iter().enumerate() {
             assert!(p.graph.starts_with(&format!("Logic/{PREFIX}")) && p.graph.ends_with(".logic.module.ainb"));
-            let n: usize = if p.sword { 2 } else { 1 };
-            assert_eq!((p.guards.len(), p.modes.len(), p.hands.len(), p.counters.len()), (n, n, 0, 0));
+            assert_eq!((p.guards.len(), p.modes.len(), p.hands.len(), p.counters.len()), (2, 2, 0, 0));
             assert!(names.iter().enumerate().all(|(j, q)| i == j || (q.graph != p.graph && q.module != p.module)));
         }
         assert_eq!(names[0], NOOKS[0].plan(false));
-        assert!(names[..3].iter().all(|p| !p.sword) && names[3..].iter().all(|p| p.sword && p.guards[1].starts_with(WALL)));
+        assert!(names[..3].iter().all(|p| !p.sword && p.guards[1].starts_with(WALL)) && names[3..].iter().all(|p| p.sword && p.guards[1].starts_with(WALL)));
         assert!(needs_sword("ZoraDomain_Child") && !needs_sword("ZoraDomain_Adult") && !needs_sword("ZoraDomain_Adult_Alternative"));
     }
 
@@ -563,8 +543,41 @@ mod tests {
             let own = |r: &Node, name: &str| acts.iter().any(|a| text(a, "Gyaml") == name && a.get("Hash") == r.get("Reference"));
             assert!(own(&rs[0], HANG) && own(&rs[1], WALL) && own(&rs[2], AREA));
         }
-        for name in GROUPS {
-            assert_eq!(y.root.get(name).unwrap().as_arr().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_zora_ambush_spiders_and_their_area_load_as_one() {
+        for name in ["Test", "Test_Child"] {
+            let mut y: Byml = map();
+            let f: Frame = frame(&y).unwrap();
+            place(&mut y, &f, &[], name).unwrap();
+            tp::assert_aigroup_load_groups(&y);
+            for k in GROUPS {
+                let lists: &[Node] = y.root.get(k).unwrap().as_arr().unwrap();
+                assert_eq!(lists.iter().map(|g| g.as_arr().unwrap().len()).collect::<Vec<usize>>(), [3, 3, 3], "{name} {k}");
+            }
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_game_zora_maps_load_each_ambush_as_one() {
+        let Some(root) = dump() else {
+            eprintln!("skipped: set OOTRR_ROMFS");
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let (outs, _): (Vec<Out>, Vec<Put>) = stage(&mut rf, &none).unwrap();
+        for m in MAPS {
+            let o: &Out = outs.iter().find(|o| o.path == file(m, "Static")).unwrap();
+            let was: Byml = rf.read_byml(&o.path).unwrap();
+            let now: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            tp::assert_aigroup_load_groups(&now);
+            for k in GROUPS {
+                let old: &[Node] = was.root.get(k).unwrap().as_arr().unwrap();
+                let new: &[Node] = now.root.get(k).unwrap().as_arr().unwrap();
+                assert_eq!(&new[..old.len()], old, "{m} {k}: the load groups that were there are untouched");
+                assert_eq!(new.len(), old.len() + NOOKS.len(), "{m} {k}");
+            }
         }
     }
 
@@ -679,8 +692,8 @@ mod tests {
             let rows: Vec<eb::Row> = eb::bound_mode(d, mode, &[], &adds);
             let (maps, t): (Vec<Out>, ep::Tally) = ep::stage(&mut rf, &have, d, &rows, &puts).unwrap();
             let note: String = ep::note(&eb::counts(&rows), &t);
-            let head: String = format!("Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, 12 through the Zora's Domain ambush, ", t.plain + t.exp + 12, t.maps.len(), t.plain, t.exp, t.formulas);
-            assert!(t.ambush == 12 && note.starts_with(&head), "{mode:?}: the note counts the 12 ambush spiders: {note}");
+            let head: String = format!("Enemy souls: {} enemies wait for their soul in {} maps ({} as their own presence, {} under {} formulas that keep their old condition, 18 through the Zora's Domain ambush, ", t.plain + t.exp + 18, t.maps.len(), t.plain, t.exp, t.formulas);
+            assert!(t.ambush == 18 && note.starts_with(&head), "{mode:?}: the note counts the 18 ambush spiders: {note}");
             for m in MAPS {
                 let Some(o) = maps.iter().find(|o| o.path == file(m, "Static")) else {
                     continue;
@@ -688,7 +701,7 @@ mod tests {
                 let y: Byml = Byml::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
                 let acts: &[Node] = y.root.get("Actors").unwrap().as_arr().unwrap();
                 let spiders: Vec<&Node> = acts.iter().filter(|a| puts.iter().any(|p| p.file == o.path && hash_of(a).is_some_and(|h| p.hashes.contains(&h)))).collect();
-                assert_eq!(spiders.len(), if needs_sword(m) { 6 } else { 3 }, "{m}");
+                assert_eq!(spiders.len(), 6, "{m}");
                 for a in spiders {
                     assert_eq!(a.get(ep::KEY), None, "{m} {mode:?}: a {} has a presence, which hangs the map load when its group creates it", text(a, "Gyaml"));
                 }
@@ -707,6 +720,7 @@ mod tests {
                     need.sort();
                     for g in &p.guards {
                         assert_eq!(create_flags(&a, g), need, "{} {mode:?}: {g} is created without its soul", p.graph);
+                        assert!(!create_flags(&a, g).iter().any(|f| f == crate::enemy_souls::souls::GOLD[0].flag), "{} {mode:?}: {g} must not read Gold Skulltula Soul", p.graph);
                     }
                 }
             }

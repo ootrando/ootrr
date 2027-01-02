@@ -164,6 +164,15 @@ pub fn credit(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
     Ok(at)
 }
 
+pub fn saves(item: Item) -> bool {
+    !matches!(item, Item::Other(Grant::Map | Grant::Compass))
+}
+
+pub fn credit_saved(f: &mut Flow, item: Item, d: &'static str, end: u16) -> Res<u16> {
+    let to: u16 = if saves(item) { crate::autosave::save_then(f, end)? } else { end };
+    credit(f, item, d, to)
+}
+
 /// Give routines that hold a whole sale: the offer, the price check and the refusal. A call into
 /// one returns whether or not the player bought, and the routine writes its flag true after a
 /// sale and false after a refusal, both well before it returns (a write is not readable in the
@@ -201,7 +210,7 @@ pub fn edit_flow(f: &mut Flow, index: usize, event: &str, item: Item, d: &'stati
     }
     if action_name(f, index).as_deref() == Some(ADD) {
         let Kind::Action { next, .. } = f.events[index].kind else { unreachable!() };
-        let first: u16 = credit(f, item, d, next)?;
+        let first: u16 = credit_saved(f, item, d, next)?;
         // The add event itself becomes a jump to the credit: copy the first credit write in place.
         let k: Kind = f.events[first as usize].kind.clone();
         f.events[index].kind = k;
@@ -211,7 +220,7 @@ pub fn edit_flow(f: &mut Flow, index: usize, event: &str, item: Item, d: &'stati
         Kind::Sub { next, entry, .. } => (*next, sale_flag(entry)),
         _ => return Err(E::Msg(format!("gift keys: {event} in {} is not a give, the game files differ", f.name))),
     };
-    let mut first: u16 = credit(f, item, d, next)?;
+    let mut first: u16 = credit_saved(f, item, d, next)?;
     if let Some(flag) = sold {
         first = only_if_bought(f, flag, first, next)?;
     }

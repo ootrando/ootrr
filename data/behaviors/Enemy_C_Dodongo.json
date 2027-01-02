@@ -1,0 +1,37 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Dodongo",
+  "base": "Enemy_Dodongo",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "slope",
+      "card": "slope_alignment",
+      "values": {
+        "max_pitch_deg": 40.0,
+        "max_roll_deg": 40.0,
+        "lerp_ratio": 0.15,
+        "ray_len": 3.0,
+        "ray_y_offset": 1.0,
+        "bone_name": "Root",
+        "allow_stranding": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_clearance",
+      "card": "fire_breath_clearance",
+      "values": {
+        "radius": 0.35
+      }
+    },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMax", "to": 6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMax", "to": 6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMin", "to": -6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMin", "to": -6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalRangeMax", "to": 10.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalCloseRangeMax", "to": 10.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalRangeMin", "to": -10.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalCloseRangeMin", "to": -10.0 }
+  ]
+}

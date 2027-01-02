@@ -1,3 +1,4 @@
+#[cfg(test)]
 use std::collections::BTreeSet as BS;
 use std::fs;
 use std::path::{Path as P, PathBuf as PB};

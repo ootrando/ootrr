@@ -170,7 +170,7 @@ mod tests {
 
     const NEW: &[(&str, &str, &str)] = &[
         ("can_kill_dark_link", "no upstream helper: Dark Link is placed only by the enemy randomizer", "has_soul(Dark_Link) and (has_sword or can_use(Megaton_Hammer))"),
-        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and has_soul(Shabom) and ((has_sword and can_use(Boomerang)))"),
+        ("can_kill_big_octo", "no upstream helper: Big Octo is placed only by the enemy randomizer", "has_soul(Octorok) and has_soul(Shabom) and ((has_sword and can_use(Boomerang)) or (has_sword and can_use(Hookshot)) or (has_sword and can_use(Bow)) or (can_use(Megaton_Hammer) and can_use(Hookshot)) or (can_use(Megaton_Hammer) and can_use(Bow)))"),
         ("can_kill_meg", "no upstream helper: Meg is placed only by the enemy randomizer", "has_soul(Poe) and (Bombs or (has_sword and can_use(Boomerang)) or (has_sword and can_use(Slingshot)))"),
         ("can_kill_gerudo_fighter", "no upstream helper: our Gerudo fighter, with the thief she copies, is placed only by the enemy randomizer", "has_soul(Gerudo) and (has_sword or can_use(Megaton_Hammer))"),
         ("can_kill_bari_enemy", "upstream's can_kill_bari is not used by any world file, so the kind gets its own name", "has_soul(Biri) and (has_sword or Bombs or can_use(Boomerang) or can_use(Megaton_Hammer) or can_use(Dins_Fire))"),
@@ -369,15 +369,19 @@ mod tests {
     }
 
     #[test]
-    fn big_octos_helper_needs_both_the_boomerang_and_a_sword_and_neither_alone_passes() {
+    fn big_octos_helper_needs_a_stun_and_finisher_and_neither_alone_passes() {
         let fams: Tree<String, Vec<&Kind>> = families(ed::data().unwrap()).unwrap();
-        assert_eq!(pairs(&fams["can_kill_big_octo"]), vec![[0, 2]]);
+        assert_eq!(pairs(&fams["can_kill_big_octo"]), vec![[0, 2], [0, 7], [0, 9], [5, 7], [5, 9]]);
         let w: World = pair_world();
         let octo = |items: &[&str], age: Age| -> bool { says(&w, "new can_kill_big_octo", &with(&w, items), age) };
         assert!(octo(&["Kokiri Sword", "Boomerang"], Age::Child));
+        assert!(octo(&["Master Sword", "Progressive Hookshot"], Age::Adult));
+        assert!(octo(&["Master Sword", "Bow"], Age::Adult));
+        assert!(octo(&["Megaton Hammer", "Progressive Hookshot"], Age::Adult));
+        assert!(octo(&["Megaton Hammer", "Bow"], Age::Adult));
         assert!(!octo(&["Kokiri Sword"], Age::Child) && !octo(&["Boomerang"], Age::Child) && !octo(&[], Age::Child));
-        assert!(octo(&["Kokiri Sword", "Boomerang", "Megaton Hammer", "Bow", "Progressive Hookshot", "Bomb Bag", "Slingshot", "Deku Stick Drop", "Deku Shield"], Age::Child));
-        assert!(!octo(&["Megaton Hammer", "Bow", "Progressive Hookshot"], Age::Adult) && !octo(&["Kokiri Sword", "Bomb Bag", "Slingshot", "Deku Stick Drop", "Deku Shield"], Age::Child));
+        assert!(!octo(&["Master Sword"], Age::Adult) && !octo(&["Megaton Hammer"], Age::Adult) && !octo(&[], Age::Adult));
+        assert!(!octo(&["Kokiri Sword", "Bomb Bag", "Slingshot", "Deku Stick Drop", "Deku Shield"], Age::Child));
         let meg = |items: &[&str], age: Age| -> bool { says(&w, "new can_kill_meg", &with(&w, items), age) };
         assert!(meg(&["Kokiri Sword", "Slingshot"], Age::Child) && meg(&["Kokiri Sword", "Boomerang"], Age::Child) && meg(&["Bomb Bag"], Age::Child));
         assert!(!meg(&["Kokiri Sword"], Age::Child) && !meg(&["Slingshot", "Boomerang"], Age::Child) && !meg(&["Megaton Hammer"], Age::Adult));
@@ -391,7 +395,8 @@ mod tests {
         let meg: &Kind = d.kind("Enemy_MiddleBoss_Poe_Meg").unwrap();
         let pair: Vec<String> = vec!["(has_sword and can_use(Boomerang))".to_string()];
         assert_eq!(pair_terms(&[octo, meg]), pair);
-        assert_eq!(pair_terms(&[octo, wolfos]), pair, "a wolfos dies by the sword alone, so the pair kills it too");
+        let octo_pairs: Vec<String> = pair_terms(&[octo]);
+        assert_eq!(pair_terms(&[octo, wolfos]), octo_pairs, "a wolfos dies by the sword and hammer alone, so every pair kills it too");
         let bare: Kind = Kind { dies_by_combo: Vec::new(), soul: octo.soul.clone(), ..meg.clone() };
         assert!(pair_terms(&[octo, &bare]).is_empty());
         assert_eq!(rule("x", &[octo, &bare]).unwrap(), "False");

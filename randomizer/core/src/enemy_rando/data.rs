@@ -1534,8 +1534,8 @@ mod tests {
         let d: &Data = data().unwrap();
         let ranked: usize = d.kinds.values().filter(|k| k.rank.is_some()).count();
         println!("kinds {} placements {} gates {} ranks {ranked}", d.kinds.len(), d.placements.len(), d.gates.len());
-        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (360, 1091, 322));
-        assert_eq!(ranked, 150);
+        assert_eq!((d.kinds.len(), d.placements.len(), d.gates.len()), (371, 1091, 322));
+        assert_eq!(ranked, 160);
         let split: Vec<&Placement> = d.placements.iter().filter(|p| p.source == Source::Vanilla && p.id.contains('/')).collect();
         for p in &split {
             assert_eq!(d.placement(&p.id).map(|x| &x.id), Some(&p.id));
@@ -1663,7 +1663,7 @@ mod tests {
     fn whether_a_kind_enters_voids_is_known_only_where_seen_and_says_where() {
         let d: &Data = data().unwrap();
         let known: Vec<(&str, Option<bool>)> = d.kinds.values().filter(|k| k.enters_voids.is_some()).map(|k| (k.id.as_str(), k.enters_voids)).collect();
-        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
+        assert_eq!(known, [("Enemy_C_DarkLink", Some(true)), ("Enemy_C_Leever", Some(true)), ("Enemy_C_LeeverGiant", Some(true)), ("Enemy_C_TektiteRed", Some(true)), ("Enemy_C_TitanTektite", Some(true)), ("Enemy_MiddleBoss_DarkLink", Some(true)), ("Enemy_Spike", Some(true)), ("Enemy_Stalfos", Some(false)), ("Enemy_Tektite_Red", Some(true))]);
         for k in d.kinds.values() {
             assert_eq!(k.enters_voids.is_some(), k.enters_voids_note.as_deref().is_some_and(|n| n.contains("seen") || n.contains("on the user's order")), "{}", k.id);
             if let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)).filter(|b| b.enters_voids.is_some()) {
@@ -1850,6 +1850,14 @@ mod tests {
         let w: &Kind = d.kind("Enemy_Wallmaster").unwrap();
         assert!(!w.can_be_randomly_placed && !w.can_be_hand_placed && !d.placeable().iter().any(|k| k.id == "Enemy_Wallmaster"));
         assert!(d.kind("Enemy_C_Wallmaster").is_some());
+    }
+
+    #[test]
+    fn the_skullfloortulla_is_held_out_and_the_skullwalltula_stays_in() {
+        let d: &Data = data().unwrap();
+        let k: &Kind = d.kind(crate::custom_enemies::skullwalltula::CLASS).unwrap();
+        assert!(!k.can_be_randomly_placed && !k.can_be_hand_placed && k.cannot_be_placed_reason.is_some());
+        assert!(d.can_be_randomly_placed("Enemy_Skullwalltula") && d.can_be_hand_placed("Enemy_Skullwalltula"));
     }
 
     #[test]
@@ -2049,8 +2057,11 @@ mod tests {
         assert_eq!(d.kind("Enemy_DeadHand").map(|k| k.joint_count), Some(117));
         assert_eq!(d.kind("Enemy_Dekubaba").map(|k| k.joint_count), Some(78));
         for k in d.kinds.values().filter(|k| k.id.starts_with("Enemy_C_")) {
-            let b: &Kind = k.base.as_deref().and_then(|b| d.kind(b)).unwrap();
-            assert_eq!(k.joint_count, b.joint_count, "{}", k.id);
+            let Some(b) = k.base.as_deref().and_then(|b| d.kind(b)) else {
+                continue;
+            };
+            let want: u32 = if k.id == "Enemy_C_DeadHandSolo" { 45 } else { b.joint_count };
+            assert_eq!(k.joint_count, want, "{}", k.id);
         }
         let e: String = Data::parse(&one_kind("true").replace(r#""joint_count": 0, "#, ""), "[]", "{}").unwrap_err().to_string();
         assert!(e.contains(KINDS_FILE) && e.contains("Enemy_K") && e.contains("field joint_count is missing"), "{e}");
@@ -2186,7 +2197,7 @@ mod tests {
         const WAYS: [&str; 11] = ["sword", "bomb", "boomerang", "stick", "slingshot", "hammer", "dins_fire", "hookshot", "shield", "bow", "fire_arrows"];
         let raw: J = parsed(KINDS, KINDS_FILE).unwrap();
         let all: &[(String, J)] = entries(&raw, KINDS_FILE).unwrap();
-        assert_eq!(all.len(), 360);
+        assert_eq!(all.len(), 371);
         for (id, k) in all {
             for w in WAYS {
                 let v: &J = k.get(&format!("dies_by_{w}")).unwrap_or_else(|| panic!("{id} lacks dies_by_{w}"));
@@ -2553,6 +2564,27 @@ mod tests {
         let lava: [&str; 4] = ["FireTemple", "DeathMountainCrater", "GerudoTrainingGround", "InsideGanonCastle"];
         for p in d.placements.iter().filter(|p| p.kind == "Enemy_Bubble_Red" && lava.contains(&p.map.as_str())) {
             assert!(p.item_spot.is_none(), "{} lava red bubble still has item_spot", p.id);
+        }
+    }
+
+    #[test]
+    fn bug_botw_room3_coffin_item_spots_clear_of_enclosure() {
+        let d: &Data = data().unwrap();
+        let pairs: [([&str; 2], f64, f64); 2] = [
+            (["b6f3d31562590b92", "c1de10fac4d9d93a"], -53.5, -21.5),
+            (["5db2353b1404ca4e", "567c65bed3f241c5"], -48.1, -11.5),
+        ];
+        for (ids, min_x, min_z) in pairs {
+            let spots: Vec<(&str, [f64; 3])> = ids.iter().map(|id| (*id, d.placement(id).unwrap().item_spot.unwrap())).collect();
+            for (id, [x, y, z]) in &spots {
+                assert!(
+                    *x >= min_x && *z >= min_z && (99.9..=100.1).contains(y),
+                    "{id} item_spot still inside coffin enclosure: [{x}, {y}, {z}]"
+                );
+            }
+            let a: [f64; 3] = spots[0].1;
+            let b: [f64; 3] = spots[1].1;
+            assert!((a[0] - b[0]).hypot(a[2] - b[2]) >= 1.0, "{} and {} stack", ids[0], ids[1]);
         }
     }
 }

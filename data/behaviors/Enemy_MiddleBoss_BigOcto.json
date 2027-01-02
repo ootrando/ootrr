@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "enemy": "Enemy_MiddleBoss_BigOcto",
+  "base": "Enemy_MiddleBoss_BigOcto",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "damage_guard",
+      "card": "damage_guard_tuning",
+      "values": {
+        "damage_ext": "None",
+        "guard_ext": "None",
+        "stun_rate": 0.5,
+        "weak_bone": "WeakPoint_Ball",
+        "weak_radius": 1.35,
+        "remap_stun_reaction": true
+      }
+    }
+  ]
+}

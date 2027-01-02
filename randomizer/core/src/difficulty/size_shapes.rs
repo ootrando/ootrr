@@ -120,6 +120,13 @@ pub fn scaled_shape(es: &[Entry], raw: &[u8], scale: f32) -> Res<Vec<u8>> {
             return Err(E::Msg("enemy sizes: a collision shape holds instanced parts".to_string()));
         }
     }
+    if let Some(Node::Arr(spheres)) = y.root.get_mut("Sphere") {
+        for sp in spheres.iter_mut() {
+            if sp.get("Radius").is_none() {
+                sp.set("Radius", Node::F32(1.0));
+            }
+        }
+    }
     walk(&mut y.root, s);
     y.write()
 }
@@ -424,5 +431,12 @@ mod tests {
         let orphan: Vec<u8> = bytes(Node::Map(vec![k("$parent", Node::Str("Work/Component/Nope.gyml".to_string()))]));
         assert!(chain_size(&rst, &orphan, 300).is_err());
         assert!(chain_size(&rst, &child, u32::MAX).is_err());
+    }
+
+    #[test]
+    fn a_sphere_without_an_explicit_radius_gets_scaled_from_one() {
+        let raw: Vec<u8> = one("Sphere", Node::Map(vec![k("MaterialPresets", Node::Arr(vec![Node::Str("Material_Character".to_string())]))]));
+        let out: Vec<u8> = scaled_shape(&[], &raw, 1.5).unwrap();
+        near(first(&out, "Sphere").get("Radius"), 1.5);
     }
 }

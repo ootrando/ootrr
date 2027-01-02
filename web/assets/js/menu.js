@@ -215,8 +215,8 @@ function ageless_bar(p) {
     h(
       "span",
       null,
-      h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, true) }, "Enable all ageless"),
-      h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, false) }, "Disable all ageless"),
+      h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, true) }, "All Ageless Items On"),
+      h("button", { type: "button", class: "btn small", onclick: () => set_many(ids, false) }, "All Ageless Items Off"),
     ),
   );
 }

@@ -37,6 +37,34 @@ pub fn flag(v: bool) -> Vec<u8> {
     (v as u32).to_le_bytes().to_vec()
 }
 
+pub(crate) fn sequence(a: &mut Ainb, seed: &str, steps: &[usize]) -> Res<usize> {
+    let mut spec: Spec = Spec::composite(crate::ainb::graft::SEQUENTIAL, seed)
+        .prop(0, "BusyPolicy", 2i32.to_le_bytes().to_vec())
+        .prop(0, "NumLoop", 0i32.to_le_bytes().to_vec())
+        .prop(0, "PlayPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(0, "ResultPolicy", 0i32.to_le_bytes().to_vec())
+        .prop(1, "IsDelayJudge", flag(false))
+        .prop(1, "IsLoop", flag(false))
+        .prop(1, "IsUpdateNextInFrame", flag(true));
+    for &step in steps {
+        spec = spec.kid(step, "");
+    }
+    a.add_node(&spec)
+}
+
+pub(crate) fn counter_node(a: &mut Ainb, seed: &str, frames: f32) -> Res<usize> {
+    a.add_node(
+        &Spec::node("ExecuteGenericCounter", seed)
+            .prop(0, "ResultBeforeFinish", 0i32.to_le_bytes().to_vec())
+            .prop(0, "ResultOnFinish", 2i32.to_le_bytes().to_vec())
+            .prop(2, "BaseFrameTime", frames.to_le_bytes().to_vec())
+            .prop(2, "RandomTimeMax", 0.0f32.to_le_bytes().to_vec())
+            .spare(2, "ElapsedFrameTime")
+            .spare(2, "PercentComplete")
+            .spare(2, "RemainingFrameTime"),
+    )
+}
+
 pub fn switch<'a>(seed: &'a str, input: usize, yes: usize, no: usize) -> Spec<'a> {
     let mut s: Spec = Spec::composite(SWITCH, seed)
         .prop(0, "CalculateTiming", vec![0; 4])

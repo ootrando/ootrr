@@ -337,6 +337,7 @@
 {"name":"Skull Kid Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this kind of enemy appear"},
 {"name":"Skulltula Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this kind of enemy appear"},
 {"name":"Gold Skulltula Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets every Gold Skulltula appear"},
+{"name":"Health Sight","kind":"HealthBar","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets Navi show the hearts of the enemy you target"},
 {"name":"Spike Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this kind of enemy appear"},
 {"name":"Stalchild Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this kind of enemy appear"},
 {"name":"Stalfos Soul","kind":"EnemySoul","adv":true,"mode":"none","why":"a mod item: where it is found it sets a saved flag that lets this kind of enemy appear"},

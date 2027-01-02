@@ -1,0 +1,66 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Wolfos_White",
+  "base": "Enemy_Wolfos_White",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "frost_bolt",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FrostBolt",
+        "chance": 32,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Head",
+        "lead_step": "BackFlip",
+        "charge": 42,
+        "charge_as": "GuardShock",
+        "charge_fx": "OmenAttackIce_1st",
+        "speed": 11.0,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "element": "ice",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_IceBullet"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "vault_lunge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "VaultLunge",
+        "chance": 38,
+        "steps": ["BackFlip", "BasicAttack"],
+        "cut": 0,
+        "cut_last": 185,
+        "gap": 0,
+        "recovery": 28,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 45,
+        "at": 10,
+        "hold": 32,
+        "hold_long": 56,
+        "mode": "sway",
+        "react_as": "GuardShock",
+        "react_frames": 45,
+        "react_on": "hit",
+        "cut": 220
+      }
+    }
+  ]
+}

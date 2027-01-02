@@ -1,0 +1,16 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_MoblinSpear",
+  "base": "Enemy_Moblin",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "rush_stop",
+      "card": "charge_stop_distance",
+      "values": {
+        "module": "AI/Moblin.action.RushAttack.module.ainb",
+        "stop_distance": 2.5
+      }
+    }
+  ]
+}

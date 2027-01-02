@@ -225,6 +225,15 @@ fn slots(b: &[u8]) -> Res<(usize, Vec<Slot>)> {
     Ok((data_off, out))
 }
 
+pub fn patch_in_place(b: &[u8], mut f: impl FnMut(&str, &mut [u8]) -> Res<()>) -> Res<Vec<u8>> {
+    let (data_off, v): (usize, Vec<Slot>) = slots(b)?;
+    let mut out: Vec<u8> = b.to_vec();
+    for x in &v {
+        f(&x.name, out.get_mut(data_off + x.s..data_off + x.e).ok_or_else(cut)?)?;
+    }
+    Ok(out)
+}
+
 pub fn explain(a: &[u8], b: &[u8]) -> String {
     let (da, sa) = match slots(a) {
         Ok(v) => v,
@@ -454,6 +463,25 @@ mod tests {
         assert_eq!(ok[1].data.len(), 1 << 18);
         let many: Vec<Entry> = parse(&shared(4096, 8, false)).unwrap();
         assert_eq!(many.len(), 4096);
+    }
+
+    #[test]
+    fn a_patch_in_place_reaches_every_copy_and_moves_nothing() {
+        for be in [false, true] {
+            let b: Vec<u8> = build(&[("a.bin", b"hello"), ("a.bin", b"again"), ("b.bin", b"other")], be);
+            let out: Vec<u8> = patch_in_place(&b, |n, d| {
+                if n == "a.bin" {
+                    d[0] = b'X';
+                }
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(out.len(), b.len());
+            assert_eq!(out.iter().zip(&b).filter(|(x, y)| x != y).count(), 2);
+            let data: Vec<Vec<u8>> = parse(&out).unwrap().into_iter().map(|e| e.data).collect();
+            assert!(data.contains(&b"Xello".to_vec()) && data.contains(&b"Xgain".to_vec()) && data.contains(&b"other".to_vec()));
+            assert!(patch_in_place(&b, |_, _| Err(cut())).is_err());
+        }
     }
 
     #[test]

@@ -1,0 +1,57 @@
+{
+  "format": 2,
+  "enemy": "Enemy_ShellBlade",
+  "base": "Enemy_ShellBlade",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "double_torpedo",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 6,
+        "recovery": 40
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "bait_expose",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "BaitExpose",
+        "chance": 35,
+        "steps": ["Provoke", "BasicAttack", "GetAngry"],
+        "gap": 6,
+        "recovery": 30
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "swim_ambush",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DiveLunge",
+        "chance": 50,
+        "steps": ["Swim", "BasicAttack"],
+        "gap": 4,
+        "recovery": 36
+      }
+    }
+  ]
+}

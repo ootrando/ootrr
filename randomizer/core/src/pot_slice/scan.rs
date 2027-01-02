@@ -90,7 +90,7 @@ pub fn judge(d: &Data, l: &Loc, k: Kind, found: &[Peek], missing: bool, rows: &[
     if found.iter().any(|f| f.drop != l.item) {
         return State::Mismatch;
     }
-    if d.vanilla_of(&l.name).and_then(pickup::of).is_none() {
+    if !d.vanilla_of(&l.name).is_some_and(|v| pickup::known(d, v)) {
         return State::Unmapped;
     }
     if l.conf == Conf::Pool { State::Pooled } else { State::Eligible }

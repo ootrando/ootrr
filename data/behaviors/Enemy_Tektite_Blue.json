@@ -1,0 +1,98 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Tektite_Blue",
+  "base": "Enemy_Tektite_Blue",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "crouch_feint",
+      "card": "feint",
+      "values": {
+        "command": "PreparatoryOperation01",
+        "variation": "Feint",
+        "chance": 44,
+        "at": 18,
+        "hold": 28,
+        "hold_long": 52,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_pounce",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk",
+        "variation": "Double",
+        "chance": 35,
+        "steps": ["Walk", "Walk"],
+        "gap": 6,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "high_leap_combo",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk",
+        "variation": "HighLeap",
+        "chance": 46,
+        "steps": ["Walk", "Run"],
+        "gap": 6,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frost_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Run",
+        "variation": "FrostSpit",
+        "chance": 32,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Tooth_1",
+        "hop_step": "Run",
+        "hop_tune": ["Speed=1"],
+        "fire_at": 26,
+        "speed": 10.0,
+        "element": "ice",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_IceBullet",
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "approach_double_hop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Run",
+        "variation": "DoubleHop",
+        "chance": 35,
+        "steps": ["Run", "Run"],
+        "gap": 6,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

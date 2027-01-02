@@ -168,9 +168,15 @@ function szPreviewActor(row) {
   return /^[A-Za-z0-9_]{1,80}$/.test(base) ? base : String((row && row.kind) || "");
 }
 
+const SZ_HP_UP_EXP = 0.35;
+
 function szStatMults(scale) {
+  const s = Number(scale);
   const out = {};
-  for (const [key, exp] of SZ_EXPONENTS) out[key] = szR3(Math.pow(Number(scale), exp));
+  for (const [key, exp] of SZ_EXPONENTS) {
+    const p = key === "hp_mult" && s > 1 ? SZ_HP_UP_EXP : exp;
+    out[key] = szR3(Math.pow(s, p));
+  }
   return out;
 }
 
@@ -290,11 +296,15 @@ function szActorKey(a) {
 }
 
 function szActorName(a) {
-  return String((a && (a.name || a.file || a.type)) || "");
+  return String((a && (a.file || a.name || a.type)) || "");
+}
+
+function szActorMatches(a, name) {
+  return !!a && !!name && (a.file === name || a.name === name || a.type === name);
 }
 
 function szPickSpawned(actors, name, seen, spot) {
-  const fresh = (Array.isArray(actors) ? actors : []).filter(a => szActorName(a) === name && szActorKey(a) && !(seen && seen.has(szActorKey(a))));
+  const fresh = (Array.isArray(actors) ? actors : []).filter(a => szActorMatches(a, name) && szActorKey(a) && !(seen && seen.has(szActorKey(a))));
   if (!fresh.length) return "";
   if (!spot) return szActorKey(fresh[0]);
   const far = a => {

@@ -250,13 +250,13 @@ test("the six stat multipliers match gen_enemy_sizes.py exponents and 3-decimal 
   const want = {
     0.4: [0.4, 0.577, 1.51, 1.51, 0.662, 0.76],
     0.632: [0.632, 0.759, 1.229, 1.229, 0.813, 0.871],
-    1.581: [1.581, 1.316, 0.814, 0.814, 1.229, 1.147],
-    2.5: [2.5, 1.733, 0.662, 0.662, 1.51, 1.316],
+    1.581: [1.174, 1.316, 0.814, 0.814, 1.229, 1.147],
+    2.5: [1.378, 1.733, 0.662, 0.662, 1.51, 1.316],
     0.05: [0.05, 0.166, 3.85, 3.85, 0.26, 0.407],
-    20: [20, 6.034, 0.26, 0.26, 3.85, 2.456],
+    20: [2.853, 6.034, 0.26, 0.26, 3.85, 2.456],
     0.999: [0.999, 0.999, 1, 1, 1, 1],
-    1.001: [1.001, 1.001, 1, 1, 1, 1],
-    3.137: [3.137, 1.986, 0.598, 0.598, 1.673, 1.409]
+    1.001: [1, 1.001, 1, 1, 1, 1],
+    3.137: [1.492, 1.986, 0.598, 0.598, 1.673, 1.409]
   };
   const keys = ["hp_mult", "damage_mult", "speed_mult", "turn_speed_mult", "attack_interval_mult", "sight_mult"];
   for (const [scale, row] of Object.entries(want)) {
@@ -306,7 +306,7 @@ test("Auto S/L computes the square roots of XS and XL to 3 decimals, and the but
   const cells = plain(s.ctx.szStatMults(0.25));
   const sm = walk(s.dom.byId("sc-readout"), []).filter(n => n.tagName === "TR").map(tr => tr.children.map(c => c.textContent));
   assert.deepEqual(sm[0], ["Multiplier", "XS", "S", "M", "L", "XL"]);
-  assert.deepEqual(sm.find(r => r[0].startsWith("HP")).slice(1), ["0.25", "0.5", "1", "2", "4"]);
+  assert.deepEqual(sm.find(r => r[0].startsWith("HP")).slice(1), ["0.25", "0.5", "1", "1.275", "1.625"]);
   assert.deepEqual(sm.find(r => r[0].startsWith("Speed")).slice(1, 4), [String(cells.speed_mult), String(s.ctx.szStatMults(0.5).speed_mult), "1"]);
   assert.deepEqual(sm.find(r => r[0] === "Body size").slice(1), ["0.45 m", "0.90 m", "1.80 m", "3.60 m", "7.20 m"]);
 });
@@ -769,7 +769,7 @@ test("Save posts only the changed tiers to /api/enemies/sizes, reports status, a
   assert.equal(s.dom.byId("sc-num-XS").attributes.min, "0.05");
   assert.equal(s.dom.byId("sc-num-XL").attributes.max, "20");
   const hp = () => walk(s.dom.byId("sc-readout"), []).filter(n => n.tagName === "TR").map(tr => tr.children.map(c => c.textContent)).find(r => r[0].startsWith("HP"));
-  assert.deepEqual(hp().slice(1), ["—", "—", "1", "1.7", "2.5"]);
+  assert.deepEqual(hp().slice(1), ["—", "—", "1", "1.204", "1.378"]);
   await s.dom.byId("sc-tag-L").click();
   assert.equal(s.state().edit.L.on, true);
   s.setInput("sc-num-XS", 0.64, "change");
@@ -971,4 +971,15 @@ test("ScaleStudio.reload refetches after a Data path change and applyHash select
   assert.equal(s.dom.byId("sc-count").textContent, "3 of 3 enemies");
   assert.equal(s.state().kind, "Enemy_Keese");
   assert.ok(s.dom.byId("sc-status").textContent.includes("other/enemy_sizes.json"));
+});
+
+test("szPickSpawned matches actors whose file differs from their base class name", () => {
+  const s = loadScale(makeGame());
+  const actors = [
+    { id: "10.1", name: "Enemy_IronKnuckle", file: "Enemy_IronKnuckle_White", pos: [10, 2, 24] },
+    { id: "10.2", name: "Enemy_IronKnuckle", file: "Enemy_IronKnuckle_Black", pos: [12, 2, 24] }
+  ];
+  assert.equal(s.ctx.szPickSpawned(actors, "Enemy_IronKnuckle_White", new Set(), [10, 2, 24]), "10.1");
+  assert.equal(s.ctx.szPickSpawned(actors, "Enemy_IronKnuckle_Black", new Set(), [10, 2, 24]), "10.2");
+  assert.equal(s.ctx.szPickSpawned(actors, "Enemy_IronKnuckle_White", new Set(["10.1"]), [10, 2, 24]), "");
 });

@@ -1,0 +1,67 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_FloormasterMini",
+  "base": "Enemy_Floormaster_Little",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "default_filter": "PerceptionFilterEnemy",
+        "use_sight": true,
+        "use_intuition": true,
+        "force_system_range": true,
+        "system_range": 25.0,
+        "discover_angle": 180.0,
+        "discover_range": 20.0,
+        "vert_close_min": -15.0,
+        "vert_close_max": 15.0,
+        "vert_min": -15.0,
+        "intuition_range": 8.0,
+        "intuition_track_range": 12.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "home",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true,
+        "return_to_home": false,
+        "idle_brain_verb": 696969026
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "territory",
+      "card": "bypass_territory_gate",
+      "values": {
+        "disable_inside_territory_filter": true,
+        "rewire_outside_to_inside": true,
+        "switch_outside_room": false,
+        "check_target_by_system": true,
+        "territory_outside_brain_verb": 12
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "no_merge",
+      "card": "prevent_hand_merge",
+      "values": {
+        "enabled": true,
+        "forced_result": 2
+      }
+    }
+  ]
+}

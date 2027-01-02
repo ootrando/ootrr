@@ -1,6 +1,6 @@
 use std::path::{Path as P, PathBuf as PB};
 
-const FILES: [(&str, &str, &str); 45] = [
+const FILES: [(&str, &str, &str); 48] = [
     ("/", "text/html; charset=utf-8", include_str!("../page/index.html")),
     ("/dom.js", "text/javascript; charset=utf-8", include_str!("../page/dom.js")),
     ("/table.js", "text/javascript; charset=utf-8", include_str!("../page/table.js")),
@@ -8,6 +8,7 @@ const FILES: [(&str, &str, &str); 45] = [
     ("/query.js", "text/javascript; charset=utf-8", include_str!("../page/query.js")),
     ("/app.js", "text/javascript; charset=utf-8", include_str!("../page/app.js")),
     ("/api.js", "text/javascript; charset=utf-8", include_str!("../page/api.js")),
+    ("/human.js", "text/javascript; charset=utf-8", include_str!("../page/human.js")),
     ("/panel.js", "text/javascript; charset=utf-8", include_str!("../page/panel.js")),
     ("/start.js", "text/javascript; charset=utf-8", include_str!("../page/start.js")),
     ("/live.js", "text/javascript; charset=utf-8", include_str!("../page/live.js")),
@@ -27,10 +28,12 @@ const FILES: [(&str, &str, &str); 45] = [
     ("/move.js", "text/javascript; charset=utf-8", include_str!("../page/move.js")),
     ("/hazard-edit.js", "text/javascript; charset=utf-8", include_str!("../page/hazard-edit.js")),
     ("/copy.js", "text/javascript; charset=utf-8", include_str!("../page/copy.js")),
+    ("/flights.js", "text/javascript; charset=utf-8", include_str!("../page/flights.js")),
     ("/gs.js", "text/javascript; charset=utf-8", include_str!("../page/gs.js")),
     ("/logic-win.js", "text/javascript; charset=utf-8", include_str!("../page/logic-win.js")),
     ("/silver.js", "text/javascript; charset=utf-8", include_str!("../page/silver.js")),
     ("/recolor.js", "text/javascript; charset=utf-8", include_str!("../page/recolor.js")),
+    ("/lighting.js", "text/javascript; charset=utf-8", include_str!("../page/lighting.js")),
     ("/skin.js", "text/javascript; charset=utf-8", include_str!("../page/skin.js")),
     ("/scale.js", "text/javascript; charset=utf-8", include_str!("../page/scale.js")),
     ("/score_frame.js", "text/javascript; charset=utf-8", include_str!("../page/score_frame.js")),

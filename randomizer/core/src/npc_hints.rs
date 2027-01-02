@@ -39,6 +39,8 @@ pub enum Kind {
     Malon,
     Mido,
     Saria,
+    BeardedMan,
+    KakarikoSon,
 }
 
 pub const KINDS: [(Kind, &str, &str); 9] = [
@@ -58,6 +60,9 @@ pub fn kind_of(id: &str) -> Option<Kind> {
 }
 
 pub fn id_of(k: Kind) -> &'static str {
+    if k == Kind::BeardedMan {
+        return "bearded_man";
+    }
     KINDS.iter().find(|x| x.0 == k).map_or("", |x| x.1)
 }
 
@@ -118,6 +123,39 @@ pub const SARIA_FILE: &str = "EventFlowMsg/Npc_Kokiri_Saria_Child_SacredForestMe
 pub const SARIA_SCENE_FILE: &str = "EventFlowMsg/Dm_MelodyGet_Saria.msbt";
 /// The line of the Saria's Song lesson where she says you have a lot to do.
 pub const SARIA_SCENE: &str = "Dm_MelodyGet_Saria_0015";
+pub const BEARDED_CHILD_FILE: &str = "EventFlowMsg/Npc_Hylia_007_Child.msbt";
+pub const BEARDED_ADULT_FILE: &str = "EventFlowMsg/Npc_Hylia_007_Adult.msbt";
+pub const BEARDED_CHILD_GANON_TALKS: [&str; 4] = ["Talk_104", "Talk_200", "Talk_202", "Talk_203"];
+pub const BEARDED_CHILD_GANON_REPEAT: &str = "Talk_101";
+pub const BEARDED_CHILD_TALON_TALKS: [&str; 8] = ["Talk_05", "Talk_08", "Talk_09", "Talk_16", "Talk_27", "Talk_28", "Talk_29", "Talk_30"];
+pub const BEARDED_ADULT_TALKS: [&str; 26] = [
+    "Talk_02",
+    "Talk_04",
+    "Talk_05",
+    "Talk_07",
+    "Talk_08",
+    "Talk_15",
+    "Talk_500",
+    "Talk_503",
+    "Talk_509",
+    "Talk_531",
+    "Talk_802",
+    "Talk_900",
+    "Talk_901",
+    "Talk_902",
+    "Talk_904",
+    "Talk_905",
+    "Talk_906",
+    "Talk_907",
+    "Talk_908",
+    "Talk_909",
+    "Talk_910",
+    "Talk_911",
+    "Talk_912",
+    "Talk_913",
+    "Talk_914",
+    "Talk_915",
+];
 
 /// Sheik's Temple of Time lines, before and after the Hookshot.
 pub const SHEIK_TALKS: [&str; 11] = ["Talk_00", "Talk_01", "Talk_02", "Talk_03", "Talk_100", "Talk_101", "Talk_102", "Talk_103", "Talk_104", "Talk_105", "Talk_106"];
@@ -130,6 +168,8 @@ pub const MIDO_TALKS: [&str; 5] = ["Talk_03", "Talk_18", "Talk_19", "Talk_20", "
 pub const SARIA_TALKS: [&str; 4] = ["Talk_004", "Talk_007", "Talk_024", "Talk_025"];
 /// The frog lines that invite a new song, where a rainy tune is suggested.
 pub const FROG_INVITES: [&str; 3] = ["Talk_11", "Talk_37", "Talk_38"];
+pub const SON_FILE: &str = "EventFlowMsg/Npc_Hylia_017_Child.msbt";
+pub const SON_TALKS: [&str; 6] = ["Talk_00", "Talk_01", "Talk_02", "Talk_03", "Talk_06", "Talk_07"];
 
 /// How a line is changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -518,6 +558,43 @@ pub fn edits_shown(d: &Data, seed: &SeedFile, o: &Opts, shown: &std::collections
         }
         push(Kind::Saria, SARIA_SCENE_FILE, SARIA_SCENE, Op::Append(t), "");
     }
+    if o.has(Kind::KakarikoSon)
+        && let Some(p) = place_of(d, seed, "Dead Hand Soul")
+    {
+        let t: String = format!(
+            "Wait... you're out in this dark looking for the {}?|Hmph. I heard it's hiding in {}. Don't tell anyone I told you.",
+            hi("Dead Hand Soul"),
+            hi(&p)
+        );
+        for l in SON_TALKS {
+            push(Kind::KakarikoSon, SON_FILE, l, Op::Append(t.clone()), "");
+        }
+    }
+    out
+}
+
+pub fn ganon_soul_edits(d: &Data, seed: &SeedFile) -> Vec<Edit> {
+    let item: &str = crate::boss_souls::BOSSES[crate::boss_souls::DUNGEON_BOSSES].item;
+    let Some(p) = place_of(d, seed, item) else {
+        return Vec::new();
+    };
+    let soul: String = hi("Ganondorf's soul");
+    let loc: String = hi(&p);
+    let mut out: Vec<Edit> = Vec::new();
+    let ganon_set: String = format!("Wait a second! My beard beacon's picking up a wicked chill.|I sense {soul} over in {loc}.");
+    for l in BEARDED_CHILD_GANON_TALKS {
+        out.push(Edit { kind: Kind::BeardedMan, file: BEARDED_CHILD_FILE, label: l.to_string(), op: Op::Set(ganon_set.clone()), page_prefix: "" });
+    }
+    let ganon_repeat: String = format!("My beard beacon's still humming with that wicked chill.|{soul} is hiding somewhere in {loc}.");
+    out.push(Edit { kind: Kind::BeardedMan, file: BEARDED_CHILD_FILE, label: BEARDED_CHILD_GANON_REPEAT.to_string(), op: Op::Set(ganon_repeat), page_prefix: "" });
+    let child_append: String = format!("Hold on! My beard beacon's picking up a wicked chill, too.|I sense {soul} over in {loc}.");
+    for l in BEARDED_CHILD_TALON_TALKS {
+        out.push(Edit { kind: Kind::BeardedMan, file: BEARDED_CHILD_FILE, label: l.to_string(), op: Op::Append(child_append.clone()), page_prefix: "" });
+    }
+    let adult_append: String = format!("Hold on! My beard's picking up a wicked chill.|I sense {soul} over in {loc}.");
+    for l in BEARDED_ADULT_TALKS {
+        out.push(Edit { kind: Kind::BeardedMan, file: BEARDED_ADULT_FILE, label: l.to_string(), op: Op::Append(adult_append.clone()), page_prefix: "" });
+    }
     out
 }
 
@@ -634,10 +711,10 @@ pub fn apply(raw: &[u8], es: &[Edit]) -> Res<Vec<u8>> {
 }
 
 pub fn note(o: &Opts) -> Option<String> {
-    if !o.any() {
+    let names: Vec<&str> = KINDS.iter().filter(|k| o.has(k.0)).map(|k| k.2).collect();
+    if names.is_empty() {
         return None;
     }
-    let names: Vec<&str> = KINDS.iter().filter(|k| o.has(k.0)).map(|k| k.2).collect();
     Some(format!(
         "Character hints: {}. Their lines are rewritten in every language (the hint itself is in English), experimental and untested in the game.",
         names.join(", ")
@@ -798,6 +875,37 @@ mod tests {
     }
 
     #[test]
+    fn feat_the_kakariko_son_tells_where_the_dead_hand_soul_was_placed() {
+        let d: Data = Data::load().unwrap();
+        let o: Opts = Opts { on: [Kind::KakarikoSon].into() };
+        for (loc, area) in [("ZR Frogs Ocarina Game", "Zora's River"), ("Graveyard Dampe Race Hookshot Chest", "the Graveyard"), ("LH Sun", "Lake Hylia")] {
+            let es: Vec<Edit> = edits(&d, &seed(&[(loc, "Dead Hand Soul")]), &o);
+            let labels: Vec<&str> = es.iter().map(|e| e.label.as_str()).collect();
+            assert_eq!(labels, SON_TALKS);
+            for e in &es {
+                assert_eq!((e.kind, e.file), (Kind::KakarikoSon, SON_FILE));
+                let Op::Append(t) = &e.op else { panic!("{e:?}") };
+                assert!(t.contains(&hi("Dead Hand Soul")) && t.contains(&hi(area)), "{t}");
+                let laid: String = layout(t, e.page_prefix);
+                assert!(msbt::from_markup(&laid).is_ok(), "{laid}");
+                assert_eq!(laid.split(PAGE).count(), t.split('|').count(), "{laid}");
+                for page in laid.split(PAGE) {
+                    assert!(page.lines().count() <= LINES && page.lines().all(|l| visible(l) <= WIDTH), "{page}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn feat_the_kakariko_son_keeps_his_words_when_the_dead_hand_soul_is_not_placed() {
+        let d: Data = Data::load().unwrap();
+        let o: Opts = Opts { on: [Kind::KakarikoSon].into() };
+        assert!(edits(&d, &seed(&[]), &o).is_empty());
+        assert!(edits(&d, &seed(&[("LH Sun", "Kokiri Sword")]), &o).is_empty());
+        assert_eq!(note(&o), None);
+    }
+
+    #[test]
     fn malon_is_left_out_while_the_kakariko_gate_is_open() {
         let mut s: crate::settings::Settings = crate::settings::Settings::default();
         s.set(SETTING, crate::settings::Value::set(&["malon", "mido"])).unwrap();
@@ -813,5 +921,58 @@ mod tests {
         assert!(edits(&d, &seed(&[]), &Opts::default()).is_empty());
         let only: Opts = Opts { on: [Kind::Mido].into_iter().collect() };
         assert!(edits(&d, &seed(&[]), &only).iter().all(|e| e.kind == Kind::Mido));
+    }
+
+    #[test]
+    fn feat_bearded_man_hints_ganon_soul_when_shuffled() {
+        let d: Data = Data::load().unwrap();
+        let s: SeedFile = seed(&[("Forest Temple Boss Key Chest", "Ganondorf Soul")]);
+        let es: Vec<Edit> = ganon_soul_edits(&d, &s);
+        assert_eq!(es.len(), BEARDED_CHILD_GANON_TALKS.len() + 1 + BEARDED_CHILD_TALON_TALKS.len() + BEARDED_ADULT_TALKS.len());
+        assert!(es.iter().all(|e| e.kind == Kind::BeardedMan));
+        assert_eq!(id_of(Kind::BeardedMan), "bearded_man");
+        for e in &es {
+            let t: &str = match &e.op {
+                Op::Set(t) | Op::Append(t) => t,
+            };
+            assert!(t.contains("Ganondorf's soul"), "{t}");
+            assert!(t.contains("the Forest Temple"), "{t}");
+            let laid: String = layout(t, e.page_prefix);
+            assert!(msbt::from_markup(&laid).is_ok(), "{laid}");
+            for page in t.split('|') {
+                assert!(!layout(page, "").contains(PAGE), "overflow in {} {}: {page}", e.file, e.label);
+            }
+        }
+    }
+
+    #[test]
+    fn feat_bearded_man_stays_vanilla_when_ganon_soul_absent() {
+        let d: Data = Data::load().unwrap();
+        assert!(ganon_soul_edits(&d, &seed(&[])).is_empty());
+        let s: SeedFile = seed(&[("KF Kokiri Sword Chest", "Bombs (5)")]);
+        assert!(ganon_soul_edits(&d, &s).is_empty());
+    }
+
+    #[test]
+    fn feat_bearded_man_edits_apply_cleanly_to_romfs() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(std::path::Path::new(&root)).unwrap();
+        let d: Data = Data::load().unwrap();
+        let s: SeedFile = seed(&[("Gerudo Training Ground Maze Path Final Chest", "Ganondorf Soul")]);
+        let es: Vec<Edit> = ganon_soul_edits(&d, &s);
+        let raw: Vec<u8> = rf.read_zs("Mals/USen.Product.110.sarc.zs").unwrap();
+        let out: Vec<u8> = apply(&raw, &es).unwrap();
+        let files: Vec<sarc::Entry> = sarc::parse(&out).unwrap();
+        for f in [BEARDED_CHILD_FILE, BEARDED_ADULT_FILE] {
+            let entry: &sarc::Entry = sarc::get(&files, f).unwrap();
+            let m: Msbt = msbt::parse(&entry.data).unwrap();
+            for e in es.iter().filter(|e| e.file == f) {
+                let got: String = msbt::to_markup(&m.text(&e.label).unwrap()).replace('\n', " ");
+                assert!(got.contains("Ganondorf's soul"), "{f} {}: {got}", e.label);
+                assert!(got.contains("the Gerudo Training Ground"), "{f} {}: {got}", e.label);
+            }
+        }
     }
 }

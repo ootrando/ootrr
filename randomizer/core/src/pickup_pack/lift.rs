@@ -1,57 +1,34 @@
-//! Lifts a pickup's item model off the ground.
-//!
-//! Item models are centred on their origin (Link holds them there), and the turn (actor::SPIN)
-//! also tips them, so a pickup whose origin sits on the ground shows half its model below it.
-//! Pickups do not rest on their physics body (moving the body changed nothing in the game):
-//!
-//! - A dropped pickup (a Gold Skulltula's, a pot's) follows the drop bounce curve until its ground
-//!   check, a ray from 0.1 m above the origin and GroundCheckLength (0.11 m) long, meets the
-//!   ground (Obj_Item_Base's PerimeterAnalyserParam, detector HitGround). The pickup gets its own
-//!   copy with the ray longer by the lift, so it lands that far up ([`ground`]).
-//! - A pickup placed in a map stays where it stands (soft fixed placement), so the map edit
-//!   raises its position by the lift (slice::banc_edit, [`for_pack`]).
-//!
-//! The lift is the farthest the model reaches from its origin along any axis ([`of_row`], from
-//! the model's ModelAabbMin and ModelAabbMax), up to [`CAP`].
+use std::collections::BTreeMap as BM;
 
 use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::pickup_pack::actor::Made;
-use crate::pickup_pack::closure::{chain, local, norm, Pool, COMPONENTS};
-use crate::pickup_pack::{Layers, BASE};
+use crate::pickup_pack::closure::{chain, local, norm, work, Pool, COMPONENTS};
+use crate::pickup_pack::kit::{linked, PHYSICS_REF, SET_PATH};
+use crate::pickup_pack::{model, rows, Layers, Spec, BASE};
 use crate::romfs::Romfs;
+use crate::shelf::stand::{self, Stand};
+use crate::slice::key_spots::Pick;
 
 pub const PERIMETER_REF: &str = "PerimeterAnalyserRef";
-/// The highest lift, in millimetres: the Megaton Hammer reaches 1.45 m along its handle.
 pub const CAP: u32 = 600;
+pub const CLEAR: f32 = 0.05;
 const DETECTORS: &str = "DetectorList";
 const GROUND: &str = "HitGround";
 const CHECKS: &str = "GroundCheckParams";
 const LENGTH: &str = "GroundCheckLength";
+const SHAPES: &str = "ShapeNamePathAry";
+const BODY_SHAPE: &str = "Body_Body";
+const FILE_PATH: &str = "FilePath";
 
-/// The lift for a model, in millimetres, from its actor row's ModelAabbMin and ModelAabbMax: the
-/// farthest the model reaches from its origin along any axis, up to [`CAP`].
-pub fn of_row(row: &Node) -> Option<u32> {
-    let mut far: f32 = 0.0;
-    for k in ["ModelAabbMin", "ModelAabbMax"] {
-        let v: &Node = row.get(k)?;
-        for a in ["X", "Y", "Z"] {
-            far = far.max(num(v.get(a)?)?.abs());
-        }
-    }
-    Some(((far * 1000.0).round() as u32).min(CAP))
-}
+pub type Files = Vec<(String, Vec<u8>)>;
 
-/// How far a model hangs below its origin, in metres, from its actor row's ModelAabbMin (0 for a
-/// model that stands on its origin), up to [`CAP`]. A shelf deal stands without a turn, so
-/// raising it by this much seats the model on the shelf board, as the shop's own goods sit (their
-/// models start at the origin).
 pub fn below_of(row: &Node) -> Option<f32> {
     let y: f32 = num(row.get("ModelAabbMin")?.get("Y")?)?;
     Some((-y).clamp(0.0, CAP as f32 / 1000.0))
 }
 
-fn num(n: &Node) -> Option<f32> {
+pub(crate) fn num(n: &Node) -> Option<f32> {
     match n {
         Node::F32(x) => Some(*x),
         Node::F64(x) => Some(*x as f32),
@@ -60,63 +37,99 @@ fn num(n: &Node) -> Option<f32> {
     }
 }
 
-fn lift_of(t: &Byml, shown: &str) -> u32 {
-    if shown == crate::soul_model::TOKEN {
-        return 0;
-    }
-    crate::pickup_pack::rows::find(t, crate::ap::pickup::shape(crate::master_sword::item::shape(crate::triforce_look::shape(shown)))).and_then(of_row).unwrap_or(0)
+pub fn clear(below: f32) -> u32 {
+    (((below + CLEAR) * 1000.0).round().max(0.0) as u32).min(CAP)
 }
 
-/// `l` with the lift filled in for a spin layer: from the actor row of the model the pickup shows
-/// (the model layer's donor, else the item).
+pub fn of_row(rf: &mut Romfs, row: &Node, anims: &[String]) -> Res<u32> {
+    let posed: Option<f32> = stand::turning(rf, row, anims)?.map(|s: Stand| s.below);
+    Ok(posed.or_else(|| below_of(row)).map_or(0, clear))
+}
+
+pub struct Lifts<'a> {
+    rf: Romfs,
+    t: &'a Byml,
+    known: BM<(String, Vec<String>), u32>,
+}
+
+impl<'a> Lifts<'a> {
+    pub fn new(rf: &Romfs, t: &'a Byml) -> Res<Lifts<'a>> {
+        Ok(Lifts { rf: rf.again()?, t, known: BM::new() })
+    }
+
+    fn millis(&mut self, item: &str, l: &Layers) -> Res<u32> {
+        let shown: &str = l.model.as_deref().unwrap_or(item);
+        if shown == crate::soul_model::TOKEN {
+            return Ok(0);
+        }
+        let like: &str = crate::ap::pickup::shape(crate::master_sword::item::shape(crate::triforce_look::shape(shown)));
+        let Some(row) = rows::find(self.t, like) else {
+            return Ok(0);
+        };
+        let anims: Vec<String> = match (&l.model, crate::master_sword::item::pose_name(shown)) {
+            (Some(_), _) => l.pose.iter().cloned().collect(),
+            (None, Some(p)) => vec![p.to_string()],
+            (None, None) => stand::anim_names(row).into_iter().map(str::to_string).collect(),
+        };
+        let k: (String, Vec<String>) = (like.to_string(), anims);
+        if let Some(v) = self.known.get(&k) {
+            return Ok(sized(*v, l.scale_factor()));
+        }
+        let v: u32 = of_row(&mut self.rf, row, &k.1)?;
+        self.known.insert(k, v);
+        Ok(sized(v, l.scale_factor()))
+    }
+
+    pub fn layers(&mut self, item: &str, l: &Layers) -> Res<Layers> {
+        if !l.spin || l.lift != 0 {
+            return Ok(l.clone());
+        }
+        Ok(Layers { lift: self.millis(item, l)?, ..l.clone() })
+    }
+
+    pub fn pack(&mut self, pack: &str) -> Res<Option<f32>> {
+        let Some(p) = pick_of(pack) else {
+            return Ok(None);
+        };
+        let (s, l): (Spec, Layers) = p.spec()?;
+        let l: Layers = model::layers_in(&self.rf, self.t, &l)?;
+        let mm: u32 = self.millis(&s.item, &l)?;
+        Ok((mm > 0).then_some(mm as f32 / 1000.0))
+    }
+}
+
+fn sized(mm: u32, k: Option<f32>) -> u32 {
+    k.map_or(mm, |k| ((mm as f32 * k).round() as u32).min(CAP))
+}
+
 pub fn layers(rf: &mut Romfs, item: &str, l: &Layers) -> Res<Layers> {
     if !l.spin || l.lift != 0 {
         return Ok(l.clone());
     }
-    Ok(layers_in(&rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO)?, item, l))
+    let t: Byml = rf.read_byml(rows::ACTOR_INFO)?;
+    Lifts::new(rf, &t)?.layers(item, l)
 }
 
-/// [`layers`], from the game's actor table `t`.
-pub fn layers_in(t: &Byml, item: &str, l: &Layers) -> Layers {
-    if !l.spin || l.lift != 0 {
-        return l.clone();
-    }
-    Layers { lift: lift_of(t, l.model.as_deref().unwrap_or(item)), ..l.clone() }
-}
-
-/// The lift of the seed pickup pack `pack` (a pickup the catalog builds), in metres.
-pub fn for_pack(t: &Byml, pack: &str) -> Option<f32> {
-    metres(lift_of(t, &shown_of(pack)?))
-}
-
-pub const PLACED_AS: [(&str, &str); 2] = [("Item_Dungeon_SmallKey", "Item_Dungeon_BossKey"), ("Item_GlassTruth", "Item_HeavyBoot")];
-
-pub fn placed(t: &Byml, pack: &str) -> Option<f32> {
-    let shown: String = shown_of(pack)?;
-    let like: &str = PLACED_AS.iter().find(|(from, _)| *from == shown).map_or(shown.as_str(), |(_, to)| to);
-    metres(lift_of(t, like))
-}
-
-fn shown_of(pack: &str) -> Option<String> {
-    let p: crate::slice::key_spots::Pick = pick_of(pack)?;
-    let (s, l) = p.spec().ok()?;
-    Some(l.model.unwrap_or(s.item))
-}
-
-fn metres(mm: u32) -> Option<f32> {
-    (mm > 0).then_some(mm as f32 / 1000.0)
-}
-
-pub fn pick_of(pack: &str) -> Option<crate::slice::key_spots::Pick> {
+pub fn pick_of(pack: &str) -> Option<Pick> {
     crate::slice::key_spots::by_pack(pack).or_else(|| crate::dungeon_packs::by_name(pack).map(|p| p.pick()))
 }
-
 
 pub fn perimeter_file(name: &str) -> String {
     format!("Component/PerimeterAnalyserParam/{name}.game__component__PerimeterAnalyserParam.bgyml")
 }
 
-/// Lengthens every ground check ray of a perimeter analyser by `dy` metres.
+pub fn physics_file(name: &str) -> String {
+    format!("Component/Physics/{name}.engine__component__PhysicsParam.bgyml")
+}
+
+pub fn set_file(name: &str) -> String {
+    format!("Phive/ControllerSetParam/{name}.phive__ControllerSetParam.bgyml")
+}
+
+pub fn shape_file(name: &str) -> String {
+    format!("Phive/ShapeParam/{name}_Body_0.phive__ShapeParam.bgyml")
+}
+
 fn reach(root: &mut Node, dy: f32) -> usize {
     let mut n: usize = 0;
     if let Some(cs) = root.get_mut(DETECTORS).and_then(|d| d.get_mut(GROUND)).and_then(|g| g.get_mut(CHECKS)).and_then(|c| c.as_arr_mut()) {
@@ -130,34 +143,90 @@ fn reach(root: &mut Node, dy: f32) -> usize {
     n
 }
 
-/// Gives the pickup `m` (actor `name`) a ground check `mm` millimetres longer, built from the one
-/// its actor uses (its own PerimeterAnalyserRef, else the pickup base's).
+fn drop_y(n: Option<&mut Node>, dy: f32) -> usize {
+    match n.and_then(|v| v.get_mut("Y")) {
+        Some(Node::F32(y)) => {
+            *y -= dy;
+            1
+        }
+        _ => 0,
+    }
+}
+
+fn sink(root: &mut Node, dy: f32) -> usize {
+    let mut n: usize = 0;
+    for s in root.get_mut("Sphere").and_then(|s| s.as_arr_mut()).into_iter().flatten() {
+        n += drop_y(s.get_mut("Center"), dy);
+    }
+    if let Some(a) = root.get_mut("AutoCalc") {
+        for k in ["Center", "Max", "Min"] {
+            drop_y(a.get_mut(k), dy);
+        }
+    }
+    n
+}
+
+fn held(p: &Pool, r: &str) -> Res<String> {
+    norm(r).filter(|f| p.get(f).is_some()).ok_or_else(|| E::Msg(format!("lift: {r} is not in the pickup's packs")))
+}
+
+pub fn ray(p: &Pool, from: &str, name: &str, mm: u32) -> Res<(String, Files)> {
+    let f: String = held(p, from)?;
+    let mut y: Byml = p.byml(&f)?;
+    if reach(&mut y.root, mm as f32 / 1000.0) == 0 {
+        return Err(E::Msg(format!("lift: {f} has no ground check to lengthen")));
+    }
+    let to: String = perimeter_file(name);
+    Ok((local(&to), vec![(to, y.write()?)]))
+}
+
+pub fn body(p: &Pool, from: &str, name: &str, mm: u32) -> Res<(String, Files)> {
+    let f: String = held(p, from)?;
+    let set: String = linked(p, &f, SET_PATH)?.filter(|s| p.get(s).is_some()).ok_or_else(|| E::Msg(format!("lift: {f} has no controller set in the pickup's packs")))?;
+    let mut phys: Byml = p.byml(&f)?;
+    let mut ctl: Byml = p.byml(&set)?;
+    let slot: &mut Node = ctl
+        .root
+        .get_mut(SHAPES)
+        .and_then(|l| l.as_arr_mut())
+        .and_then(|l| l.iter_mut().find(|s| s.get("Name").and_then(|v| v.as_str()) == Some(BODY_SHAPE)))
+        .ok_or_else(|| E::Msg(format!("lift: {set} has no shape {BODY_SHAPE}")))?;
+    let from_shape: String = held(p, slot.get(FILE_PATH).and_then(|v| v.as_str()).unwrap_or(""))?;
+    let mut shape: Byml = p.byml(&from_shape)?;
+    if sink(&mut shape.root, mm as f32 / 1000.0) == 0 {
+        return Err(E::Msg(format!("lift: {from_shape} has no sphere to lower")));
+    }
+    slot.set(FILE_PATH, Node::Str(work(&shape_file(name))));
+    phys.root.set(SET_PATH, Node::Str(work(&set_file(name))));
+    let files: Files = vec![(physics_file(name), phys.write()?), (set_file(name), ctl.write()?), (shape_file(name), shape.write()?)];
+    Ok((local(&physics_file(name)), files))
+}
+
 pub fn ground(p: &Pool, mut m: Made, name: &str, mm: u32) -> Res<Made> {
     if mm == 0 {
         return Ok(m);
     }
     let mut actor: Byml = Byml::parse(&m.actor.1)?;
-    let own: Option<String> = actor.root.get(COMPONENTS).and_then(|c| c.get(PERIMETER_REF)).and_then(|v| v.as_str()).map(|s| s.to_string());
-    let base_ref: String = match own {
+    let own = |k: &str| actor.root.get(COMPONENTS).and_then(|c| c.get(k)).and_then(|v| v.as_str()).map(|s| s.to_string());
+    let base: BM<String, String> = chain(p, BASE)?.comps;
+    let need = |k: &str| base.get(k).cloned().ok_or_else(|| E::Msg(format!("lift: the pickup base has no {k}")));
+    let sight: String = match own(PERIMETER_REF) {
         Some(r) => r,
-        None => chain(p, BASE)?.comps.get(PERIMETER_REF).cloned().ok_or(E::Format("lift: the pickup base has no perimeter analyser"))?,
+        None => need(PERIMETER_REF)?,
     };
-    let f: String = norm(&base_ref).ok_or_else(|| E::Msg(format!("lift: {base_ref} is not a file")))?;
-    if p.get(&f).is_none() {
-        return Err(E::Msg(format!("lift: the perimeter analyser {f} is not in the pickup's packs")));
+    let mut swaps: Vec<(&str, (String, Files))> = vec![(PERIMETER_REF, ray(p, &sight, name, mm)?)];
+    if own(PHYSICS_REF).is_none() {
+        swaps.push((PHYSICS_REF, body(p, &need(PHYSICS_REF)?, name, mm)?));
     }
-    let mut y: Byml = p.byml(&f)?;
-    if reach(&mut y.root, mm as f32 / 1000.0) == 0 {
-        return Err(E::Msg(format!("lift: {f} has no ground check to lengthen")));
+    let comps: &mut Node = actor.root.get_mut(COMPONENTS).ok_or(E::Format("lift: the actor has no component list"))?;
+    for (k, (r, files)) in swaps {
+        comps.set(k, Node::Str(r));
+        m.extra.extend(files);
     }
-    let pf: String = perimeter_file(name);
-    m.extra.push((pf.clone(), y.write()?));
-    actor.root.get_mut(COMPONENTS).ok_or(E::Format("lift: the actor has no component list"))?.set(PERIMETER_REF, Node::Str(local(&pf)));
     m.actor.1 = actor.write()?;
     Ok(m)
 }
 
-/// Raises the map actor `hash` of `y` by `dy` metres. Returns how many actors moved.
 pub fn raise(y: &mut Byml, hash: u64, dy: f32) -> usize {
     let Some(list) = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()) else {
         return 0;
@@ -178,23 +247,54 @@ pub fn raise(y: &mut Byml, hash: u64, dy: f32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dungeon_packs::{Kind, Pack};
+    use crate::pickup_pack::actor::MODEL_REF;
+    use crate::pickup_pack::catalog::{load, Entry};
+    use crate::pickup_pack::closure::actor_file;
+    use crate::pickup_pack::pack_of;
+
+    const TCG: &str = "Obj_TCGKey_Market";
+    const LENS: &str = "Obj_GlassTruth";
 
     fn v(x: f32, y: f32, z: f32) -> Node {
         Node::Map(vec![("X".into(), Node::F32(x)), ("Y".into(), Node::F32(y)), ("Z".into(), Node::F32(z))])
     }
 
+    fn real() -> Option<(Romfs, Byml)> {
+        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
+        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
+            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
+            return None;
+        }
+        let mut rf: Romfs = Romfs::open(&p).unwrap();
+        let t: Byml = rf.read_byml(rows::ACTOR_INFO).unwrap();
+        Some((rf, t))
+    }
+
+    fn fire(kind: Kind) -> String {
+        Pack { kind, dungeon: "FireTemple" }.name()
+    }
+
+    fn row_mm(rf: &mut Romfs, t: &Byml, look: &str) -> u32 {
+        let row: &Node = rows::find(t, look).unwrap_or_else(|| panic!("the actor table has no row {look}"));
+        let anims: Vec<String> = stand::anim_names(row).into_iter().map(str::to_string).collect();
+        of_row(rf, row, &anims).unwrap()
+    }
+
     #[test]
-    fn the_lift_is_the_farthest_reach_of_the_model_up_to_the_cap() {
-        let row = |a: Node, b: Node| Node::Map(vec![("ModelAabbMin".into(), a), ("ModelAabbMax".into(), b)]);
-        assert_eq!(of_row(&row(v(-0.10858154, -0.039733887, -0.120462894), v(0.10882568, 0.03945923, 0.5272422))), Some(527));
-        assert_eq!(of_row(&row(v(-0.44, -0.27, -0.32), v(0.21, 0.27, 1.45))), Some(CAP));
-        assert_eq!(of_row(&Node::Map(Vec::new())), None);
+    fn the_lift_is_the_depth_below_the_origin_plus_the_clearance_up_to_the_cap() {
+        assert_eq!(clear(0.143), 193);
+        assert_eq!(clear(0.0), 50);
+        assert_eq!(clear(-0.05), 0);
+        assert_eq!(clear(-0.3), 0);
+        assert_eq!(clear(1.45), CAP);
     }
 
     #[test]
     fn a_soul_showing_the_token_is_not_raised() {
-        let t: Byml = Byml { root: Node::Arr(Vec::new()), version: 7, big: false };
-        assert_eq!(lift_of(&t, crate::soul_model::TOKEN), 0);
+        let Some((rf, t)) = real() else { return };
+        let l: Layers = Layers { spin: true, model: Some(crate::soul_model::TOKEN.to_string()), ..Layers::default() };
+        assert_eq!(Lifts::new(&rf, &t).unwrap().layers("Item_Dungeon_Compass", &l).unwrap().lift, 0);
     }
 
     #[test]
@@ -233,121 +333,68 @@ mod tests {
         assert_eq!(l, Some(Node::F32(0.61)));
     }
 
-    use crate::dungeon_packs::{Kind, Pack};
-    use crate::pickup_pack::rows;
-
-    const TCG: &str = "Obj_TCGKey_Market";
-    const LENS: &str = "Obj_GlassTruth";
-    const BOOTS: &str = "Obj_HeavyBoot";
-    const SMALL_ROW: &str = "Item_Dungeon_SmallKey";
-    const BOSS_ROW: &str = "Item_Dungeon_BossKey";
-    const LENS_ROW: &str = "Item_GlassTruth";
-    const BOOTS_ROW: &str = "Item_HeavyBoot";
-
-    fn table() -> Option<Byml> {
-        let p: std::path::PathBuf = ootrr_game::test_romfs::path();
-        if !p.join("Pack").join("ZsDic.pack.zs").is_file() {
-            eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
-            return None;
+    #[test]
+    fn the_filmed_items_are_lifted_by_their_depth_in_the_turning_pose() {
+        let Some((mut rf, t)) = real() else { return };
+        for look in ["Item_Scale_Gold", "Item_Scale_Silver", "Item_Dungeon_Map", "Item_Dungeon_Compass", "Item_Bottle", "Dm_Item_Sheik_Harp", "Item_Dungeon_SmallKey", "Item_Dungeon_BossKey", "Item_GlassTruth", "Item_HeavyBoot", "Item_Hookshot", "Item_Boomerang", "Item_Shield_Mirror", "Item_Gauntlet_Silver", "Item_Mask_Bunny", "Item_Mask_Truth", "Item_Hammer", "Obj_Heart_Piece", "Obj_Rupee_Blue", "Obj_Token_Gold"] {
+            if rows::find(&t, look).is_some() {
+                println!("{look}: {} mm", row_mm(&mut rf, &t, look));
+            } else {
+                println!("{look}: no row");
+            }
         }
-        let mut rf: Romfs = Romfs::open(&p).unwrap();
-        Some(rf.read_byml(rows::ACTOR_INFO).unwrap())
-    }
-
-    fn fire(kind: Kind) -> String {
-        Pack { kind, dungeon: "FireTemple" }.name()
-    }
-
-    fn row_lift(t: &Byml, row: &str) -> f32 {
-        of_row(rows::find(t, row).unwrap_or_else(|| panic!("the actor table has no row {row}"))).unwrap() as f32 / 1000.0
-    }
-
-    fn near(got: Option<f32>, want: f32, what: &str) {
-        let v: f32 = got.unwrap_or_else(|| panic!("{what}: no lift"));
-        assert!((v - want).abs() <= 0.001, "{what}: {v} is not {want}");
-    }
-
-    fn spun(t: &Byml, pack: &str) -> u32 {
-        let (s, l): (crate::pickup_pack::Spec, Layers) = pick_of(pack).unwrap_or_else(|| panic!("{pack} has no pick")).spec().unwrap();
-        layers_in(t, &s.item, &Layers { spin: true, lift: 0, ..l }).lift
-    }
-
-    #[test]
-    fn for_pack_keeps_the_full_lift_of_the_small_keys_and_the_lens_of_truth() {
-        let Some(t) = table() else { return };
-        for p in [TCG.to_string(), fire(Kind::Small)] {
-            near(for_pack(&t, &p), 0.563, &p);
-            near(for_pack(&t, &p), row_lift(&t, SMALL_ROW), &p);
+        for (look, lo, hi) in [("Item_Scale_Gold", 190, 215), ("Item_Dungeon_Map", 190, 230), ("Item_Dungeon_Compass", 90, 160), ("Obj_Token_Gold", 191, 195), ("Item_Bottle", 0, 5), ("Item_Dungeon_SmallKey", 0, 5), ("Item_Shield_Mirror", 0, 5), ("Dm_Item_Sheik_Harp", 65, 75), ("Obj_Heart_Piece", 0, 5), ("Obj_Rupee_Blue", 0, 5)] {
+            let mm: u32 = row_mm(&mut rf, &t, look);
+            assert!((lo..=hi).contains(&mm), "{look}: {mm}");
         }
-        near(for_pack(&t, LENS), 0.6, LENS);
-        near(for_pack(&t, LENS), row_lift(&t, LENS_ROW), LENS);
-        near(for_pack(&t, &fire(Kind::Boss)), row_lift(&t, BOSS_ROW), "the Fire Temple Boss Key pack");
-        near(for_pack(&t, BOOTS), row_lift(&t, BOOTS_ROW), BOOTS);
     }
 
     #[test]
-    fn a_dropped_small_key_and_a_dropped_lens_of_truth_keep_their_full_lift() {
-        let Some(t) = table() else { return };
-        assert_eq!(spun(&t, TCG), 563);
-        assert_eq!(spun(&t, &fire(Kind::Small)), 563);
-        assert_eq!(spun(&t, LENS), 600);
-    }
-
-    #[test]
-    fn a_placed_small_key_borrows_the_boss_key_lift() {
-        let Some(t) = table() else { return };
-        let boss: Option<f32> = placed(&t, &fire(Kind::Boss));
-        near(boss, 0.210, "the Fire Temple Boss Key pack");
-        assert_eq!(placed(&t, TCG), boss);
-        assert_eq!(placed(&t, &fire(Kind::Small)), boss);
-    }
-
-    #[test]
-    fn a_placed_lens_of_truth_borrows_the_iron_boots_lift() {
-        let Some(t) = table() else { return };
-        let boots: Option<f32> = placed(&t, BOOTS);
-        near(boots, 0.403, BOOTS);
-        assert_eq!(placed(&t, LENS), boots);
-    }
-
-    #[test]
-    fn every_other_pack_is_placed_at_its_for_pack_lift() {
-        let Some(t) = table() else { return };
-        let list: Vec<crate::pickup_pack::catalog::Entry> = crate::pickup_pack::catalog::load().unwrap();
+    fn every_pack_the_mod_places_stands_five_centimetres_clear_or_is_capped() {
+        let Some((rf, t)) = real() else { return };
+        let list: Vec<Entry> = load().unwrap();
         let mut packs: Vec<String> = list.iter().filter_map(|e| crate::slice::key_spots::pick_in(&list, &e.item)).map(|p| p.pack).collect();
-        let catalog: usize = packs.len();
-        assert!(catalog > 0);
         for dungeon in crate::dungeon_credit::DUNGEONS {
             packs.extend(Kind::ALL.iter().map(|k| Pack { kind: *k, dungeon }.name()));
         }
-        packs.extend(crate::boss_souls::BOSSES.iter().map(|b| Pack { kind: Kind::Soul, dungeon: b.tag }.name()));
-        packs.push(Pack { kind: Kind::Tcg, dungeon: crate::slice::tcg_keys::PACK_TAG }.name());
-        packs.push(crate::master_sword::item::PACK.to_string());
-        let mut same: usize = 0;
-        let mut raised: usize = 0;
+        packs.extend([TCG.to_string(), crate::master_sword::item::PACK.to_string(), crate::triforce_look::PACK.to_string()]);
+        let mut lifts: Lifts = Lifts::new(&rf, &t).unwrap();
         for p in &packs {
             assert!(pick_of(p).is_some(), "{p} has no pick");
-            let small: bool = crate::dungeon_packs::by_name(p).is_some_and(|x| x.kind == Kind::Small);
-            if small || p == TCG || p == LENS {
-                continue;
-            }
-            assert_eq!(placed(&t, p), for_pack(&t, p), "{p}");
-            same += 1;
-            raised += usize::from(for_pack(&t, p).is_some());
+            let up: f32 = lifts.pack(p).unwrap().unwrap_or(0.0);
+            println!("{p}: {up}");
+            assert!((0.0..=CAP as f32 / 1000.0).contains(&up), "{p}: {up}");
         }
-        assert!(packs.iter().any(|p| p == LENS) && packs.iter().any(|p| p == BOOTS));
-        assert_eq!(same, packs.len() - crate::dungeon_credit::DUNGEONS.len() - 2);
-        assert!(raised > catalog / 2, "{raised} of {same} packs have a lift");
+        assert!(packs.iter().any(|p| p == LENS));
+        assert_eq!(lifts.pack(TCG).unwrap(), lifts.pack(&fire(Kind::Small)).unwrap());
     }
 
     #[test]
-    fn every_placed_as_name_is_an_actor_row_and_none_is_both_a_source_and_a_target() {
-        let Some(t) = table() else { return };
-        for (from, to) in PLACED_AS {
-            assert!(rows::find(&t, from).is_some(), "{from} is not a row of the actor table");
-            assert!(rows::find(&t, to).is_some(), "{to} is not a row of the actor table");
-            assert!(!PLACED_AS.iter().any(|(f, _)| *f == to), "{to} is a source and a target");
-            assert!(!PLACED_AS.iter().any(|(_, x)| *x == from), "{from} is a source and a target");
+    fn a_lifted_pickup_carries_its_own_ray_and_its_own_lowered_sphere() {
+        let Some((mut rf, _)) = real() else { return };
+        let mut p: Pool = Pool::default();
+        p.add_pack(&crate::sarc::parse(&rf.read_zs(&pack_of(BASE)).unwrap()).unwrap()).unwrap();
+        let actor = |comps: Node| Made {
+            actor: (actor_file("Obj_Test"), Byml { root: Node::Map(vec![(COMPONENTS.into(), comps)]), version: 7, big: false }.write().unwrap()),
+            pouch: (String::new(), Vec::new()),
+            identity: String::new(),
+            extra: Vec::new(),
+        };
+        let m: Made = ground(&p, actor(Node::Map(vec![(MODEL_REF.into(), Node::Str("?A.bgyml".into()))])), "Obj_Test", 200).unwrap();
+        let names: Vec<&str> = m.extra.iter().map(|e| e.0.as_str()).collect();
+        assert_eq!(names, [perimeter_file("Obj_Test"), physics_file("Obj_Test"), set_file("Obj_Test"), shape_file("Obj_Test")]);
+        let a: Byml = Byml::parse(&m.actor.1).unwrap();
+        assert_eq!(a.root.get(COMPONENTS).and_then(|c| c.get(PHYSICS_REF)).and_then(|x| x.as_str()), Some(local(&physics_file("Obj_Test")).as_str()));
+        let shape: Byml = Byml::parse(&m.extra[3].1).unwrap();
+        let y_of = |n: &Node| num(n.get("Y").unwrap()).unwrap();
+        let s: &Node = &shape.root.get("Sphere").and_then(|s| s.as_arr()).unwrap()[0];
+        assert!((y_of(s.get("Center").unwrap()) - num(s.get("Radius").unwrap()).unwrap() + 0.2).abs() < 1e-6);
+        let auto: &Node = shape.root.get("AutoCalc").unwrap();
+        for (k, want) in [("Center", 0.0), ("Max", 0.2), ("Min", -0.2)] {
+            assert!((y_of(auto.get(k).unwrap()) - want).abs() < 1e-6, "{k}");
         }
+        let hung: Made = ground(&p, actor(Node::Map(vec![(PHYSICS_REF.into(), Node::Str("?Token.bgyml".into()))])), "Obj_Test", 200).unwrap();
+        assert_eq!(hung.extra.len(), 1);
+        assert!(ground(&p, actor(Node::Map(Vec::new())), "Obj_Test", 0).unwrap().extra.is_empty());
     }
 }

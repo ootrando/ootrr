@@ -50,7 +50,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "playability"
+    "cannot_be_invisible_reason": "playability",
+    "enhanced": "wip"
   },
   "Enemy_Amos_AlwaysRespawn": {
     "name": "Armos (Respawns)",
@@ -95,7 +96,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs its linked parts, not carried yet; spawned and killed",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Amos_Dictionary": {
     "name": "Armos",
@@ -133,7 +135,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Amos_Dictionary_Undefeated": {
     "name": "Armos",
@@ -171,7 +174,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Anubis": {
     "name": "Anubis",
@@ -222,7 +226,8 @@
     "links_not_needed": "every vanilla Anubis in SpiritTemple_Static links Center and WayPoint DestinationAnchors and reads PointSymmetryMoving from an AiGroup, while enemy_fix_anubis synthesizes both anchors plus a HomePos sentinel in Banc and patches AI/Enemy_Anubis.root.ainb",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "wip"
   },
   "Enemy_Anubis_Dictionary": {
     "name": "Anubis",
@@ -260,7 +265,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Anubis_Dictionary_Undefeated": {
     "name": "Anubis",
@@ -298,7 +304,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_BabyDodongo": {
     "name": "Baby Dodongo",
@@ -352,7 +359,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "playability"
+    "cannot_be_invisible_reason": "playability",
+    "enhanced": "todo"
   },
   "Enemy_BabyDodongo_Dictionary": {
     "name": "Baby Dodongo",
@@ -390,7 +398,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_BabyDodongo_Dictionary_Undefeated": {
     "name": "Baby Dodongo",
@@ -428,7 +437,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bari": {
     "name": "Bari",
@@ -480,7 +490,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Bari_Dictionary": {
     "name": "Bari",
@@ -518,7 +529,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bari_Dictionary_Undefeated": {
     "name": "Bari",
@@ -556,7 +568,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Beamos": {
     "name": "Beamos",
@@ -607,7 +620,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Beamos_Dictionary": {
     "name": "Beamos",
@@ -645,7 +659,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Beamos_Dictionary_Undefeated": {
     "name": "Beamos",
@@ -683,7 +698,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Beamos_For_High_Place": {
     "name": "Beamos (Tall)",
@@ -733,7 +749,8 @@
     "soul_exempt": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Biri": {
     "name": "Biri",
@@ -784,7 +801,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Biri_Dictionary": {
     "name": "Biri",
@@ -822,7 +840,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Biri_Dictionary_Undefeated": {
     "name": "Biri",
@@ -860,7 +879,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Blue": {
     "name": "Bubble (Blue)",
@@ -914,7 +934,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Blue_Dictionary": {
     "name": "Bubble (Blue)",
@@ -952,7 +973,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Blue_Dictionary_Undefeated": {
     "name": "Bubble (Blue)",
@@ -990,7 +1012,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Green": {
     "name": "Bubble (Green)",
@@ -1043,9 +1066,10 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "todo",
     "can_guard": false,
-    "cannot_guard_reason": "roams too far",
-    "can_be_invisible": true
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Bubble_Green_Big": {
     "name": "Bubble (Green, Big)",
@@ -1099,7 +1123,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Green_Big_Dictionary": {
     "name": "Bubble (Green, Big)",
@@ -1137,7 +1162,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Green_Big_Dictionary_Undefeated": {
     "name": "Bubble (Green, Big)",
@@ -1175,7 +1201,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Green_Dictionary": {
     "name": "Bubble (Green)",
@@ -1213,7 +1240,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Green_Dictionary_Undefeated": {
     "name": "Bubble (Green)",
@@ -1251,7 +1279,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Green_Haribote": {
     "name": "Bubble (Green, Prop)",
@@ -1298,7 +1327,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Red": {
     "name": "Bubble (Red)",
@@ -1352,7 +1382,8 @@
     "cannot_be_placed_reason": "needs fixing: it stays hidden and can't be hit until it sees Link, and it doesn't see Link close below it, so at a high spot it may never appear and its room can't be cleared",
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Red_Dictionary": {
     "name": "Bubble (Red)",
@@ -1390,7 +1421,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_Red_Dictionary_Undefeated": {
     "name": "Bubble (Red)",
@@ -1428,7 +1460,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_White": {
     "name": "Bubble (White)",
@@ -1481,7 +1514,8 @@
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_BubbleWhite",
     "soul_exempt": false,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Bubble_White_Dictionary": {
     "name": "Bubble (White)",
@@ -1519,7 +1553,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Bubble_White_Dictionary_Undefeated": {
     "name": "Bubble (White)",
@@ -1557,7 +1592,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_C_Anubis": {
     "name": "Custom Anubis",
@@ -1609,7 +1645,8 @@
     "holds_item": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "wip"
   },
   "Enemy_C_BeamosLongRange": {
     "name": "Beamos (Long-Range)",
@@ -1661,7 +1698,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_C_BigOcto": {
     "name": "Custom Big Octo",
@@ -1687,6 +1725,22 @@
       [
         "boomerang",
         "sword"
+      ],
+      [
+        "hookshot",
+        "sword"
+      ],
+      [
+        "hookshot",
+        "hammer"
+      ],
+      [
+        "bow",
+        "sword"
+      ],
+      [
+        "bow",
+        "hammer"
       ]
     ],
     "movement": null,
@@ -1719,12 +1773,109 @@
     ],
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "links_not_needed": "big_octo.rs synthesizes a 3.5 m HomePosition offset in the unlinked fallback branch of brain.root, and neither its donor (BARE) nor the enemy it replaces (carry in write.rs) gives it IsIntendedForEventAppear",
+    "links_not_needed": "big_octo.rs synthesizes a 2.5 m HomePosition offset with dynamic 1.5-4.5 m donut orbit and front-180 turn, and neither its donor (BARE) nor the enemy it replaces (carry in write.rs) gives it IsIntendedForEventAppear",
     "soul_exempt": false,
     "holds_item": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
+  },
+  "Enemy_C_BombchuGibdo": {
+    "name": "Bombchu Lady Gibdo",
+    "rank": 7,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Gibdo",
+    "joint_count": 31,
+    "family": "ReDead",
+    "soul": "ReDead",
+    "can_kill": "can_kill_redead",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.3,
+      "height": 2.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 2.2
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "drops": "Enemy_Gibdo",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true,
+    "enhanced": "wip"
+  },
+  "Enemy_C_BongoHand": {
+    "name": "Bongo Hand",
+    "rank": 4,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_DungeonBoss_BongoBongo_RightHand",
+    "joint_count": 0,
+    "family": "BongoBongo",
+    "soul": null,
+    "can_kill": null,
+    "dies_by_sword": null,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": null,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.4,
+      "height": 0.6,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.55,
+      "headroom": 0.8
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true,
+    "enhanced": "todo"
   },
   "Enemy_C_BubbleBlue": {
     "name": "Custom Bubble (Blue)",
@@ -1777,10 +1928,11 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "roams too far",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_C_BubbleGreenBig": {
     "name": "Custom Bubble (Green, Big)",
@@ -1835,7 +1987,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo"
   },
   "Enemy_C_BubbleWhite": {
     "name": "Custom Bubble (White)",
@@ -1888,10 +2041,11 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "roams too far",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_C_DarkLink": {
     "name": "Custom Dark Link",
@@ -1949,7 +2103,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_C_Dodongo": {
     "name": "Custom Dodongo",
@@ -2000,7 +2155,211 @@
     "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
     "holds_item": true,
     "dies": "respawns_on_load",
-    "joint_count": 0
+    "joint_count": 0,
+    "enhanced": "wip"
+  },
+  "Enemy_C_DeadHandHand": {
+    "name": "Custom Dead Hand's Hand",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_DeadHand_Hand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.18,
+      "height": 2.5,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.18,
+      "headroom": 2.5
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "joint_count": 18,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
+  },
+  "Enemy_C_DeadHandMob": {
+    "name": "Custom Dead Hand (Mob)",
+    "rank": 6,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_DeadHand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.0,
+      "height": 3.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 1.0,
+      "headroom": 3.0
+    },
+    "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "floats weirdly near water (the user)",
+    "spawns_alone": false,
+    "companions": [
+      "Enemy_C_DeadHandMobHand"
+    ],
+    "joint_count": 117,
+    "drops": "Drop_Enemy_MagicJar_01",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
+  },
+  "Enemy_C_DeadHandMobHand": {
+    "name": "Custom Dead Hand's Hand (Mob)",
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_DeadHand_Hand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.6,
+      "height": 2.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.6,
+      "headroom": 2.0
+    },
+    "enters_voids": null,
+    "enters_water": null,
+    "spawns_alone": false,
+    "companions": [],
+    "joint_count": 18,
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "companion hand held by Enemy_C_DeadHandMob",
+    "holds_item": false,
+    "dies": "respawns_on_load"
+  },
+  "Enemy_C_DeadHandSolo": {
+    "name": "Custom Dead Hand (Solo)",
+    "rank": 6,
+    "source": "custom",
+    "type": "miniboss",
+    "base": "Enemy_DeadHand",
+    "family": "DeadHand",
+    "soul": "Dead_Hand",
+    "can_kill": "can_kill_dead_hand",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.0,
+      "height": 3.0,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 1.0,
+      "headroom": 3.0
+    },
+    "enters_voids": null,
+    "enters_water": true,
+    "enters_water_note": "floats weirdly near water (the user)",
+    "spawns_alone": true,
+    "companions": [],
+    "joint_count": 45,
+    "drops": "Drop_Enemy_MagicJar_01",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_FlareDancer": {
     "name": "Custom Flare Dancer",
@@ -2062,7 +2421,8 @@
     "links_not_needed": "flare_dancer.rs synthesizes AvoidTargetAnchor and FirstJumpTargetPos DestinationAnchors at spawn in Banc and drops vanilla room flags via BARE",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_C_FloormasterMini": {
     "name": "Custom Floormaster (Mini)",
@@ -2110,7 +2470,8 @@
     "soul_exempt": false,
     "rank": 3,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_C_Gerudo": {
     "name": "Custom Gerudo Thief",
@@ -2123,9 +2484,9 @@
     "can_kill": "can_kill_gerudo_fighter",
     "dies_by_sword": true,
     "dies_by_bomb": null,
-    "dies_by_boomerang": null,
+    "dies_by_boomerang": false,
     "dies_by_stick": null,
-    "dies_by_slingshot": null,
+    "dies_by_slingshot": false,
     "dies_by_hammer": true,
     "dies_by_dins_fire": null,
     "dies_by_hookshot": false,
@@ -2161,7 +2522,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_C_GuayBoss": {
     "name": "Custom Guay (Boss)",
@@ -2215,7 +2577,8 @@
     "soul_exempt": false,
     "ground_lift": 3.0,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_C_GuayFlock": {
     "name": "Custom Guay (Flock)",
@@ -2271,7 +2634,58 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo"
+  },
+  "Enemy_C_KamikazeKeese": {
+    "name": "Kamikaze Keese",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Keese",
+    "joint_count": 19,
+    "family": "Keese",
+    "soul": "Keese",
+    "can_kill": "can_kill_keese",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "flies",
+    "anchors": [
+      "air"
+    ],
+    "body": {
+      "radius": 0.25,
+      "height": 0.45,
+      "rise": 3.5
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.25,
+      "headroom": 3.95
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "drops": "Drop_LowLevelEnemy_01",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true,
+    "enhanced": "done"
   },
   "Enemy_C_KnuckleBlack": {
     "name": "Custom Iron Knuckle (Black)",
@@ -2324,7 +2738,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_C_KnuckleSilver": {
     "name": "Custom Iron Knuckle (Silver)",
@@ -2377,7 +2792,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_C_KnuckleWhite": {
     "name": "Custom Iron Knuckle (White)",
@@ -2430,7 +2846,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_C_Leever": {
     "name": "Custom Leever",
@@ -2482,7 +2899,8 @@
     "can_be_hand_placed": true,
     "dies": "always_respawns",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo"
   },
   "Enemy_C_LeeverGiant": {
     "name": "Custom Leever (Big)",
@@ -2534,7 +2952,8 @@
     "can_be_hand_placed": true,
     "dies": "always_respawns",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo"
   },
   "Enemy_C_LikeLikeStorage": {
     "name": "Custom Like Like (Storage)",
@@ -2581,7 +3000,8 @@
     "cannot_be_placed_reason": "out of scope: shield-eating mega Like Like has its own setting (mega_like_likes)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "wip"
   },
   "Enemy_C_MiddleBossLizalfos": {
     "name": "Custom Miniboss Lizalfos",
@@ -2633,7 +3053,56 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
+  },
+  "Enemy_C_MimicGossipStone": {
+    "name": "Mimic Gossip Stone",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Obj_GossipStone_A_01",
+    "joint_count": 0,
+    "family": "GossipStone",
+    "soul": null,
+    "can_kill": null,
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "fixed",
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.5,
+      "height": 1.6,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 1.6
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "drops": null,
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true,
+    "enhanced": "todo"
   },
   "Enemy_C_MoblinClub": {
     "name": "Custom Moblin (Club)",
@@ -2685,7 +3154,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "wip"
   },
   "Enemy_C_MoblinSpear": {
     "name": "Custom Moblin (Spear)",
@@ -2737,7 +3207,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "wip"
   },
   "Enemy_C_PoeBig": {
     "name": "Custom Big Poe",
@@ -2789,7 +3260,8 @@
     "cannot_be_placed_reason": "blocked: aborts actor creation on placed spawn (s224-ad2, s232-7ae, s151-29c); needs C++ ActorPoeBig creation investigation",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo"
   },
   "Enemy_C_PoeBlue": {
     "name": "Custom Poe (Blue)",
@@ -2840,10 +3312,11 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeFire": {
     "name": "Custom Poe (Fire)",
@@ -2896,10 +3369,11 @@
     "ground_lift": 2.19,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeFlat": {
     "name": "Custom Poe (Flat)",
@@ -2947,10 +3421,11 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeGreen": {
     "name": "Custom Poe (Green)",
@@ -3001,10 +3476,11 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeMeg": {
     "name": "Custom Poe Sister (Meg)",
@@ -3064,10 +3540,11 @@
     "can_be_hand_placed": true,
     "links_not_needed": "poe.rs wakes unlinked Meg via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_MiddleBoss_Poe_Meg.brain.root.ainb and clears PoeMeg_IsBattleDisabledUntilAppear",
     "soul_exempt": false,
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeRed": {
     "name": "Custom Poe (Red)",
@@ -3118,10 +3595,11 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_PoeSharp": {
     "name": "Custom Poe (Sharp)",
@@ -3169,10 +3647,11 @@
     "soul_exempt": false,
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_C_SkullKid": {
     "name": "Custom Skull Kid",
@@ -3226,7 +3705,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "wip"
   },
   "Enemy_C_Stalchild": {
     "name": "Custom Stalchild",
@@ -3276,7 +3756,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "done"
   },
   "Enemy_C_StalchildBig": {
     "name": "Custom Stalchild (Big)",
@@ -3324,7 +3805,58 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "done"
+  },
+  "Enemy_C_Tailpasaran": {
+    "name": "Custom Tailpasaran",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Tailpasaran",
+    "family": "Tailpasaran",
+    "soul": "Tailpasaran",
+    "can_kill": "can_kill_tailsparan",
+    "dies_by_sword": true,
+    "dies_by_bomb": null,
+    "dies_by_boomerang": true,
+    "dies_by_stick": false,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": null,
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.13,
+      "height": 0.26,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.13,
+      "headroom": 1.2
+    },
+    "enters_voids": null,
+    "spawns_alone": null,
+    "companions": [],
+    "joint_count": 21,
+    "drops": "Drop_LowLevelEnemy_03",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "can_be_randomly_placed": true,
+    "can_be_hand_placed": true,
+    "ground_lift": 0.9,
+    "soul_exempt": false,
+    "holds_item": false,
+    "dies": "respawns_on_load"
   },
   "Enemy_C_TektiteBlue": {
     "name": "Custom Tektite (Blue)",
@@ -3376,7 +3908,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "wip"
   },
   "Enemy_C_TektiteRed": {
     "name": "Custom Tektite (Red)",
@@ -3428,7 +3961,60 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "wip"
+  },
+  "Enemy_C_TitanTektite": {
+    "name": "Titan Tektite",
+    "rank": 3,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Tektite_Red",
+    "joint_count": 25,
+    "family": "Tektite",
+    "soul": "Tektite",
+    "can_kill": "can_kill_tektite",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": false,
+    "dies_by_slingshot": true,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": true,
+    "dies_by_hookshot": null,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "hops",
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 1.1,
+      "height": 1.8,
+      "rise": 0.5
+    },
+    "scale": {
+      "min": 0.7,
+      "max": 4.5
+    },
+    "needs": {
+      "clear_radius": 1.4,
+      "headroom": 2.6
+    },
+    "enters_voids": true,
+    "enters_voids_note": "seen in the Shadow Temple via base Enemy_Tektite_Red: Tektites jump into the void",
+    "spawns_alone": true,
+    "companions": [],
+    "drops": "Drop_LowLevelEnemy_02",
+    "outputs": [
+      "Dead",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": true,
+    "enhanced": "wip"
   },
   "Enemy_C_Volvagia": {
     "name": "Custom Volvagia",
@@ -3475,7 +4061,8 @@
     "cannot_be_placed_reason": "out of scope: roaming Volvagia has its own setting (volvagia_roams)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "wip"
   },
   "Enemy_C_Wallmaster": {
     "name": "Custom Wallmaster",
@@ -3525,10 +4112,11 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)"
+    "cannot_be_invisible_reason": "custom clone pack (not tagged in vanilla RSDB pass)",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_CrazyFloorTile": {
     "name": "Flying Tile",
@@ -3574,7 +4162,8 @@
     "cannot_be_placed_reason": "a mimic, placed by hand only; needs fixing: does not attack when spawned",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_CrazyFloorTile_Dictionary": {
     "name": "Flying Tile",
@@ -3612,7 +4201,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_CrazyFloorTile_Dictionary_Undefeated": {
     "name": "Flying Tile",
@@ -3650,7 +4240,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DeadHand": {
     "name": "Dead Hand",
@@ -3700,12 +4291,14 @@
       "Logic_Alive"
     ],
     "soul_exempt": false,
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_DeadHandSolo",
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_DeadHand_Dictionary": {
     "name": "Dead Hand",
@@ -3743,7 +4336,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DeadHand_Hand": {
     "name": "Dead Hand's Hand",
@@ -3793,7 +4387,8 @@
     "soul_exempt": false,
     "dies": "always_respawns",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_DeadHand_Hand_Dictionary": {
     "name": "Dead Hand's Hand",
@@ -3831,7 +4426,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DeadHand_Hand_Sub_Dictionary": {
     "name": "Dead Hand Hand Sub Dictionary",
@@ -3869,7 +4465,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Dekubaba": {
     "name": "Deku Baba",
@@ -3921,7 +4518,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Dekubaba_DekuStickDrop": {
     "name": "Deku Baba (Stick Drop)",
@@ -3966,7 +4564,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Dekubaba_Dictionary": {
     "name": "Deku Baba",
@@ -4004,7 +4603,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Dekubaba_Dictionary_Undefeated": {
     "name": "Deku Baba",
@@ -4042,7 +4642,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Dekubaba_Withered": {
     "name": "Deku Baba (Withered)",
@@ -4094,7 +4695,8 @@
     "can_be_hand_placed": true,
     "holds_item": false,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Dekubaba_Withered_DekuStickDrop": {
     "name": "Deku Baba (Withered, Stick Drop)",
@@ -4139,7 +4741,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Dekubaba_Withered_Dictionary": {
     "name": "Deku Baba (Withered)",
@@ -4177,7 +4780,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Dinolfos": {
     "name": "Dinolfos",
@@ -4228,7 +4832,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "playability"
+    "cannot_be_invisible_reason": "playability",
+    "enhanced": "wip"
   },
   "Enemy_Dinolfos_Dictionary": {
     "name": "Dinolfos",
@@ -4266,7 +4871,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Dinolfos_Haribote": {
     "name": "Dinolfos (Prop)",
@@ -4313,7 +4919,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Dodongo": {
     "name": "Dodongo",
@@ -4364,7 +4971,8 @@
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Dodongo",
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Dodongo_Dictionary": {
     "name": "Dodongo",
@@ -4402,7 +5010,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Dodongo_Dictionary_Undefeated": {
     "name": "Dodongo",
@@ -4440,7 +5049,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Barinade": {
     "name": "Barinade",
@@ -4485,7 +5095,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Barinade_Dictionary": {
     "name": "Barinade",
@@ -4523,7 +5134,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Barinade_Jellyfish": {
     "name": "Barinade's Jellyfish",
@@ -4568,7 +5180,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Barinade_Jellyfish_Dictionary": {
     "name": "Barinade's Jellyfish",
@@ -4606,7 +5219,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_BongoBongo": {
     "name": "Bongo Bongo",
@@ -4651,7 +5265,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_BongoBongo_Dictionary": {
     "name": "Bongo Bongo",
@@ -4689,7 +5304,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_BongoBongo_LeftHand": {
     "name": "Bongo Bongo's Left Hand",
@@ -4734,7 +5350,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_BongoBongo_LeftHand_Dictionary": {
     "name": "Bongo Bongo's Left Hand",
@@ -4772,7 +5389,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_BongoBongo_RightHand": {
     "name": "Bongo Bongo's Right Hand",
@@ -4817,7 +5435,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_BongoBongo_RightHand_Dictionary": {
     "name": "Bongo Bongo's Right Hand",
@@ -4855,7 +5474,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Dodongo": {
     "name": "King Dodongo",
@@ -4900,7 +5520,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Dodongo_Dictionary": {
     "name": "King Dodongo",
@@ -4938,7 +5559,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Dodongo_SpawnBabyDodongo": {
     "name": "King Dodongo's Baby Dodongo",
@@ -4983,7 +5605,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "boss"
+    "cannot_be_invisible_reason": "boss",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Ganon": {
     "name": "Ganon",
@@ -5020,7 +5643,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "wip"
   },
   "Enemy_DungeonBoss_Ganon_Dictionary": {
     "name": "Ganon",
@@ -5058,7 +5682,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Ganon_SecondHalfBattle": {
     "name": "Ganon (Phase 2)",
@@ -5095,7 +5720,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Ganondorf": {
     "name": "Ganondorf",
@@ -5140,7 +5766,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Ganondorf_Dictionary": {
     "name": "Ganondorf",
@@ -5178,7 +5805,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Gohma": {
     "name": "Gohma",
@@ -5223,7 +5851,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Gohma_Dictionary": {
     "name": "Gohma",
@@ -5261,7 +5890,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Gohma_Egg": {
     "name": "Ghoma's Gohma Egg",
@@ -5306,7 +5936,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Kotake": {
     "name": "Twinrova's Kotake",
@@ -5351,7 +5982,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Kotake_Dictionary": {
     "name": "Twinrova's Kotake",
@@ -5389,7 +6021,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Koume": {
     "name": "Twinrova's Koume",
@@ -5434,7 +6067,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Koume_Dictionary": {
     "name": "Twinrova's Koume",
@@ -5472,7 +6106,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Morpha": {
     "name": "Morpha",
@@ -5517,7 +6152,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Morpha_Dictionary": {
     "name": "Morpha",
@@ -5555,7 +6191,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Morpha_Tentacle": {
     "name": "Morpha's Tentacle",
@@ -5600,7 +6237,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Morpha_Tentacle_Dictionary": {
     "name": "Morpha's Tentacle",
@@ -5638,7 +6276,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_PhantomGanon": {
     "name": "Phantom Ganon",
@@ -5683,7 +6322,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_PhantomGanon_Dictionary": {
     "name": "Phantom Ganon",
@@ -5721,7 +6361,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Twinrova": {
     "name": "Twinrova",
@@ -5766,7 +6407,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "wip"
   },
   "Enemy_DungeonBoss_Twinrova_Dictionary": {
     "name": "Twinrova",
@@ -5804,7 +6446,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_DungeonBoss_Volvagia": {
     "name": "Volvagia",
@@ -5849,7 +6492,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a boss: bosses keep their kind",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "wip"
   },
   "Enemy_DungeonBoss_Volvagia_Dictionary": {
     "name": "Volvagia",
@@ -5887,7 +6531,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_FlockGuayManager": {
     "name": "Guay (Flock)",
@@ -5931,7 +6576,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster": {
     "name": "Floormaster",
@@ -5981,7 +6627,8 @@
     "can_be_hand_placed": true,
     "dies": "splits",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster_Dictionary": {
     "name": "Floormaster",
@@ -6019,7 +6666,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster_Dictionary_Undefeated": {
     "name": "Floormaster",
@@ -6057,7 +6705,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster_Little": {
     "name": "Floormaster (Little)",
@@ -6102,7 +6751,8 @@
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster_Little_Dictionary": {
     "name": "Floormaster (Little)",
@@ -6140,7 +6790,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster_Little_Truth": {
     "name": "Floormaster (Little, Invisible)",
@@ -6185,7 +6836,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
+    "enhanced": "todo"
   },
   "Enemy_Floormaster_Truth": {
     "name": "Floormaster (Invisible)",
@@ -6235,7 +6887,8 @@
     "can_be_hand_placed": true,
     "dies": "splits",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
+    "enhanced": "todo"
   },
   "Enemy_FlyingPot": {
     "name": "Mimic Pot",
@@ -6280,7 +6933,8 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_FlyingPot_Dictionary": {
     "name": "Mimic Pot",
@@ -6318,7 +6972,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_FlyingPot_Dictionary_Undefeated": {
     "name": "Mimic Pot",
@@ -6356,7 +7011,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_FlyingPot_IceCavern": {
     "name": "Mimic Pot (Ice Cavern)",
@@ -6405,7 +7061,8 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_FlyingPot_ShadowTemple": {
     "name": "Mimic Pot (Shadow Temple)",
@@ -6454,7 +7111,8 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_FlyingPot_SpiritTemple": {
     "name": "Mimic Pot (Spirit Temple)",
@@ -6503,7 +7161,8 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Freezard": {
     "name": "Freezard",
@@ -6554,7 +7213,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "playability"
+    "cannot_be_invisible_reason": "playability",
+    "enhanced": "wip"
   },
   "Enemy_Freezard_Dictionary": {
     "name": "Freezard",
@@ -6592,7 +7252,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Freezard_Dictionary_Undefeated": {
     "name": "Freezard",
@@ -6630,7 +7291,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Freezard_Fixed": {
     "name": "Freezard (Stationary)",
@@ -6680,7 +7342,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_PhantomGanon": {
     "name": "Phantom Ganon's Painting",
@@ -6727,7 +7390,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_PhantomGanonHorse": {
     "name": "Phantom Ganon's Painting's Horse",
@@ -6774,7 +7438,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_PhantomGanonHorse_Imitation": {
     "name": "Phantom Ganon's Painting's Horse (Fake)",
@@ -6821,7 +7486,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_PhantomGanonImitation": {
     "name": "Phantom Ganon's Painting (Fake)",
@@ -6868,7 +7534,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_Poe_Amy": {
     "name": "Poe Amy's Painting",
@@ -6916,7 +7583,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_Poe_Beth": {
     "name": "Poe Beth's Painting",
@@ -6964,7 +7632,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_Poe_Joelle": {
     "name": "Poe Joelle's Painting",
@@ -7012,7 +7681,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_GhostPicturePerformer_Poe_Meg": {
     "name": "Poe Meg's Painting",
@@ -7060,7 +7730,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Forest Temple painting performer, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Gibdo": {
     "name": "Gibdo",
@@ -7113,7 +7784,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Gibdo_Dictionary": {
     "name": "Gibdo",
@@ -7151,7 +7823,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Gibdo_Dictionary_Undefeated": {
     "name": "Gibdo",
@@ -7189,7 +7862,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Gohma_Egg": {
     "name": "Gohma Egg",
@@ -7240,7 +7914,8 @@
     "can_be_randomly_placed": true,
     "can_be_hand_placed": true,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Gohma_Egg_Dictionary": {
     "name": "Gohma Egg",
@@ -7278,7 +7953,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Gohma_Larva": {
     "name": "Gohma Larva",
@@ -7329,7 +8005,8 @@
     "can_be_hand_placed": true,
     "holds_item": false,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Gohma_Larva_Dictionary": {
     "name": "Gohma Larva",
@@ -7367,7 +8044,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Gohma_Larva_Dictionary_Undefeated": {
     "name": "Gohma Larva",
@@ -7405,7 +8083,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Guay": {
     "name": "Guay",
@@ -7458,9 +8137,10 @@
     "ground_lift": 1.57,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "todo",
     "can_guard": false,
-    "cannot_guard_reason": "roams too far",
-    "can_be_invisible": true
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Guay_Boss": {
     "name": "Guay (Boss)",
@@ -7505,7 +8185,8 @@
     "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayBoss instead",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_Guay_Boss_Dictionary": {
     "name": "Guay (Boss)",
@@ -7543,7 +8224,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Guay_Dictionary": {
     "name": "Guay",
@@ -7581,7 +8263,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Guay_Dictionary_Undefeated": {
     "name": "Guay",
@@ -7619,7 +8302,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Guay_Fixed": {
     "name": "Guay (Stationary)",
@@ -7673,7 +8357,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Guay_Flock": {
     "name": "Guay (Flock)",
@@ -7717,7 +8402,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: UseSight is false and LandBattle/Wander containers require a FlockGuayManager (WaitAndSee circles); use Enemy_C_GuayFlock instead",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_IronKnuckle_Black": {
     "name": "Iron Knuckle (Black)",
@@ -7765,7 +8451,8 @@
     "soul_exempt": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_IronKnuckle_Black_Dictionary": {
     "name": "Iron Knuckle (Black)",
@@ -7803,7 +8490,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_IronKnuckle_Silver": {
     "name": "Iron Knuckle (Silver)",
@@ -7851,7 +8539,8 @@
     "soul_exempt": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_IronKnuckle_Silver_Dictionary": {
     "name": "Iron Knuckle (Silver)",
@@ -7889,7 +8578,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_IronKnuckle_White": {
     "name": "Iron Knuckle (White)",
@@ -7937,7 +8627,8 @@
     "soul_exempt": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_IronKnuckle_White_Dictionary": {
     "name": "Iron Knuckle (White)",
@@ -7975,7 +8666,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese": {
     "name": "Keese",
@@ -8027,9 +8719,10 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "done",
     "can_guard": false,
-    "cannot_guard_reason": "roams too far",
-    "can_be_invisible": true
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Keese_Dictionary": {
     "name": "Keese",
@@ -8067,7 +8760,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese_Dictionary_Undefeated": {
     "name": "Keese",
@@ -8105,7 +8799,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese_Fire": {
     "name": "Keeze (Fire)",
@@ -8157,9 +8852,10 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "done",
     "can_guard": false,
-    "cannot_guard_reason": "roams too far",
-    "can_be_invisible": true
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Keese_Fire_Dictionary": {
     "name": "Keeze (Fire)",
@@ -8197,7 +8893,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese_Fire_Dictionary_Undefeated": {
     "name": "Keeze (Fire)",
@@ -8235,7 +8932,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese_Ice": {
     "name": "Keeze (Ice)",
@@ -8287,9 +8985,10 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "done",
     "can_guard": false,
-    "cannot_guard_reason": "roams too far",
-    "can_be_invisible": true
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_Keese_Ice_Dictionary": {
     "name": "Keeze (Ice)",
@@ -8327,7 +9026,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese_Ice_Dictionary_Undefeated": {
     "name": "Keeze (Ice)",
@@ -8365,7 +9065,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Keese_Truth": {
     "name": "Keeze (Invisible)",
@@ -8417,10 +9118,11 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "roams too far",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_KotakeKoumeBattleManager": {
     "name": "Kotake Koume (Battle Manager)",
@@ -8464,7 +9166,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Leever": {
     "name": "Leever",
@@ -8508,7 +9211,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: placed alone it sits still or removes itself (3 of 3 sweep runs); SoH leaves it out for the same reason (no spawner)",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Leever_Big": {
     "name": "Leever (Big)",
@@ -8552,7 +9256,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (2 of 2 sweep runs); SoH leaves it out for the same reason (no spawner)",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Leever_Big_Dictionary": {
     "name": "Leever (Big)",
@@ -8590,7 +9295,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Leever_Big_Dictionary_Undefeated": {
     "name": "Leever (Big)",
@@ -8628,7 +9334,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Leever_Dictionary": {
     "name": "Leever",
@@ -8666,7 +9373,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Leever_Dictionary_Undefeated": {
     "name": "Leever",
@@ -8704,7 +9412,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Leever_Fixed": {
     "name": "Leever (Stationary)",
@@ -8754,7 +9463,8 @@
     "cannot_be_placed_reason": "needs fixing: on a floor it dives away at once and never shows (its AI keeps the sand test); it works on sand only, and is redundant with Enemy_C_Leever (whose sand test leevers.rs strips while keeping the vanilla pack untouched)",
     "soul_exempt": false,
     "dies": "always_respawns",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_LikeLike": {
     "name": "Like Like",
@@ -8807,7 +9517,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_LikeLike_Dictionary": {
     "name": "Like Like",
@@ -8845,7 +9556,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_LikeLike_Dictionary_Undefeated": {
     "name": "Like Like",
@@ -8883,7 +9595,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Lizalfos": {
     "name": "Lizalfos",
@@ -8933,7 +9646,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_BigOcto": {
     "name": "Big Octo",
@@ -8959,6 +9673,22 @@
       [
         "boomerang",
         "sword"
+      ],
+      [
+        "hookshot",
+        "sword"
+      ],
+      [
+        "hookshot",
+        "hammer"
+      ],
+      [
+        "bow",
+        "sword"
+      ],
+      [
+        "bow",
+        "hammer"
       ]
     ],
     "movement": null,
@@ -8994,7 +9724,8 @@
     "cannot_be_placed_reason": "needs fixing: needs a ReferenceStartPos link ~10 m away so QueryBigOctoCalcCircle orbits an arena center instead of spinning in place; use Enemy_C_BigOcto instead",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_BigOcto_Dictionary": {
     "name": "Big Octo",
@@ -9035,7 +9766,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_DarkLink": {
     "name": "Dark Link",
@@ -9092,7 +9824,8 @@
     "cannot_be_placed_reason": "its copy Enemy_C_DarkLink is placed instead: the copy notices Link from the Iron Knuckle's distance and the original only from 1.4 m; his own Water Temple room keeps the original",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_DarkLink_Dictionary": {
     "name": "Dark Link",
@@ -9133,7 +9866,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_DarkLink_EffectLocater": {
     "name": "Dark Link (Effects)",
@@ -9178,7 +9912,8 @@
     "cannot_be_placed_reason": "the effect helper of Dark Link; never placed on its own",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_FlareDancer": {
     "name": "Flare Dancer",
@@ -9240,7 +9975,8 @@
     "cannot_be_placed_reason": "needs fixing: it jumps toward its linked anchor AvoidTargetAnchor, read with no IsValid check (FlareDancer.action.appear, Enemy_MiddleBoss_FlareDancer.brain.root); a copy needs that anchor placed in its room",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_FlareDancer_Dictionary": {
     "name": "Flare Dancer",
@@ -9281,7 +10017,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_FlareDancer_FireBody": {
     "name": "Flare Dancer (Fire Body)",
@@ -9328,7 +10065,8 @@
     "cannot_be_placed_reason": "needs fixing: Ridable mount driven by Enemy_MiddleBoss_FlareDancer (loops Appear_Wait when not ridden) and DamageRates are 0.0 for all weapons except Hookshot",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_FlareDancer_FireBody_Dictionary": {
     "name": "Flare Dancer (Fire Body)",
@@ -9369,7 +10107,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_GerudoThief": {
     "name": "Gerudo Thief (Encounter 1)",
@@ -9419,7 +10158,8 @@
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_GerudoThief_02": {
     "name": "Gerudo Thief (Encounter 2)",
@@ -9468,7 +10208,8 @@
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_GerudoThief_03": {
     "name": "Gerudo Thief (Encounter 3)",
@@ -9517,7 +10258,8 @@
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_GerudoThief_04": {
     "name": "Gerudo Thief (Encounter 4)",
@@ -9566,7 +10308,8 @@
     "cannot_be_placed_reason": "death waits on a cutscene; only the Gerudo fighter copy is used",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_GerudoThief_Dictionary": {
     "name": "Gerudo Thief (Encounter 1)",
@@ -9607,7 +10350,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_IronKnuckle_Nabooru": {
     "name": "Iron Knuckle (Nabooru)",
@@ -9657,7 +10401,8 @@
     "cannot_be_placed_reason": "out of scope: Nabooru story variant (replaced by Enemy_C_Knuckle*)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_IronKnuckle_Nabooru_Dictionary": {
     "name": "Iron Knuckle (Nabooru)",
@@ -9698,7 +10443,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_Lizalfos": {
     "name": "Lizalfos (Bros)",
@@ -9748,7 +10494,8 @@
     "cannot_be_placed_reason": "needs fixing: crashes the game when spawned alone (seen four times). Its AI (Lizalfos.action.Flee, MiddleBoss_Lizalfos.action.ReturnToSafePosition and both InaccessibleToTarget sequences) runs QueryActorCalcNearestScaffoldForMiddleBossLizalfos over its Scaffold links with no check that any is linked, and every game placement has 7 or 8 Scaffold DestinationAnchors; its partner link only picks a battle ally. A copy needs Scaffold anchors written and linked with it",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_MiddleBoss_Lizalfos_Dictionary": {
     "name": "Lizalfos (Bros)",
@@ -9789,7 +10536,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_Poe_Meg": {
     "name": "Poe Meg",
@@ -9850,7 +10598,8 @@
     "cannot_be_placed_reason": "needs fixing: her brain reads her anchor only behind IsValid, but whether her fight starts away from the Forest Temple scene Dm_ForestTemple_0015 her placement links to is not traced",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_Poe_Meg_Dictionary": {
     "name": "Poe Meg",
@@ -9891,7 +10640,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_MiddleBoss_Poe_Meg_Dummy": {
     "name": "Poe Meg (Dummy)",
@@ -9936,7 +10686,8 @@
     "cannot_be_placed_reason": "the stand-in for Meg; only appears with her",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Moblin": {
     "name": "Moblin (Spear)",
@@ -9988,7 +10739,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_MoblinClub_ShockWave": {
     "name": "Moblin (Club)'s Shock Wave",
@@ -10033,7 +10785,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: linked parts (rail, chair) are not carried yet (the user)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Moblin_Club": {
     "name": "Moblin (Club)",
@@ -10085,7 +10838,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Moblin_Club_Dictionary": {
     "name": "Moblin (Club)",
@@ -10123,7 +10877,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Moblin_Club_Dictionary_Undefeated": {
     "name": "Moblin (Club)",
@@ -10161,7 +10916,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Moblin_Dictionary": {
     "name": "Moblin (Spear)",
@@ -10199,7 +10955,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Moblin_Dictionary_Undefeated": {
     "name": "Moblin (Spear)",
@@ -10237,7 +10994,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Octorok": {
     "name": "Octorok",
@@ -10287,7 +11045,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Octorok_Dictionary": {
     "name": "Octorok",
@@ -10325,7 +11084,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Octorok_Dictionary_Undefeated": {
     "name": "Octorok",
@@ -10363,7 +11123,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Peahat": {
     "name": "Peahat",
@@ -10413,7 +11174,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Peahat_AircraftCarrier": {
     "name": "Peahat (Flying)",
@@ -10463,7 +11225,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Peahat_Dictionary": {
     "name": "Peahat",
@@ -10501,7 +11264,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Peahat_Dictionary_Undefeated": {
     "name": "Peahat",
@@ -10539,7 +11303,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Peahat_Larva": {
     "name": "Peahat Larva",
@@ -10584,7 +11349,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "a group: one placement spawned 4 larvae; group kinds are out of v2 scope, Enemy_Peahat_Larva_Independent is the single larva",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Peahat_Larva_Dictionary": {
     "name": "Peahat Larva",
@@ -10622,7 +11388,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Peahat_Larva_Dictionary_Undefeated": {
     "name": "Peahat Larva",
@@ -10660,7 +11427,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Peahat_Larva_Independent": {
     "name": "Peahat Larva (Independent)",
@@ -10712,9 +11480,10 @@
     "ground_lift": 0.43,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "todo",
     "can_guard": false,
-    "cannot_guard_reason": "roams too far",
-    "can_be_invisible": true
+    "cannot_guard_reason": "roams too far"
   },
   "Enemy_PhantomGanonHorse": {
     "name": "Phantom Ganon' Horse",
@@ -10759,7 +11528,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_PhantomGanonHorse_Dictionary": {
     "name": "Phantom Ganon Horse Dictionary",
@@ -10797,7 +11567,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe": {
     "name": "Poe",
@@ -10847,9 +11618,10 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "todo",
     "can_guard": false,
-    "cannot_guard_reason": "annoying",
-    "can_be_invisible": true
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Poe_Amy": {
     "name": "Poe Amy",
@@ -10900,7 +11672,8 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Amy_Dictionary": {
     "name": "Poe Amy",
@@ -10938,7 +11711,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Amy_Dictionary_Undefeated": {
     "name": "Poe Amy",
@@ -10976,7 +11750,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Base": {
     "name": "Poe (Base)",
@@ -11020,7 +11795,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Poe_Beth": {
     "name": "Poe Beth",
@@ -11071,7 +11847,8 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Beth_Dictionary": {
     "name": "Poe Beth",
@@ -11109,7 +11886,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Beth_Dictionary_Undefeated": {
     "name": "Poe Beth",
@@ -11147,7 +11925,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Big": {
     "name": "Big Poe",
@@ -11193,7 +11972,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Big_Dictionary": {
     "name": "Big Poe",
@@ -11231,7 +12011,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Big_Dictionary_Undefeated": {
     "name": "Big Poe",
@@ -11269,7 +12050,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Dictionary": {
     "name": "Poe",
@@ -11307,7 +12089,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Dictionary_Undefeated": {
     "name": "Poe",
@@ -11345,7 +12128,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Flat": {
     "name": "Poe Flat",
@@ -11391,7 +12175,8 @@
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Flat_Dictionary": {
     "name": "Poe Flat",
@@ -11429,7 +12214,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Flat_Dictionary_Undefeated": {
     "name": "Poe Flat",
@@ -11467,7 +12253,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Hyrule": {
     "name": "Poe (Fire)",
@@ -11518,7 +12305,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "replaced by custom copy Enemy_C_PoeFire",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Poe_Hyrule_Dictionary": {
     "name": "Poe (Fire)",
@@ -11556,7 +12344,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Hyrule_Dictionary_Undefeated": {
     "name": "Poe (Fire)",
@@ -11594,7 +12383,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Joelle": {
     "name": "Poe Joelle",
@@ -11645,7 +12435,8 @@
     "links_not_needed": "every vanilla sister links to PoeSistersMoveToAnchor and painting props in ForestTemple_Static, while enemy_fix_poe wakes unlinked copies via QueryActorGetReferenceLinkDstActorInfo IsValidPreActor in Enemy_Poe_Sisters.brain.root.ainb",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Joelle_Dictionary": {
     "name": "Poe Joelle",
@@ -11683,7 +12474,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Joelle_Dictionary_Undefeated": {
     "name": "Poe Joelle",
@@ -11721,7 +12513,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Sharp": {
     "name": "Poe Sharp",
@@ -11767,7 +12560,8 @@
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Sharp_Dictionary": {
     "name": "Poe Sharp",
@@ -11805,7 +12599,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_Sharp_Dictionary_Undefeated": {
     "name": "Poe Sharp",
@@ -11843,7 +12638,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Poe_SistersBase": {
     "name": "Poe Sisters",
@@ -11888,7 +12684,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "Poe Sister (story encounter)"
+    "cannot_be_invisible_reason": "Poe Sister (story encounter)",
+    "enhanced": "todo"
   },
   "Enemy_ReDead": {
     "name": "ReDead",
@@ -11941,7 +12738,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_ReDead_AlwaysRespawn": {
     "name": "Re Dead (Respawns)",
@@ -11993,7 +12791,8 @@
     "cannot_be_placed_reason": "always-respawning duplicate of Enemy_ReDead",
     "soul_exempt": false,
     "dies": "always_respawns",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_ReDead_ClimaxOnly": {
     "name": "Re Dead (Weak)",
@@ -12048,7 +12847,8 @@
     "soul_exempt_reason": "a story copy that appears only in the ending",
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_ReDead_Dictionary": {
     "name": "ReDead",
@@ -12086,7 +12886,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_ReDead_Dictionary_Undefeated": {
     "name": "ReDead",
@@ -12124,7 +12925,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Business": {
     "name": "Business Scrub",
@@ -12171,7 +12973,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Business_Dictionary": {
     "name": "Business Scrub",
@@ -12209,7 +13012,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Business_Dictionary_Undefeated": {
     "name": "Business Scrub",
@@ -12247,7 +13051,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Business_Leaf": {
     "name": "Business Scrub's Lead",
@@ -12293,7 +13098,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Business_Leaf_Dictionary": {
     "name": "Business Scrub's Lead",
@@ -12331,7 +13137,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Business_Seed": {
     "name": "Business Scrub's Seed",
@@ -12377,7 +13184,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "business scrubs sell things; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Deku": {
     "name": "Deku Scrub",
@@ -12423,7 +13231,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Deku_Brothers": {
     "name": "Deku Scrub (Brother)",
@@ -12469,7 +13278,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: a Deku Scrub: scrubs are left alone",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Deku_Dictionary": {
     "name": "Deku Scrub",
@@ -12507,7 +13317,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Deku_Dictionary_Undefeated": {
     "name": "Deku Scrub",
@@ -12545,7 +13356,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Deku_Leaf": {
     "name": "Deku Scrub's Leaf",
@@ -12591,7 +13403,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a scrub leaf prop, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Deku_Leaf_Dictionary": {
     "name": "Deku Scrub's Leaf",
@@ -12629,7 +13442,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a scrub leaf prop, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_ForestStage": {
     "name": "Deku Scrub (Forest Stage)",
@@ -12676,7 +13490,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_ForestStage_Elder": {
     "name": "Deku Scrub (Forest Stage Elder)",
@@ -12723,7 +13538,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_ForestStage_Elder_Leaf": {
     "name": "Deku Scrub (Forest Stage Elder's Leaf)",
@@ -12769,7 +13585,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_ForestStage_Leaf": {
     "name": "Deku Scrub (Forest Stage's Leaf)",
@@ -12815,7 +13632,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "the Lost Woods stage scrubs are a minigame; out of scope like the Enemy randomizer",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Mad": {
     "name": "Mad Scrub",
@@ -12865,7 +13683,8 @@
     "can_be_hand_placed": true,
     "holds_item": false,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Mad_Dictionary": {
     "name": "Mad Scrub",
@@ -12903,7 +13722,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Mad_Dictionary_Undefeated": {
     "name": "Mad Scrub",
@@ -12941,7 +13761,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Mad_Leaf": {
     "name": "Mad Scrub's Leaf",
@@ -12987,7 +13808,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a scrub leaf prop, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Scrub_Mad_Leaf_Dictionary": {
     "name": "Mad Scrub's Leaf",
@@ -13025,7 +13847,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a scrub leaf prop, not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Shabom": {
     "name": "Shabom",
@@ -13076,10 +13899,11 @@
     "ground_lift": 0.75,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Shabom_AlwaysRespawn": {
     "name": "Shabom (Respawns)",
@@ -13130,7 +13954,8 @@
     "soul_exempt": false,
     "dies": "always_respawns",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Shabom_BigOctoChild": {
     "name": "Big Octo's Shabom",
@@ -13175,7 +14000,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: not in the randomizer's draw tables",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Shabom_Dictionary": {
     "name": "Shabom",
@@ -13213,7 +14039,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Shabom_Dictionary_Undefeated": {
     "name": "Shabom",
@@ -13251,7 +14078,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_ShellBlade": {
     "name": "Shell Blade",
@@ -13304,7 +14132,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_ShellBlade_Dictionary": {
     "name": "Shell Blade",
@@ -13342,7 +14171,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_ShellBlade_Dictionary_Undefeated": {
     "name": "Shell Blade",
@@ -13380,7 +14210,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_SkullKid": {
     "name": "Skull Kid",
@@ -13427,7 +14258,8 @@
     "cannot_be_placed_reason": "needs fixing: triggers BrainVerb 39 (BreakingUp / Disappear) on timers and <= 3.8 m approach; use Enemy_C_SkullKid instead",
     "soul_exempt": false,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_SkullKid_Dictionary": {
     "name": "Skull Kid",
@@ -13465,7 +14297,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_SkullKid_Dictionary_Undefeated": {
     "name": "Skull Kid",
@@ -13503,7 +14336,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Skulltula": {
     "name": "Skulltula",
@@ -13553,7 +14387,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "done"
   },
   "Enemy_Skulltula_Dictionary": {
     "name": "Skulltula",
@@ -13591,7 +14426,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Skulltula_Dictionary_Undefeated": {
     "name": "Skulltula",
@@ -13629,7 +14465,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Skulltula_Gold": {
     "name": "Gold Skulltula",
@@ -13675,7 +14512,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a Gold Skulltula waits for the Gold Skulltula Soul, its own setting, and never for the Skulltula Soul",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Skulltula_Gold_Dictionary": {
     "name": "Gold Skulltula",
@@ -13713,7 +14551,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Skulltula_Gold_Dictionary_Undefeated": {
     "name": "Gold Skulltula",
@@ -13751,7 +14590,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Skulltula_Truth": {
     "name": "Skulltula (Invisible)",
@@ -13802,7 +14642,60 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant"
+    "cannot_be_invisible_reason": "already a vanilla Lens-of-Truth variant",
+    "enhanced": "done"
+  },
+  "Enemy_C_Skullfloortulla": {
+    "name": "Skullfloortulla",
+    "rank": 2,
+    "source": "custom",
+    "type": "ordinary",
+    "base": "Enemy_Skullwalltula",
+    "family": "Skullwalltula",
+    "soul": "Skulltula",
+    "can_kill": "can_kill_skullwalltula",
+    "dies_by_sword": true,
+    "dies_by_bomb": true,
+    "dies_by_boomerang": null,
+    "dies_by_stick": null,
+    "dies_by_slingshot": null,
+    "dies_by_hammer": true,
+    "dies_by_dins_fire": null,
+    "dies_by_hookshot": true,
+    "dies_by_shield": null,
+    "dies_by_bow": null,
+    "dies_by_fire_arrows": null,
+    "movement": "walks",
+    "anchors": [
+      "floor"
+    ],
+    "body": {
+      "radius": 0.4,
+      "height": 0.3,
+      "rise": 0.0
+    },
+    "scale": null,
+    "needs": {
+      "clear_radius": 0.5,
+      "headroom": 0.5
+    },
+    "enters_voids": null,
+    "spawns_alone": true,
+    "companions": [],
+    "joint_count": 0,
+    "drops": "Drop_LowLevelEnemy_04",
+    "outputs": [
+      "Dead",
+      "IsBattle",
+      "IsNotBattle",
+      "Logic_Alive"
+    ],
+    "soul_exempt": false,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "still in development: not approved for release yet",
+    "holds_item": true,
+    "dies": "respawns_on_load"
   },
   "Enemy_Skullwalltula": {
     "name": "Skullwalltula",
@@ -13854,7 +14747,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Skullwalltula_Dictionary": {
     "name": "Skullwalltula",
@@ -13892,7 +14786,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Skullwalltula_Dictionary_Undefeated": {
     "name": "Skullwalltula",
@@ -13930,7 +14825,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Spike": {
     "name": "Spike",
@@ -13984,7 +14880,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Spike_Dictionary": {
     "name": "Spike",
@@ -14022,7 +14919,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Spike_Dictionary_Undefeated": {
     "name": "Spike",
@@ -14060,7 +14958,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Spike_Stone_Dictionary": {
     "name": "Spike Stone Dictionary",
@@ -14098,7 +14997,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stalchild": {
     "name": "Stalchild",
@@ -14142,7 +15042,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: disappears via ActionVerb 96 when !IsInCreateTime or !IsTargetInfoUpToDate even at night; use Enemy_C_Stalchild instead",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "done"
   },
   "Enemy_Stalchild_Big": {
     "name": "Stalchild (Big)",
@@ -14186,7 +15087,8 @@
     "can_be_hand_placed": false,
     "cannot_be_placed_reason": "needs fixing: placed alone it removes itself (Disappear) with Link about 4 m away, 1 of 1 sweep run",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "done"
   },
   "Enemy_Stalchild_Big_Dictionary": {
     "name": "Stalchild (Big)",
@@ -14224,7 +15126,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stalchild_Dictionary": {
     "name": "Stalchild",
@@ -14262,7 +15165,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stalchild_Dictionary_Undefeated": {
     "name": "Stalchild",
@@ -14300,7 +15204,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stalfos": {
     "name": "Stalfos",
@@ -14357,7 +15262,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "playability"
+    "cannot_be_invisible_reason": "playability",
+    "enhanced": "wip"
   },
   "Enemy_Stalfos_AlwaysRespawn": {
     "name": "Stalfos (Respawns)",
@@ -14409,7 +15315,8 @@
     "cannot_be_placed_reason": "taken out by the user: always-respawn variant",
     "links_not_needed": "its only actor link is its partner, read only to pick a battle ally (EnemyCommon SetBattlingAllyFromReferenceLink in Stalfos.brain.LandBattle); the Forest Temple's Enemy_Stalfos_Weak named Stalfos_C runs the same graphs with no link at all; its respawn comes from its death table, not its partner",
     "soul_exempt": false,
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Stalfos_Dictionary": {
     "name": "Stalfos",
@@ -14447,7 +15354,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stalfos_ForChild": {
     "name": "Stalfos (Child)",
@@ -14499,7 +15407,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Stalfos_Haribote": {
     "name": "Stalfos (Prop)",
@@ -14546,7 +15455,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "a prop (cardboard stand-in), not an enemy",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Stalfos_Weak": {
     "name": "Stalfos (Weak)",
@@ -14600,7 +15510,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "todo"
   },
   "Enemy_Stalfos_Weak_Dictionary": {
     "name": "Stalfos (Weak)",
@@ -14638,7 +15549,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stinger": {
     "name": "Stinger",
@@ -14689,10 +15601,11 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_guard": false,
-    "cannot_guard_reason": "annoying",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "playability"
+    "cannot_be_invisible_reason": "playability",
+    "enhanced": "todo",
+    "can_guard": false,
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Stinger_Dictionary": {
     "name": "Stinger",
@@ -14730,7 +15643,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stinger_Dictionary_Undefeated": {
     "name": "Stinger",
@@ -14768,7 +15682,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Stinger_UnderWater": {
     "name": "Stinger (Under Water)",
@@ -14821,9 +15736,10 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
+    "can_be_invisible": true,
+    "enhanced": "todo",
     "can_guard": false,
-    "cannot_guard_reason": "annoying",
-    "can_be_invisible": true
+    "cannot_guard_reason": "annoying"
   },
   "Enemy_Tailpasaran": {
     "name": "Tailpasaran",
@@ -14869,14 +15785,16 @@
       "Dead",
       "Logic_Alive"
     ],
-    "can_be_randomly_placed": true,
-    "can_be_hand_placed": true,
+    "can_be_randomly_placed": false,
+    "can_be_hand_placed": false,
+    "cannot_be_placed_reason": "replaced by custom copy Enemy_C_Tailpasaran",
     "ground_lift": 0.5,
     "soul_exempt": false,
     "holds_item": false,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_Tailpasaran_Dictionary": {
     "name": "Tailpasaran",
@@ -14914,7 +15832,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Tailpasaran_Dictionary_Undefeated": {
     "name": "Tailpasaran",
@@ -14952,7 +15871,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Tektite_Blue": {
     "name": "Blue Tektite",
@@ -15004,7 +15924,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Tektite_Blue_Dictionary": {
     "name": "Blue Tektite",
@@ -15042,7 +15963,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Tektite_Blue_Dictionary_Undefeated": {
     "name": "Blue Tektite",
@@ -15080,7 +16002,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Tektite_Red": {
     "name": "Red Tektite",
@@ -15132,7 +16055,8 @@
     "soul_exempt": false,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Tektite_Red_Dictionary": {
     "name": "Red Tektite",
@@ -15170,7 +16094,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Tektite_Red_Dictionary_Undefeated": {
     "name": "Red Tektite",
@@ -15208,7 +16133,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Tentacle_Blue": {
     "name": "Tentacle (Blue)",
@@ -15255,7 +16181,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Tentacle_Green": {
     "name": "Tentacle (Green)",
@@ -15302,7 +16229,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_Tentacle_Red": {
     "name": "Tentacle (Red)",
@@ -15349,7 +16277,8 @@
     "cannot_be_placed_reason": "untested; out of the bag: dies only to the Boomerang, so it may block an adult's way, out until seen in a game",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "non-ordinary actor (type: other)"
+    "cannot_be_invisible_reason": "non-ordinary actor (type: other)",
+    "enhanced": "todo"
   },
   "Enemy_TorchSlug": {
     "name": "Torch Slug",
@@ -15399,7 +16328,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_TorchSlug_Dictionary": {
     "name": "Torch Slug",
@@ -15437,7 +16367,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_TorchSlug_Dictionary_Undefeated": {
     "name": "Torch Slug",
@@ -15475,7 +16406,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_TrickyDoor": {
     "name": "False Door",
@@ -15521,7 +16453,8 @@
     "cannot_be_placed_reason": "a mimic: out of the random bag, still placeable by hand (the user)",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_TrickyDoor_Dictionary": {
     "name": "False Door",
@@ -15559,7 +16492,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_TrickyDoor_Dictionary_Undefeated": {
     "name": "False Door",
@@ -15597,7 +16531,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_TrickyDoor_SpiritTemple": {
     "name": "False Door (Spirit Temple)",
@@ -15643,7 +16578,8 @@
     "cannot_be_placed_reason": "not in the randomizer's draw tables; spawned and killed",
     "soul_exempt": false,
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "does not run enableglasstruth.module"
+    "cannot_be_invisible_reason": "does not run enableglasstruth.module",
+    "enhanced": "todo"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary": {
     "name": "False Door (Spirit Temple)",
@@ -15681,7 +16617,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_TrickyDoor_SpiritTemple_Dictionary_Undefeated": {
     "name": "False Door (Spirit Temple)",
@@ -15719,7 +16656,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Wallmaster": {
     "name": "Wallmaster",
@@ -15770,7 +16708,8 @@
     "soul_exempt": false,
     "holds_item": false,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "todo"
   },
   "Enemy_Wallmaster_Dictionary": {
     "name": "Wallmaster",
@@ -15808,7 +16747,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Wallmaster_Dictionary_Undefeated": {
     "name": "Wallmaster",
@@ -15846,7 +16786,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Wolfos": {
     "name": "Wolfos",
@@ -15896,7 +16837,8 @@
     "can_be_hand_placed": true,
     "holds_item": true,
     "dies": "respawns_on_load",
-    "can_be_invisible": true
+    "can_be_invisible": true,
+    "enhanced": "wip"
   },
   "Enemy_Wolfos_Dictionary": {
     "name": "Wolfos",
@@ -15934,7 +16876,8 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   },
   "Enemy_Wolfos_White": {
     "name": "Wolfos (White)",
@@ -15985,7 +16928,8 @@
     "holds_item": true,
     "dies": "respawns_on_load",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "miniboss"
+    "cannot_be_invisible_reason": "miniboss",
+    "enhanced": "wip"
   },
   "Enemy_Wolfos_White_Dictionary": {
     "name": "Wolfos (White)",
@@ -16023,6 +16967,7 @@
     "soul_exempt": true,
     "soul_exempt_reason": "an enemy-book entry, not an enemy in a room",
     "can_be_invisible": false,
-    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)"
+    "cannot_be_invisible_reason": "dictionary entry (not a gameplay enemy)",
+    "enhanced": "todo"
   }
 }

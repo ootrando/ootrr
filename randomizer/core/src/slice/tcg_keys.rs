@@ -3102,6 +3102,18 @@ mod tests {
         at
     }
 
+    fn past_egg(f: &Flow, from: u16) -> u16 {
+        let mut at: u16 = from;
+        while let Some(e) = f.events.get(usize::from(at)).filter(|e| e.name.starts_with(crate::open_world::zelda::EGG_GET_PREFIX)) {
+            at = match &e.kind {
+                Kind::Action { next, .. } => *next,
+                Kind::Switch { cases, .. } => cases.iter().find(|c| c.val == 1).unwrap().ev,
+                k => panic!("event {at} of the egg chain is neither an action nor a switch: {k:?}"),
+            };
+        }
+        at
+    }
+
     fn is_door_data(n: &str) -> bool {
         n.starts_with("OOTRR_TCG_Door_") || n == COUNT
     }
@@ -3237,7 +3249,7 @@ mod tests {
         let fire: BTreeSet<String> = ["DungeonInfo.FireTemple.SmallKeyNum", "DungeonInfo.FireTemple.SmallKeyTotalNum", "DungeonInfo.FireTemple.IsGetSmallKeyOnce"].iter().map(|s| s.to_string()).collect();
         for g in grants {
             let Kind::Action { next: first, .. } = f.events[g].kind else { panic!("grant {g} is not an action") };
-            let (asks, then): (Vec<(String, u16)>, u16) = sale_asks(f, first);
+            let (asks, then): (Vec<(String, u16)>, u16) = sale_asks(f, past_egg(f, first));
             assert_eq!(asks.iter().filter(|a| a.0 == PACK_NAME).count(), 1, "grant {g}: {asks:?}");
             assert_eq!(asks.iter().filter(|a| a.0 == FIRE_PACK).count(), 1, "grant {g}: {asks:?}");
             let tcg_hit: u16 = asks.iter().find(|a| a.0 == PACK_NAME).unwrap().1;
@@ -4470,7 +4482,7 @@ mod tests {
     const SINGLE_KEY: &str = "Obj_Dungeon_SmallKey";
     const GORON_FILE: &str = "Event/EventFlow/SageOfFire.bfevfl.zs";
     const ROW_KEYS: [&str; 5] = [crate::key_colors::actor::PROJECT, "ModelAabbMin", "ModelAabbMax", crate::pickup_pack::rows::HEAP, crate::bombchu_bag::actor::RENDER_HEAP];
-    const PLAIN_PACK: (usize, u64) = (36948, 4952132800839751155);
+    const PLAIN_PACK: (usize, u64) = (36812, 13019084863148512905);
     const HELD_TWINS: (usize, u64) = (8, 13913168719520291709);
 
     fn mod_or_game(r: &PathBuf, b: &Built, rel: &str) -> Vec<u8> {
@@ -4826,7 +4838,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_with_the_three_kinds_of_key_at_sarias_house_hearts_raises_each_by_the_boss_key_lift() {
+    fn a_build_with_the_three_kinds_of_key_at_sarias_house_hearts_raises_each_by_its_own_lift() {
         let Some((r, x)) = sarias_keys() else { return };
         for (l, i) in [(HEARTS[0], KEY_ITEM), (HEARTS[1], FIRE_SMALL), (HEARTS[2], FIRE_BOSS), (HEARTS[3], HOOKSHOT)] {
             assert_eq!(x.seed.placements.get(l).map(|s| s.as_str()), Some(i));
@@ -4834,6 +4846,11 @@ mod tests {
         let d: Data = Data::load().unwrap();
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let packs: [String; 3] = ["Obj_TCGKey_Market".to_string(), fire_pack(crate::dungeon_packs::Kind::Small), fire_pack(crate::dungeon_packs::Kind::Boss)];
+        let table: Byml = rf.read_byml(crate::pickup_pack::rows::ACTOR_INFO).unwrap();
+        let mut lifts: crate::pickup_pack::lift::Lifts = crate::pickup_pack::lift::Lifts::new(&rf, &table).unwrap();
+        let want: Vec<f32> = packs.iter().map(|p| lifts.pack(p).unwrap().unwrap_or(0.0)).collect();
+        assert_eq!(want[0], want[1], "the minigame key and the small key show the same model");
+        assert!(want[2] > 0.0, "the boss key hangs below its origin");
         let mut files: BTreeSet<String> = BTreeSet::new();
         let mut refs: Vec<(String, u64)> = Vec::new();
         for h in HEARTS {
@@ -4860,10 +4877,10 @@ mod tests {
                 raised.push((name, at[1] - was[1]));
             }
             assert_eq!(raised.len(), 4, "{f}: {raised:?}");
-            for p in &packs {
+            for (p, up) in packs.iter().zip(&want) {
                 let got: Vec<f32> = raised.iter().filter(|(n, _)| n == p).map(|(_, dy)| *dy).collect();
                 assert_eq!(got.len(), 1, "{f}: {p} among {raised:?}");
-                assert!((got[0] - 0.210).abs() <= 0.001, "{f}: {p} is raised by {} and not 0.210, all four: {raised:?}", got[0]);
+                assert!((got[0] - up).abs() <= 0.001, "{f}: {p} is raised by {} and not {up}, all four: {raised:?}", got[0]);
             }
         }
     }

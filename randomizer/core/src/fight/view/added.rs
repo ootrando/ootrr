@@ -53,17 +53,24 @@ pub fn to_open(adds: &Adds, child: Option<usize>) -> Option<To> {
 
 pub fn card(a: &Ainb, names: &Names, cards: &Cards, p: &Put) -> Option<(Cd, Vec<Out>)> {
     let t: &Tc = cards.card(&p.card)?;
-    let fields: Vec<Fd> = t.fields.iter().filter_map(|f| of_field(a, names, f, p.els.get(&f.node).copied(), t, true)).collect();
+    let fields: Vec<Fd> = if p.weights.len() >= 3 {
+        Vec::new()
+    } else {
+        t.fields.iter().filter_map(|f| of_field(a, names, f, p.els.get(&f.node).copied(), t, true)).collect()
+    };
     let q: Option<&Question> = names.questions.iter().find(|q| q.key == t.id);
-    let outs: Vec<Out> = t
-        .exits
-        .iter()
-        .map(|x| Out {
-            name: x.name.clone(),
-            label: q.and_then(|q| q.exits.iter().find(|e| e.0 == x.name)).map_or_else(|| if x.yes { "yes" } else { "no" }.to_string(), |e| e.1.clone()),
-            child: p.els.get(&x.node).and_then(|&el| child_at(a, el, &x.name)),
-        })
-        .collect();
+    let outs: Vec<Out> = if !p.exits.is_empty() {
+        p.exits.iter().map(|(name, el, plug, label)| Out { name: name.clone(), label: label.clone(), child: child_at(a, *el, plug) }).collect()
+    } else {
+        t.exits
+            .iter()
+            .map(|x| Out {
+                name: x.name.clone(),
+                label: q.and_then(|q| q.exits.iter().find(|e| e.0 == x.name)).map_or_else(|| if x.yes { "yes" } else { "no" }.to_string(), |e| e.1.clone()),
+                child: p.els.get(&x.node).and_then(|&el| child_at(a, el, &x.name)),
+            })
+            .collect()
+    };
     let mut cd: Cd = Cd {
         id: p.id.clone(),
         kind: kind_name(t.kind),
@@ -83,6 +90,8 @@ pub fn card(a: &Ainb, names: &Names, cards: &Cards, p: &Put) -> Option<(Cd, Vec<
         ends_with_parent: false,
         linked: true,
         card: Some(t.id.clone()),
+        weights: p.weights.clone(),
+        duration: p.duration,
     };
     super::fill_says(&mut cd);
     Some((cd, outs))

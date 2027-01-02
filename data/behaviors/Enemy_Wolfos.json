@@ -1,0 +1,57 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Wolfos",
+  "base": "Enemy_Wolfos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 28,
+        "at": 10,
+        "hold": 30,
+        "hold_long": 52,
+        "mode": "sway",
+        "react_as": "GuardShock",
+        "react_frames": 40,
+        "react_on": "hit",
+        "cut": 215
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "slash_backflip",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Backflip",
+        "chance": 36,
+        "steps": ["BasicAttack", "StepJump"],
+        "cut": 62,
+        "gap": 0,
+        "recovery": 32,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feral_flurry",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Flurry",
+        "chance": 44,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 125,
+        "cut_last": 165,
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

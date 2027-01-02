@@ -127,6 +127,10 @@
           "description": "Required when can_be_invisible is false: technical or playability reason why this kind is not made invisible.",
           "type": "string",
           "minLength": 1
+        },
+        "enhanced": {
+          "description": "Optional. Enhanced Enemies progress for this kind: todo, wip, or done.",
+          "enum": ["todo", "wip", "done"]
         }
       },
       "allOf": [

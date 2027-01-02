@@ -10,6 +10,7 @@ use crate::pickup_pack::actor::{ATTENTION_REF, POUCH_REF};
 use crate::pickup_pack::build::pool_of;
 use crate::pickup_pack::closure::{actor_file, chain, dangling_with, is_byml, norm, select, work, Chain, Pool, COMPONENTS, PARENT};
 use crate::pickup_pack::kit::{auto, falls, leaf, PHYSICS_REF, REFS};
+use crate::pickup_pack::lift::{self, Files, PERIMETER_REF};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO};
 use crate::pickup_pack::sizes;
 use crate::pickup_pack::tag::{Table, TAG};
@@ -18,12 +19,14 @@ use crate::pickup_pack::{pack_of, BASE, PACK_DICT};
 use crate::rsizetable::{Rst, TABLE_PATH};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
+use crate::shelf::stand::anim_names;
 use crate::staging::MARGIN;
 use crate::zs;
 use crate::TITLE_ID;
 
 pub const SUFFIX: &str = "_Fall";
 pub const HANGS: [&str; 1] = [crate::pickup_pack::kit::TOKEN];
+pub const SWAPS: [&str; 2] = [PERIMETER_REF, PHYSICS_REF];
 pub const KEEP: [&str; 3] = [ATTENTION_REF, POUCH_REF, crate::pickup_pack::kit::LIFE_REF];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,7 +69,14 @@ fn comp<'a>(c: &'a Chain, k: &str, who: &str) -> Res<&'a str> {
     c.comps.get(k).map(|s| s.as_str()).ok_or_else(|| E::Msg(format!("{who} has no {k}")))
 }
 
-pub fn plan(packs: &[Vec<Entry>], from: &str) -> Res<FallPlan> {
+pub fn lift_of(rf: &mut Romfs, from: &str) -> Res<u32> {
+    let t: Byml = rf.read_byml(ACTOR_INFO)?;
+    let row: &Node = rows::need(&t, from, ACTOR_INFO)?;
+    let anims: Vec<String> = anim_names(row).into_iter().map(str::to_string).collect();
+    lift::of_row(rf, row, &anims)
+}
+
+pub fn plan(packs: &[Vec<Entry>], from: &str, mm: u32) -> Res<FallPlan> {
     if !HANGS.contains(&from) {
         return Err(E::Msg(format!("{from} is not a pickup that hangs in the air, it needs no falling twin")));
     }
@@ -77,10 +87,12 @@ pub fn plan(packs: &[Vec<Entry>], from: &str) -> Res<FallPlan> {
     if falls(&p, &own)? {
         return Err(E::Msg(format!("{from} already falls, a falling twin would change nothing")));
     }
-    let body: String = comp(&base, PHYSICS_REF, BASE)?.to_string();
-    if !norm(&body).is_some_and(|f| p.get(&f).is_some()) {
-        return Err(E::Msg(format!("the falling body {body} of {BASE} is not in the source packs")));
+    if mm == 0 {
+        return Err(E::Msg(format!("{from} has no lift, its falling twin would rest in the floor")));
     }
+    let (body, mut extra): (String, Files) = lift::body(&p, comp(&base, PHYSICS_REF, BASE)?, &name, mm)?;
+    let (ray, sight): (String, Files) = lift::ray(&p, comp(&base, PERIMETER_REF, BASE)?, &name, mm)?;
+    extra.extend(sight);
     let f: String = actor_file(&name);
     if p.get(&f).is_some() {
         return Err(E::Msg(format!("{f} already exists, {name} is taken")));
@@ -88,15 +100,19 @@ pub fn plan(packs: &[Vec<Entry>], from: &str) -> Res<FallPlan> {
     let peers: Vec<(String, usize)> = p.files.iter().map(|e| (e.0.clone(), e.1.len())).collect();
     let version: u16 = p.byml(&actor_file(from))?.version;
     let mut comps: Node = Node::Map(Vec::new());
-    comps.set(PHYSICS_REF, Node::Str(body.clone()));
+    comps.set(PHYSICS_REF, Node::Str(body));
+    comps.set(PERIMETER_REF, Node::Str(ray));
     let mut actor: Node = Node::Map(Vec::new());
     actor.set(PARENT, Node::Str(work(&actor_file(from))));
     actor.set(COMPONENTS, comps);
     let d: Vec<u8> = Byml { root: actor, version, big: false }.write()?;
-    p.add(&f, &d)?;
-    let fresh: Vec<(String, usize)> = vec![(f.clone(), d.len())];
+    let mut fresh: Vec<(String, usize)> = Vec::new();
+    for (f, d) in std::iter::once((f, d)).chain(extra) {
+        p.add(&f, &d)?;
+        fresh.push((f, d.len()));
+    }
     let files: Vec<String> = select(&p, &name)?;
-    if !files.contains(&f) {
+    if let Some((f, _)) = fresh.iter().find(|f| !files.contains(&f.0)) {
         return Err(E::Msg(format!("{f} did not make it into the pack")));
     }
     if let Some(x) = files.iter().find(|x| !p.get(x).is_some_and(|d| is_byml(d) || leaf(d))) {
@@ -107,12 +123,12 @@ pub fn plan(packs: &[Vec<Entry>], from: &str) -> Res<FallPlan> {
     if let Some(x) = dangling_with(&p, &files, &known, &c)?.first() {
         return Err(E::Msg(format!("{x} is referenced but left out of the pack")));
     }
-    check(&p, &name, from, &body)?;
+    check(&p, &name, from)?;
     let es: Vec<Entry> = files.iter().map(|x| Entry { name: x.clone(), data: p.get(x).unwrap_or(&[]).to_vec() }).collect();
     Ok(FallPlan { name, from: from.to_string(), files, fresh, peers, sarc: sarc::write(&es)? })
 }
 
-fn check(p: &Pool, name: &str, from: &str, body: &str) -> Res<()> {
+fn check(p: &Pool, name: &str, from: &str) -> Res<()> {
     let c: Chain = chain(p, name)?;
     let own: Chain = chain(p, from)?;
     let mut diff: Vec<&str> = Vec::new();
@@ -121,11 +137,13 @@ fn check(p: &Pool, name: &str, from: &str, body: &str) -> Res<()> {
             diff.push(k.as_str());
         }
     }
-    if diff != vec![PHYSICS_REF] || own.comps.len() != c.comps.len() {
-        return Err(E::Msg(format!("{name} differs from {from} in {diff:?}, only {PHYSICS_REF} may change")));
+    if diff != SWAPS || own.comps.keys().any(|k| !c.comps.contains_key(k)) {
+        return Err(E::Msg(format!("{name} differs from {from} in {diff:?}, only {SWAPS:?} may change")));
     }
-    if c.comps.get(PHYSICS_REF).map(|v| v.as_str()) != Some(body) {
-        return Err(E::Msg(format!("{name} does not take the body of {BASE}")));
+    for (k, f) in SWAPS.iter().zip([lift::perimeter_file(name), lift::physics_file(name)]) {
+        if c.comps.get(*k).and_then(|v| norm(v)).as_deref() != Some(f.as_str()) || p.get(&f).is_none() {
+            return Err(E::Msg(format!("{name} does not carry its own lifted {k}")));
+        }
     }
     for k in REFS.iter().chain(KEEP.iter()) {
         if c.comps.get(*k).is_none() {
@@ -150,8 +168,7 @@ pub fn verify(es: &[Entry], name: &str, from: &[Entry]) -> Res<Vec<String>> {
     if select(&p, name)? != names {
         return Err(E::Msg(format!("{name} holds a file its actor does not reach")));
     }
-    let body: String = comp(&chain(&p, name)?, PHYSICS_REF, name)?.to_string();
-    check(&p, name, parent, &body)?;
+    check(&p, name, parent)?;
     let mut same: usize = 0;
     for e in es.iter().filter(|e| e.name != actor_file(name)) {
         match t.get(&e.name) {
@@ -168,7 +185,7 @@ pub fn verify(es: &[Entry], name: &str, from: &[Entry]) -> Res<Vec<String>> {
         }
     }
     Ok(vec![
-        format!("{name}: a child of {parent} whose only override is {PHYSICS_REF} {body}, every body falls, taken by touch"),
+        format!("{name}: a child of {parent} whose only overrides are its own lifted {SWAPS:?}, every body falls, taken by touch"),
         format!("{name}: {same} files are the shipped files of {parent} byte for byte, its AI graph, blackboard and death table are the ones of {parent}"),
     ])
 }
@@ -268,7 +285,8 @@ pub fn run(romfs: &P, load: &P, mod_name: &str, from: &[&str], o: &Opts) -> Res<
             return Err(E::Msg(format!("the game already ships {name}")));
         }
         let own: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(a))?)?;
-        let pl: FallPlan = plan(&[base.clone(), own.clone()], a)?;
+        let mm: u32 = lift_of(&mut rf, a)?;
+        let pl: FallPlan = plan(&[base.clone(), own.clone()], a, mm)?;
         files.push(File { path: pack_of(&pl.name), z: zs::compress_raw(&pl.sarc, Some(id))?, raw: pl.sarc.clone(), old: 0, fresh: true });
         parents.insert(pl.name.clone(), own);
         plans.push(pl);
@@ -463,32 +481,46 @@ mod tests {
     }
 
     #[test]
-    fn the_real_twin_is_the_token_with_the_drop_item_body_and_nothing_else() {
+    fn the_real_twin_is_the_token_with_a_lifted_drop_item_body_and_ray_and_nothing_else() {
         let Some(root) = real() else {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
         let tok: Vec<Entry> = load(&mut rf, TOKEN);
         let base: Vec<Entry> = load(&mut rf, BASE);
-        let pl: FallPlan = plan(&[base.clone(), tok.clone()], TOKEN).unwrap();
+        let mm: u32 = lift_of(&mut rf, TOKEN).unwrap();
+        assert!((191..=195).contains(&mm), "{mm}");
+        let pl: FallPlan = plan(&[base.clone(), tok.clone()], TOKEN, mm).unwrap();
         assert_eq!(pl.name, "Obj_Token_Gold_Fall");
-        assert_eq!(pl.fresh.len(), 1);
+        assert_eq!(pl.fresh.len(), 5);
         let es: Vec<Entry> = sarc::parse(&pl.sarc).unwrap();
         let y: Byml = Byml::parse(&sarc::get(&es, &actor_file(&pl.name)).unwrap().data).unwrap();
         assert_eq!(y.root.get(PARENT).and_then(|v| v.as_str()), Some("Work/Actor/Obj_Token_Gold.engine__actor__ActorParam.gyml"));
         let c: &Node = y.root.get(COMPONENTS).unwrap();
-        assert_eq!(c.get(PHYSICS_REF).and_then(|v| v.as_str()), Some("?Component/Physics/Obj_Item_Base.engine__component__PhysicsParam.bgyml"));
-        assert!(matches!(c, Node::Map(m) if m.len() == 1));
+        assert_eq!(c.get(PHYSICS_REF).and_then(|v| v.as_str()), Some("?Component/Physics/Obj_Token_Gold_Fall.engine__component__PhysicsParam.bgyml"));
+        assert!(matches!(c, Node::Map(m) if m.len() == 2));
+        let up: f32 = mm as f32 / 1000.0;
+        let num = |n: Option<&Node>| match n {
+            Some(Node::F32(v)) => *v,
+            other => panic!("{other:?}"),
+        };
+        let shape: Byml = Byml::parse(&sarc::get(&es, &lift::shape_file(&pl.name)).unwrap().data).unwrap();
+        let ball: &Node = &shape.root.get("Sphere").and_then(|s| s.as_arr()).unwrap()[0];
+        assert!((num(ball.get("Center").and_then(|c| c.get("Y"))) - num(ball.get("Radius")) + up).abs() < 1e-6);
+        let sight: Byml = Byml::parse(&sarc::get(&es, &lift::perimeter_file(&pl.name)).unwrap().data).unwrap();
+        let checks: &Node = sight.root.get("DetectorList").and_then(|d| d.get("HitGround")).and_then(|g| g.get("GroundCheckParams")).unwrap();
+        assert!((num(checks.as_arr().unwrap()[0].get("GroundCheckLength")) - 0.11 - up).abs() < 1e-6);
         assert_eq!(verify(&es, &pl.name, &tok).unwrap().len(), 2);
         for f in ["AI/Item_Token_Gold.root.ainb", "Component/DeathParam/Item_Token_Gold.game__component__DeathParam.bgyml", "Component/PouchContentParam/Obj_Token_Gold.game__component__PouchContentParam.bgyml", "Phive/RigidBodyEntityParam/DropItem_0.phive__RigidBodyEntityParam.bgyml"] {
             assert!(sarc::get(&es, f).is_some(), "{f}");
         }
-        for f in ["Phive/RigidBodyEntityParam/Token_Gold_0.phive__RigidBodyEntityParam.bgyml", "Component/Physics/Obj_Token_Gold.engine__component__PhysicsParam.bgyml"] {
+        for f in ["Phive/RigidBodyEntityParam/Token_Gold_0.phive__RigidBodyEntityParam.bgyml", "Component/Physics/Obj_Token_Gold.engine__component__PhysicsParam.bgyml", "Phive/ShapeParam/DropItem_Body_0.phive__ShapeParam.bgyml"] {
             assert!(sarc::get(&es, f).is_none(), "{f}");
         }
-        assert!(plan(&[tok.clone()], TOKEN).is_err());
-        assert!(plan(&[base.clone(), load(&mut rf, "Obj_Rupee_Red")], "Obj_Rupee_Red").is_err());
-        let again: FallPlan = plan(&[base, tok.clone()], TOKEN).unwrap();
+        assert!(plan(&[tok.clone()], TOKEN, mm).is_err());
+        assert!(plan(&[base.clone(), tok.clone()], TOKEN, 0).is_err());
+        assert!(plan(&[base.clone(), load(&mut rf, "Obj_Rupee_Red")], "Obj_Rupee_Red", mm).is_err());
+        let again: FallPlan = plan(&[base, tok.clone()], TOKEN, mm).unwrap();
         assert_eq!(again.sarc, pl.sarc);
         let mut bent: Vec<Entry> = es.clone();
         let i: usize = bent.iter().position(|e| e.name == "AI/Item_Token_Gold.root.ainb").unwrap();

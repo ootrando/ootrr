@@ -162,7 +162,7 @@ fn pot_only(d: &Data, locs: &[Loc]) -> HS<String> {
     }
     let mut out: HS<String> = HS::new();
     for l in locs {
-        if let Some(v) = d.vanilla_of(&l.name).filter(|v| pickup::of(v).is_some() && !held.contains(*v)) {
+        if let Some(v) = d.vanilla_of(&l.name).filter(|v| pickup::known(d, v) && !held.contains(*v)) {
             out.insert(v.to_string());
         }
     }

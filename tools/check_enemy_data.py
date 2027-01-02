@@ -293,7 +293,7 @@ def main():
     gates = docs.get("gates")
     if kinds is not None:
         for k, v in kinds.items():
-            if isinstance(v, dict) and v.get("base") and v["base"] not in kinds:
+            if isinstance(v, dict) and v.get("base") and v["base"] not in kinds and not (v.get("source") == "custom" and str(v["base"]).startswith("Obj_")):
                 errors.append("enemy_kinds.json %s: base %s is not a kind" % (k, v["base"]))
             body, need = (v.get("body"), v.get("needs")) if isinstance(v, dict) else (None, None)
             if isinstance(body, dict) and isinstance(need, dict):

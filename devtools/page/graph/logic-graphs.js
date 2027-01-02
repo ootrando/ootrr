@@ -132,18 +132,21 @@
   function extractSearchableRecordText(r) {
     var t = [];
     (r.nodes || []).forEach(function (n) {
-      t.push(n.cls, n.short || '', n.id);
+      t.push(n.cls, n.label || '', n.desc || '', n.verb_label || '', n.short || '', n.id);
       if (n.actor) {
-        t.push(n.actor.gyaml || '', n.actor.instance || '');
+        t.push(n.actor.label || '', n.actor.gyaml || '', n.actor.instance || '');
         var d = n.actor.dynamic || {};
         Object.keys(d).forEach(function (k) { t.push(k, formatValue(d[k])); });
       }
       Object.keys(n.params || {}).forEach(function (k) { t.push(k, formatValue(n.params[k])); });
       (n.ins || []).concat(n.outs || []).forEach(function (p) { t.push(p.name); });
     });
-    (r.frames || []).forEach(function (f) { t.push(f.file || ''); });
+    (r.frames || []).forEach(function (f) { t.push(f.label || '', f.file || ''); });
     (r.wires || []).forEach(function (w) { if (w.name) t.push(w.name); });
-    Object.keys(r.gamedata || {}).forEach(function (k) { t.push(k); });
+    Object.keys(r.gamedata || {}).forEach(function (k) {
+      t.push(k);
+      if (r.flag_labels && r.flag_labels[k]) t.push(r.flag_labels[k]);
+    });
     return t.join(' ').toLowerCase();
   }
 
@@ -252,12 +255,22 @@
     if (DR.open) drawerRender();
   }
 
+  function hnMap(m) {
+    if (IDX && IDX.maps && IDX.maps[m] && IDX.maps[m].label) return IDX.maps[m].label;
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
+  }
+
+  function hnKind(k) {
+    if (BYKEY[k] && BYKEY[k].title) return BYKEY[k].title;
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.actorFallback(k)) || k;
+  }
+
   function fillFilterSelects() {
     var fm = $('fm'), fe = $('fe');
     fm.replaceChildren(h('option', { value: '', text: 'all maps' }));
     fe.replaceChildren(h('option', { value: '', text: 'all enemy kinds' }));
-    MAPS.forEach(function (m) { fm.appendChild(h('option', { value: m, text: m })); });
-    KINDS.forEach(function (k) { fe.appendChild(h('option', { value: k, text: k })); });
+    MAPS.forEach(function (m) { fm.appendChild(h('option', { value: m, text: hnMap(m), title: m })); });
+    KINDS.forEach(function (k) { fe.appendChild(h('option', { value: k, text: hnKind(k), title: k })); });
     var fk = $('fk');
     fk.replaceChildren(h('option', { value: '', text: 'any node class' }));
     CLASSES.forEach(function (c) { fk.appendChild(h('option', { value: c, text: (c || '(empty class name)') + ' (' + CLSCOUNT[c] + ' groups)' })); });
@@ -329,9 +342,9 @@
   }
 
   function formatNodeLabel(id) {
-    if (GVIEW && nodeById[id]) return (nodeById[id].title || id) + ' [' + nodeById[id].cls + ']';
-    if (nodeById[id]) return nodeById[id].cls + (nodeById[id].short ? ' (' + nodeById[id].short + ')' : '') + (isOurs(nodeById[id]) ? ' (ours)' : '') + ' #' + id;
-    if (frameById[id]) return 'frame ' + frameById[id].file + ' #' + id;
+    if (GVIEW && nodeById[id]) return (nodeById[id].title || id) + ' [' + (nodeById[id].label || nodeById[id].cls) + ']';
+    if (nodeById[id]) return (nodeById[id].label || nodeById[id].cls) + (isOurs(nodeById[id]) ? ' (ours)' : '') + ' #' + id;
+    if (frameById[id]) return 'module ' + (frameById[id].label || frameById[id].file) + ' #' + id;
     return String(id);
   }
 
@@ -762,14 +775,11 @@
 
   function crumbParts(g) {
     if (g.type === 'ai') {
-      var ai = String(g.file || '');
-      if (ai.startsWith('AI/')) ai = ai.slice(3);
-      if (ai.endsWith('.ainb')) ai = ai.slice(0, -5);
-      return ['Actor', g.kind || '', ai.replace(/^.*?\.(brain\.)/, '$1')];
+      return ['Actor', g.kind_label || hnKind(g.kind || ''), g.label || g.title || g.file || ''];
     }
-    if (g.type === 'seq') return [g.folder || 'Sequence', g.title || g.file || ''];
-    if (g.type === 'evflow') return ['EventFlow', g.title || g.file || ''];
-    return ['Map', g.map || '', String(g.logic || g.file || '').replace(/\.logic\.module$/, '') + (g.room === null || g.room === undefined ? '' : ' · room ' + g.room)];
+    if (g.type === 'seq') return [g.folder || 'Sequence', g.label || g.title || g.file || ''];
+    if (g.type === 'evflow') return ['EventFlow', g.label || g.title || g.file || ''];
+    return ['Map', g.map_label || hnMap(g.map || ''), (g.logic_label || String(g.logic || g.file || '').replace(/\.logic\.module$/, '')) + (g.room === null || g.room === undefined ? '' : ' · Room ' + g.room)];
   }
 
   function factsText(g) {
@@ -922,7 +932,9 @@
       });
       return;
     }
-    s.appendChild(h('h3', { text: n.cls + (n.short ? ' (' + n.short + ')' : '') + (isOurs(n) ? ' (ours)' : '') }));
+    var headTitle = (n.label || n.cls) + (isOurs(n) ? ' (ours)' : '');
+    s.appendChild(h('h3', { text: headTitle, title: n.cls }));
+    if (n.desc) s.appendChild(h('div', { class: 'pad soft', text: n.desc }));
     if (typeof NG.trace === 'function') {
       var trBar = h('div', { class: 'pad' });
       var trOut = h('div', { class: 'pad' });
@@ -936,8 +948,8 @@
         trOut.appendChild(h('div', { class: 'sec', text: title + ' (' + others.length + ' nodes, ' + (res.wires || 0) + ' wires)' }));
         if (!others.length) { trOut.appendChild(h('div', { text: 'No connected nodes in this direction.' })); return; }
         others.slice(0, 60).forEach(function (oid) {
-          var on = nodeById[oid], lbl = (on.actor && on.actor.gyaml) ? (on.actor.gyaml + ' (' + on.cls + ')') : (on.cls + (on.short ? ' · ' + on.short : ''));
-          var rowEl = h('div', { class: 'e' }, h('span', { class: 'lnk', text: lbl }));
+          var on = nodeById[oid], lbl = (on.actor && (on.actor.label || on.actor.gyaml)) ? ((on.actor.label || on.actor.gyaml) + ' (' + (on.label || on.cls) + ')') : (on.label || on.cls);
+          var rowEl = h('div', { class: 'e', title: on.cls }, h('span', { class: 'lnk', text: lbl }));
           rowEl.onclick = function () { jump(oid); };
           trOut.appendChild(rowEl);
         });
@@ -957,14 +969,20 @@
       s.appendChild(trOut);
     }
     var t = h('table');
-    t.appendChild(kv('id', n.id));
-    if (n.module !== null && n.module !== undefined) t.appendChild(kv('frame', formatNodeLabel(n.module)));
-    if (n.actor) {
-      Object.keys(n.actor).forEach(function (k) { if (k !== 'dynamic') t.appendChild(kv(k, formatValue(n.actor[k]))); });
-      Object.keys(n.actor.dynamic || {}).forEach(function (k) { t.appendChild(kv(k, formatValue(n.actor.dynamic[k]))); });
+    if (n.actor && (n.actor.label || n.actor.gyaml)) t.appendChild(kv('Actor', n.actor.label || n.actor.gyaml));
+    if (n.module !== null && n.module !== undefined) {
+      var fr = frameById[n.module];
+      t.appendChild(kv('Module', fr ? (fr.label || fr.file) : formatNodeLabel(n.module)));
     }
-    Object.keys(n).forEach(function (k) { if (['id', 'cls', 'short', 'module', 'actor', 'params', 'ins', 'outs'].indexOf(k) < 0) t.appendChild(kv(k, formatValue(n[k]))); });
-    s.appendChild(t);
+    if (n.actor && n.actor.pos) t.appendChild(kv('Position', formatValue(n.actor.pos)));
+    if (n.actor && n.actor.dynamic) {
+      Object.keys(n.actor.dynamic).forEach(function (k) {
+        var r = kv((typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(k)) || k, formatValue(n.actor.dynamic[k]));
+        r.title = k;
+        t.appendChild(r);
+      });
+    }
+    if (t.childNodes.length) s.appendChild(t);
     if (GVIEW && n.params && Array.isArray(n.params.gates) && n.params.gates.length) {
       s.appendChild(h('div', { class: 'sec', text: 'In gates (' + n.params.gates.length + ')' }));
       n.params.gates.forEach(function (id) {
@@ -977,7 +995,15 @@
     var ps = Object.keys(n.params || {});
     s.appendChild(h('div', { class: 'sec', text: 'Parameters (' + ps.length + ')' }));
     var pt = h('table');
-    ps.forEach(function (k) { pt.appendChild(kv(k, formatValue(n.params[k]))); });
+    ps.forEach(function (k) {
+      var kLabel = (typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(k)) || k;
+      var val = n.params[k];
+      var u = (typeof window !== "undefined" && window.HumanNames && window.HumanNames.unit(k)) || '';
+      var vText = (k === 'ActionVerb' && n.verb_label) ? n.verb_label : ((typeof val === 'number' && u) ? (formatValue(val) + (u === '°' ? u : ' ' + u)) : formatValue(val));
+      var r = kv(kLabel, vText);
+      r.title = k + ': ' + formatValue(val);
+      pt.appendChild(r);
+    });
     s.appendChild(pt);
     if (AI_DIFF.on && AI_DIFF.nodeDiffs && AI_DIFF.nodeDiffs[n.id]) {
       var nd = AI_DIFF.nodeDiffs[n.id];
@@ -1004,7 +1030,8 @@
       s.appendChild(h('div', { class: 'sec', text: 'GameData flag' }));
       flags.forEach(function (fl) {
         var rowEl = h('div', { class: 'pad' }, h('span', { text: fl.dir + ' ' }));
-        var lnk = h('span', { class: 'lnk', text: fl.name, title: 'Inspect this flag across the whole game in RomFS > Flags' });
+        var flLbl = (REC && REC.flag_labels && REC.flag_labels[fl.name]) || fl.name;
+        var lnk = h('span', { class: 'lnk', text: flLbl, title: fl.name + ' — Inspect across the whole game in RomFS > Flags' });
         lnk.onclick = function () {
           try { if (window.parent && window.parent.DevTools && window.parent.DevTools.openFlag) window.parent.DevTools.openFlag(fl.name); } catch (e) {}
         };
@@ -1014,7 +1041,7 @@
     }
     var jumps = [];
     if (n.actor && n.actor.gyaml && BYKEY[n.actor.gyaml]) {
-      var jb = h('button', { text: 'Actor Pack: ' + n.actor.gyaml });
+      var jb = h('button', { text: 'Actor Pack: ' + (n.actor.label || n.actor.gyaml), title: n.actor.gyaml });
       jb.onclick = function () { pickKind(n.actor.gyaml); };
       jumps.push(jb);
     }
@@ -1042,6 +1069,19 @@
       s.appendChild(h('div', { class: 'pad' }, cb));
     }
     renderAnnotationBox(s, n);
+    if (typeof window !== "undefined" && window.HumanNames && window.HumanNames.engineFold) {
+      var erows = [['Engine class', n.cls], ['Node id', n.id]];
+      if (n.module !== null && n.module !== undefined) {
+        var mf = frameById[n.module];
+        erows.push(['Frame file', mf ? mf.file : String(n.module)]);
+      }
+      if (n.actor) {
+        if (n.actor.gyaml) erows.push(['Actor Gyaml', n.actor.gyaml]);
+        if (n.actor.instance) erows.push(['Instance', n.actor.instance]);
+        if (n.actor.hash) erows.push(['Hash', n.actor.hash]);
+      }
+      s.appendChild(window.HumanNames.engineFold(erows, 'Engine details'));
+    }
   }
 
   function pinSection(s, n, which, title, mine, other) {

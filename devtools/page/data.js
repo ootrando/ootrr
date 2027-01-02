@@ -36,6 +36,7 @@
     altFilter: "all",
     pool: "all",
     status: "all",
+    enhanced: "all",
     gateScope: "all",
     gateType: "all",
     gateUsed: "all",
@@ -223,6 +224,16 @@
     );
   }
 
+  function hnMap(m) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m || "";
+  }
+  function hnScope(s) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.scope(s)) || s || "";
+  }
+  function hnStatus(s) {
+    return (typeof window !== "undefined" && window.HumanNames && window.HumanNames.status(s)) || s || "";
+  }
+
   function fillMaps() {
     const sel = byId("dt-map");
     if (!sel || !D.data) return;
@@ -233,7 +244,7 @@
       if (Array.isArray(h.maps) && h.maps.length) h.maps.forEach(m => { if (m) maps.add(m); });
       else if (h.map) maps.add(h.map);
     });
-    sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: m })));
+    sel.replaceChildren(mk("option", { value: "", textContent: "All maps" }), ...[...maps].sort().map(m => mk("option", { value: m, textContent: hnMap(m), title: m })));
     sel.value = D.map;
   }
 
@@ -293,16 +304,16 @@
   }
 
   function roomLogicPill(st) {
-    if (st === "ok") return mk("span", { className: "dt-pill ok", textContent: "ok" });
-    if (st === "blocked") return mk("span", { className: "dt-pill bad", textContent: "blocked" });
-    if (st === "untested") return mk("span", { className: "dt-pill warn", textContent: "untested" });
-    return mk("span", { className: "dt-pill dim", textContent: st || "out_of_scope" });
+    if (st === "ok") return mk("span", { className: "dt-pill ok", textContent: "OK" });
+    if (st === "blocked") return mk("span", { className: "dt-pill bad", textContent: "Blocked" });
+    if (st === "untested") return mk("span", { className: "dt-pill warn", textContent: "Untested" });
+    return mk("span", { className: "dt-pill dim", textContent: hnStatus(st || "out_of_scope"), title: st || "out_of_scope" });
   }
 
   function spotGeometryPill(st) {
-    if (st === "verified") return mk("span", { className: "dt-pill ok", textContent: "verified" });
-    if (st === "needs_fix") return mk("span", { className: "dt-pill bad", textContent: "needs_fix" });
-    return mk("span", { className: "dt-pill dim", textContent: st || "auto_captured" });
+    if (st === "verified") return mk("span", { className: "dt-pill ok", textContent: "Verified" });
+    if (st === "needs_fix") return mk("span", { className: "dt-pill bad", textContent: "Needs fix", title: st });
+    return mk("span", { className: "dt-pill dim", textContent: hnStatus(st || "auto_captured"), title: st || "auto_captured" });
   }
 
   const GOALS = {
@@ -589,6 +600,7 @@
     D.altFilter = "all";
     D.pool = "all";
     D.status = "all";
+    D.enhanced = "all";
     D.gateScope = "all";
     D.gateType = "all";
     D.gateUsed = "all";
@@ -883,6 +895,43 @@
     }
   }
 
+  const ENHANCED_LABELS = { todo: "Todo", wip: "WIP", done: "Done" };
+  const ENHANCED_ORDER = { done: 2, wip: 1, todo: 0 };
+
+  function enhancedVal(r) {
+    const v = curVal(r, "enhanced");
+    return (v === "done" || v === "wip" || v === "todo") ? v : "todo";
+  }
+
+  function enhancedPill(v) {
+    const cls = v === "done" ? "ok" : v === "wip" ? "mod" : "dim";
+    return mk("span", { className: "dt-pill " + cls, textContent: ENHANCED_LABELS[v] || "Todo" });
+  }
+
+  function editEnhancedCell(r) {
+    const val = enhancedVal(r);
+    if (!canSaveKinds() || !r.in_json) return enhancedPill(val);
+    const sel = mk("select", {});
+    sel.style.fontSize = "12px";
+    sel.style.padding = "2px 4px";
+    sel.style.background = "var(--bg, #151820)";
+    sel.style.color = "inherit";
+    sel.style.border = "1px solid var(--line, #2a3140)";
+    sel.style.borderRadius = "4px";
+    for (const k of ["todo", "wip", "done"]) {
+      const opt = mk("option", { value: k, textContent: ENHANCED_LABELS[k] });
+      if (k === val) opt.selected = true;
+      sel.append(opt);
+    }
+    sel.addEventListener("click", e => { e.stopPropagation(); });
+    sel.addEventListener("change", e => {
+      e.stopPropagation();
+      stageEdit(r.kind, "enhanced", sel.value, r.enhanced || "todo");
+      render();
+    });
+    return sel;
+  }
+
   function editInvisCell(r) {
     const val = curVal(r, "can_be_invisible");
     if (!canSaveKinds() || !r.in_json) {
@@ -1001,6 +1050,7 @@
     editRow.style.background = "var(--bg, #131720)";
     editRow.style.borderRadius = "6px";
     editRow.append(
+      mk("label", {}, "Enhanced: ", editEnhancedCell(r)),
       mk("label", {}, "Can be invisible: ", editInvisCell(r)),
       mk("label", {}, "Cannot be invisible reason: ", editTextCell(r, "cannot_be_invisible_reason", r.cannot_be_invisible_reason || "", "reason if unchecked", 240)),
       mk("label", {}, "Rank: ", editRankCell(r)),
@@ -1029,7 +1079,7 @@
     const q = D.q.trim().toLowerCase(), mp = D.map;
     if (D.sub === "kinds") {
       const base = D.data.kinds || [];
-      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (!D.invisOnly || curVal(r, "can_be_invisible") === true) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + (r.can_guard === false ? "no guard " + (r.cannot_guard_reason || "") : "can guard") + " " + r.reason + " " + (r.cannot_be_invisible_reason || "") + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
+      let rows = base.filter(r => passPool(r) && passKindStatus(r) && (D.enhanced === "all" || enhancedVal(r) === D.enhanced) && (!D.invisOnly || curVal(r, "can_be_invisible") === true) && (!q || (r.kind + " " + r.name + " " + r.family + " " + r.base + " " + r.status + " " + (STATUS_LABELS[r.status] || "") + " " + enhancedVal(r) + " " + (placedText(r) === "no" ? "" : placedText(r)) + " " + (r.can_guard === false ? "no guard " + (r.cannot_guard_reason || "") : "can guard") + " " + r.reason + " " + (r.cannot_be_invisible_reason || "") + " " + (r.can_kill || "") + " " + (r.pairs || "")).toLowerCase().includes(q)));
       if (D.kills) {
         return {
           base,
@@ -1061,6 +1111,7 @@
             ? mk("span", { className: "dt-pill warn", textContent: "no" + (r.cannot_guard_reason ? " (" + r.cannot_guard_reason + ")" : ""), title: r.cannot_guard_reason || "Cannot guard gates" })
             : mk("span", { className: "dt-pill ok", textContent: "yes" }) },
           { k: "status", l: "Status", tip: "Readiness state in the enemy pool (ready / needs work / broken / out of scope)", fmt: r => statusPill(r.status) },
+          { k: "enhanced", l: "Enhanced", tip: "Enhanced Enemies moveset progress (done / wip / todo)", sortVal: r => ENHANCED_ORDER[enhancedVal(r)] || 0, fmt: editEnhancedCell },
           { k: "custom", l: "Source", tip: "Vanilla game actor vs OOTRR custom cloned actor (Enemy_C_*)", fmt: r => mk("span", { className: "dt-pill " + (r.custom ? "mod" : "dim"), textContent: r.custom ? "custom" : "vanilla" }) },
           { k: "family", l: "Family", tip: "Enemy family grouping used for filters and balance" },
           { k: "rank", l: "Rank", tip: "Combat difficulty rank (1–10)", fmt: editRankCell },
@@ -1320,6 +1371,21 @@
       const ib = mk("button", { className: "dt-chip" + (D.invisOnly ? " on" : ""), textContent: "Can Be Invisible (" + cInvis + ")", title: "Show only kinds allowed to spawn invisible" });
       ib.addEventListener("click", () => { D.invisOnly = !D.invisOnly; render(); syncHash(true); });
       nodes.push(ib);
+      const cEnhDone = byPool.filter(r => enhancedVal(r) === "done").length;
+      const cEnhWip = byPool.filter(r => enhancedVal(r) === "wip").length;
+      const cEnhTodo = byPool.length - cEnhDone - cEnhWip;
+      const enhChips = [
+        ["all", "All (" + byPool.length + ")"],
+        ["done", "Done (" + cEnhDone + ")"],
+        ["wip", "WIP (" + cEnhWip + ")"],
+        ["todo", "Todo (" + cEnhTodo + ")"]
+      ];
+      nodes.push(mk("span", { className: "dt-sep" }), mk("span", { className: "dt-lbl", textContent: "Enhanced" }));
+      for (const [k, label] of enhChips) {
+        const b = mk("button", { className: "dt-chip" + (D.enhanced === k ? " on" : ""), textContent: label });
+        b.addEventListener("click", () => { D.enhanced = k; render(); });
+        nodes.push(b);
+      }
       if (canSaveKinds()) {
         const dc = dirtyCount();
         nodes.push(mk("span", { className: "dt-sep" }));

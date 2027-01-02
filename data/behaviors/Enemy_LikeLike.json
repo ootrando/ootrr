@@ -1,0 +1,97 @@
+{
+  "format": 2,
+  "enemy": "Enemy_LikeLike",
+  "base": "Enemy_LikeLike",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "slope",
+      "card": "slope_alignment",
+      "values": {
+        "max_pitch_deg": 30.0,
+        "max_roll_deg": 30.0,
+        "lerp_ratio": 0.22,
+        "ray_len": 2.5,
+        "ray_y_offset": 1.0,
+        "bone_name": "Root",
+        "allow_stranding": true,
+        "fitting_method": 1258993814,
+        "front_left_bone": "Leg_O_2",
+        "front_right_bone": "Leg_C_2",
+        "back_left_bone": "Leg_K_2",
+        "back_right_bone": "Leg_G_2",
+        "cct_height_step": 0.85
+      }
+    },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMax", "to": 6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMax", "to": 6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalRangeMin", "to": -6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/DiscoverVerticalCloseRangeMin", "to": -6.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalRangeMin", "to": -10.0 },
+    { "op": "data", "file": "PerceptionReceiverParam", "path": "SightParam/TrackVerticalCloseRangeMin", "to": -10.0 }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "retract_feint",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Retract",
+        "chance": 36,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "cut": 66,
+        "gap": 80,
+        "gap_as": "EatMode_End",
+        "lead_rate": 2.2,
+        "lead_frames": 68,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "hug_creep",
+      "card": "creep_attack",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Creep",
+        "chance": 35,
+        "reach": 1.85,
+        "speed": 1.6,
+        "frames": 170,
+        "move_as": "Walk",
+        "move_rate": 0.9,
+        "snap_rate": 3.0,
+        "snap_frames": 30,
+        "tune": ["PreAttackTime=10"]
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_gulp",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 42,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "retreat",
+      "card": "retreat_on_hit",
+      "values": {
+        "chance": 60,
+        "frames": 108,
+        "speed": 1.6,
+        "move_as": "Walk",
+        "move_rate": 2.5
+      }
+    }
+  ]
+}

@@ -59,11 +59,13 @@ pub struct Ctx {
     pub chus: bool,
     /// Logic names of the starting items.
     pub owned: Vec<&'static str>,
+    pub sight: bool,
 }
 
 pub fn major(i: &Item, at: &str, ctx: &Ctx) -> bool {
     match i.kind.as_str() {
         "BossKey" | "GanonBossKey" | "Song" | "DungeonReward" | "BossSoul" | "EnemySoul" => true,
+        crate::enemy_health_bars::item::KIND => ctx.sight,
         k if KEYS.contains(&k) => !home(&i.name, at),
         "Item" if GEAR.contains(&i.name.as_str()) => !ctx.owned.contains(&i.name.as_str()),
         "Item" => i.adv && i.name != "Heart Container" && !i.name.starts_with("Piece of Heart") && (ctx.chus || !i.name.starts_with("Bombchus")),
@@ -357,12 +359,35 @@ mod tests {
         let c: Ctx = Ctx::default();
         let x: &str = "KF Midos Top Left Chest|Kokiri Forest";
         let mut n: usize = 0;
-        for b in crate::boss_souls::all() {
+        for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
             let i: &Item = d.item(b.item).unwrap_or_else(|| panic!("{} is not an item", b.item));
             assert!(major(i, x, &c), "{} {}", i.name, i.kind);
             n += 1;
         }
         assert!(n > crate::boss_souls::BOSSES.len() + crate::enemy_souls::souls::REGIONS.len(), "{n}");
+    }
+
+    fn sight_chest(mode: &str) -> Vec<Want> {
+        let d: Data = Data::load().unwrap();
+        let mut s: Settings = Settings::default();
+        s.set(crate::enemy_health_bars::SETTING, crate::settings::Value::s(mode)).unwrap();
+        let p: crate::slice::support::Plan = crate::slice::support::plan(&s).unwrap();
+        let c: Ctx = Ctx { sight: p.qol.enemy_health_bars.key(), ..Ctx::default() };
+        let at: BM<String, String> = BM::from([("KF Midos Top Left Chest".to_string(), crate::enemy_health_bars::item::ITEM.to_string())]);
+        let seed: SeedFile = SeedFile::new("s", &s, "g", at).unwrap();
+        wanted(&d, &seed, &c, true).into_values().collect()
+    }
+
+    #[test]
+    fn feat_health_sight_as_a_key_item_sits_in_a_big_chest() {
+        let w: Vec<Want> = sight_chest("key");
+        assert!(!w.is_empty() && w.iter().all(|x| x.big), "{w:?}");
+    }
+
+    #[test]
+    fn feat_health_sight_as_a_junk_item_sits_in_a_small_chest() {
+        let w: Vec<Want> = sight_chest("junk");
+        assert!(!w.is_empty() && w.iter().all(|x| !x.big), "{w:?}");
     }
 
     #[test]

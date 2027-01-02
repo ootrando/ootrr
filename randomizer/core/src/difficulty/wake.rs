@@ -36,27 +36,31 @@ pub fn patch_sit(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn patch_sit_with(raw: &[u8], mode: Wake) -> Res<Vec<u8>> {
+    patch_sit_params(raw, KEY, mode, RADIUS, SPINE)
+}
+
+pub fn patch_sit_params(raw: &[u8], key: &str, mode: Wake, radius: f32, spine: &str) -> Res<Vec<u8>> {
     let mut a: Ainb = Ainb::parse(raw)?;
     let stacks: Vec<usize> = a.find_els(STACK);
     if stacks.len() != 1 || a.find_els(SPHERE).len() != 1 || a.find_els(BONE).len() != 1 {
         return Err(Error::Format("knight wake: the sit graph is not the one this edit was written for"));
     }
     let stack: usize = stacks[0];
-    let key: Vec<u8> = a.pool.add(KEY).to_le_bytes().to_vec();
-    let set: usize = a.add_node(&flag_query("ootrr knight wake set", key))?;
+    let key_b: Vec<u8> = a.pool.add(key).to_le_bytes().to_vec();
+    let set: usize = a.add_node(&flag_query("ootrr knight wake set", key_b))?;
     let stand: usize = a.add_node(&Spec::node(WIN, "ootrr knight wake stand"))?;
     let off: usize = a.add_node(&Spec::node(HOLD, "ootrr knight wake stay off"))?;
     let on: usize = match mode {
         Wake::Awake => stand,
         Wake::SeatedUntilNear => {
-            let spine: u32 = a.pool.add(SPINE);
+            let bone_s: u32 = a.pool.add(spine);
             let mut bone_spec: Spec = Spec::node(BONE, "ootrr knight wake bone");
             bone_spec.role = QUERY;
             let bone: usize = a.add_node(
                 &bone_spec
                     .prop(1, "IsIgnoreNotBoneExistsError", flag(false))
                     .prop(1, "OutputOnlyOnEnter", flag(false))
-                    .prop(3, "BoneName", spine.to_le_bytes().to_vec())
+                    .prop(3, "BoneName", bone_s.to_le_bytes().to_vec())
                     .spare(1, "IsValid")
                     .out_ptr("Mat34F", MAT34),
             )?;
@@ -65,7 +69,7 @@ pub fn patch_sit_with(raw: &[u8], mode: Wake) -> Res<Vec<u8>> {
             let sphere: usize = a.add_node(
                 &Spec::query(SPHERE, "ootrr knight wake sphere")
                     .idle(1, "IsUseGameBalanceClientRadius", flag(false))
-                    .constant(2, "Radius", RADIUS.to_le_bytes().to_vec())
+                    .constant(2, "Radius", radius.to_le_bytes().to_vec())
                     .linked(4, "Center", split, 0)
                     .out(1, "IsInside"),
             )?;
@@ -90,12 +94,16 @@ pub fn patch_sit_with(raw: &[u8], mode: Wake) -> Res<Vec<u8>> {
 }
 
 pub fn patch_table(raw: &[u8]) -> Res<Vec<u8>> {
+    patch_table_key(raw, KEY, false)
+}
+
+pub fn patch_table_key(raw: &[u8], key: &str, init_val: bool) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
     let list: &mut Vec<Node> = y.root.get_mut(BOOLS).and_then(Node::as_arr_mut).ok_or(Error::Format("knight wake: the knight blackboard has no bool list"))?;
-    if list.iter().any(|r| r.get("BBKey").and_then(Node::as_str) == Some(KEY)) {
+    if list.iter().any(|r| r.get("BBKey").and_then(Node::as_str) == Some(key)) {
         return Err(Error::Format("knight wake: the knight blackboard already has the wake key"));
     }
-    list.push(flag_row(KEY, false));
+    list.push(flag_row(key, init_val));
     let out: Vec<u8> = y.write()?;
     if Byml::parse(&out)?.root != y.root {
         return Err(Error::Format("knight wake: the blackboard does not read back"));

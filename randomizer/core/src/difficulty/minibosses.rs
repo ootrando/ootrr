@@ -6,6 +6,7 @@ use crate::flow_locations::dict_id;
 use crate::gerudo_card::{bool_node, GET_BOOL};
 use crate::murmur::murmur3_32;
 use crate::placement::hash_of;
+use crate::pot_slice::twin::place as tp;
 use crate::qol::Have;
 use crate::romfs::Romfs;
 use crate::staging::{Out, BANC_DICT};
@@ -135,11 +136,11 @@ pub fn logic_file(module: &str) -> Res<String> {
     Ok(format!("Logic/{base}b"))
 }
 
-fn refers(r: &Node, hash: u64) -> bool {
+fn target(r: &Node) -> Option<u64> {
     match r.get("Reference") {
-        Some(Node::U64(x)) => *x == hash,
-        Some(Node::I64(x)) => *x as u64 == hash,
-        _ => false,
+        Some(Node::U64(x)) => Some(*x),
+        Some(Node::I64(x)) => Some(*x as u64),
+        _ => None,
     }
 }
 
@@ -190,7 +191,7 @@ pub fn attach(y: &mut Byml, raw: &[u8], boss_kind: &str, file: &str, kind: &str,
         _ => return Err(E::Msg(format!("{boss_kind} has no dungeon room, the game files differ"))),
     };
     let groups: &[Node] = y.root.get("AiGroups").and_then(|g| g.as_arr()).unwrap_or(&[]);
-    let own: Vec<usize> = (0..groups.len()).filter(|&i| !text(&groups[i], "Logic").is_empty() && refs(&groups[i]).iter().any(|r| refers(r, bh))).collect();
+    let own: Vec<usize> = (0..groups.len()).filter(|&i| !text(&groups[i], "Logic").is_empty() && refs(&groups[i]).iter().any(|r| target(r) == Some(bh))).collect();
     let [gi] = own.as_slice() else {
         return Err(E::Msg(format!("{boss_kind} is steered by {} room graphs and not one, the game files differ", own.len())));
     };
@@ -210,6 +211,8 @@ pub fn attach(y: &mut Byml, raw: &[u8], boss_kind: &str, file: &str, kind: &str,
         id = format!("{kind}_{n:04x}");
     }
     let hash: u64 = fresh(raw, seed);
+    let mut members: Vec<u64> = refs(&groups[*gi]).iter().filter_map(target).collect();
+    members.push(hash);
     let logic: String = logic_file(&module)?;
     let mut r: Node = Node::Map(Vec::new());
     r.set("Id", Node::Str(id.clone()));
@@ -219,6 +222,7 @@ pub fn attach(y: &mut Byml, raw: &[u8], boss_kind: &str, file: &str, kind: &str,
     gs[*gi].get_mut("References").and_then(|r| r.as_arr_mut()).ok_or(E::Format("boss minibosses: the room graph has no references"))?.push(r);
     let acts: &mut Vec<Node> = y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("boss minibosses: the map has no actor list"))?;
     acts.push(make(hash, room));
+    tp::sync_load_groups(y, &members);
     Ok(Plan { logic, heart, id, hash })
 }
 
@@ -400,6 +404,47 @@ mod tests {
         assert_eq!(refs(&gs[1]).len(), 1);
         let back: Byml = Byml::parse(&y.write().unwrap()).unwrap();
         assert_eq!(back, y);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_added_boss_room_foe_loads_with_the_boss() {
+        let mut y: Byml = map(vec![group(ROOM_GRAPH, vec![rf("Obj_Heart_Container_c072", 8), rf("Enemy_DungeonBoss_X_7c41", 7)])]);
+        for k in crate::difficulty::ambush::GROUPS {
+            y.root.set(k, Node::Arr(vec![Node::Arr(vec![Node::U64(5)]), Node::Arr(vec![Node::U64(7), Node::U64(8)])]));
+        }
+        let raw: Vec<u8> = y.write().unwrap();
+        let p: Plan = place(&mut y, &raw, &spot()).unwrap();
+        tp::assert_aigroup_load_groups(&y);
+        let mut want: Vec<u64> = vec![7, 8, p.hash];
+        want.sort();
+        for k in crate::difficulty::ambush::GROUPS {
+            let lists: &[Node] = y.root.get(k).unwrap().as_arr().unwrap();
+            assert_eq!(lists, [Node::Arr(vec![Node::U64(5)]), Node::Arr(want.iter().map(|h| Node::U64(*h)).collect())], "{k}");
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_game_boss_rooms_load_their_minibosses_and_minions_as_one() {
+        use std::collections::BTreeMap as BM;
+        use std::path::PathBuf as PB;
+        let dir: PB = ootrr_game::test_romfs::path();
+        if !dir.is_dir() {
+            return;
+        }
+        let mut game: Romfs = Romfs::open(&dir).unwrap();
+        let mut done: BM<String, Vec<u8>> = BM::new();
+        for s in &SPOTS {
+            let outs: [Out; 2] = one(&mut game, &|p| done.get(p).cloned(), s, None).unwrap();
+            done.extend(outs.into_iter().map(|o| (o.path, o.z)));
+        }
+        let outs: Vec<Out> = crate::difficulty::minions::stage(&mut game, &|p| done.get(p).cloned(), SoulMode::Off).unwrap();
+        done.extend(outs.into_iter().map(|o| (o.path, o.z)));
+        let maps: Vec<&String> = done.keys().filter(|p| p.ends_with("_Static.bcett.byml.zs")).collect();
+        assert!(SPOTS.iter().all(|s| maps.iter().any(|p| *p == s.file)) && maps.len() > SPOTS.len(), "{maps:?}");
+        for p in maps {
+            println!("{p}");
+            tp::assert_aigroup_load_groups(&Byml::parse(&game.zs.decompress(&done[p]).unwrap()).unwrap());
+        }
     }
 
     #[test]

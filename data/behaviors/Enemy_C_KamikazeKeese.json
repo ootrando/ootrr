@@ -1,0 +1,19 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_KamikazeKeese",
+  "base": "Enemy_Keese",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "detonate",
+      "card": "kamikaze_detonate",
+      "values": {
+        "arm_distance_m": 3.0,
+        "fuse_frames": 25.0,
+        "strobe_period_frames": 6.0,
+        "poll_frames": 3.0,
+        "bomb_donor": "Enemy_BabyDodongo"
+      }
+    }
+  ]
+}

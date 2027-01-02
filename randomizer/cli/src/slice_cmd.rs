@@ -134,6 +134,7 @@ pub fn build(a: &[String]) -> Res<()> {
     let mut layout_file: Option<&str> = None;
     let mut host: Host = Host::Eden;
     let mut cos: Cosmetics = Cosmetics::default();
+    let mut behaviors: ootrr_core::fight::extra::BehaviorOpts = ootrr_core::fight::extra::BehaviorOpts::default();
     let mut update: Option<String> = None;
     let mut with_update: bool = false;
     let mut i: usize = 0;
@@ -235,11 +236,25 @@ pub fn build(a: &[String]) -> Res<()> {
             i += 2;
             continue;
         }
+        if a[i] == "--extra-behaviors" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing directory after --extra-behaviors"))?;
+            behaviors.extra_dir = Some(std::path::PathBuf::from(v));
+            i += 2;
+            continue;
+        }
+        if a[i] == "--strict-behaviors" {
+            behaviors.strict = true;
+            i += 1;
+            continue;
+        }
         rest.push(a[i].clone());
         i += 1;
     }
     let layout: Layout = flair_layout(layout_file, cos.flair)?;
     let (seed, race): (SeedFile, Option<ootrr_core::race::RaceFile>) = ootrr_core::race::open(&fs::read_to_string(arg(&rest, 0, "missing seed file")?)?)?;
+    if race.is_some() && behaviors.extra_dir.is_some() {
+        return Err(Error::Msg("--extra-behaviors cannot be used with a race seed file".into()));
+    }
     check_cosmetics(&seed, &cos)?;
     // A race seed always shows its hash, which is drawn with the Randomizer line.
     let hash: Option<Vec<usize>> = race.as_ref().map(|_| ootrr_core::race::icons(&seed));
@@ -304,9 +319,9 @@ pub fn build(a: &[String]) -> Res<()> {
         Ok(())
     };
     let b: Built = if flair_scores.is_some() {
-        slice::build_for_with(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook))?
+        slice::build_for_behaviors(&seed, romfs, P::new(load), name, host, Some(&mut flair_hook), &behaviors)?
     } else {
-        slice::build_for(&seed, romfs, P::new(load), name, host)?
+        slice::build_for_behaviors(&seed, romfs, P::new(load), name, host, None, &behaviors)?
     };
     let c: &BuildCounts = &b.counts;
     print!("{}", b.report);
@@ -339,6 +354,90 @@ pub fn build(a: &[String]) -> Res<()> {
     let zn: u64 = ootrr_core::mod_out::zip_dir(&b.root, name, &zip)?;
     println!("zip of the mod ({:.1} MB): {}", zn as f64 / 1_048_576.0, zip.display());
     println!("changed {} of {} placed chests", c.changed, c.placed);
+    Ok(())
+}
+
+pub fn build_enemies(a: &[String]) -> Res<()> {
+    let mut rest: Vec<String> = Vec::new();
+    let mut opts: ootrr_core::fight::standalone::BuildEnemiesOpts = ootrr_core::fight::standalone::BuildEnemiesOpts::default();
+    let mut i: usize = 0;
+    while i < a.len() {
+        if a[i] == "--enhanced" {
+            opts.enhanced = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--extra-behaviors" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing directory after --extra-behaviors"))?;
+            opts.extra_behaviors = Some(std::path::PathBuf::from(v));
+            i += 2;
+            continue;
+        }
+        if a[i] == "--strict-behaviors" {
+            opts.strict_behaviors = true;
+            i += 1;
+            continue;
+        }
+        if a[i] == "--actors" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing actor list after --actors"))?;
+            for item in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                opts.actors.push(item.to_string());
+            }
+            i += 2;
+            continue;
+        }
+        if a[i] == "--only" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing actor list after --only"))?;
+            for item in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+                opts.only.push(item.to_string());
+            }
+            i += 2;
+            continue;
+        }
+        if a[i] == "--rstb-pad" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing KB after --rstb-pad"))?;
+            opts.rstb_pad_kb = v.parse::<u32>().map_err(|_| Error::Format("--rstb-pad expects a non-negative integer KB"))?;
+            i += 2;
+            continue;
+        }
+        if a[i] == "--host" {
+            let v: &str = a.get(i + 1).map(|s| s.as_str()).ok_or(Error::Format("missing host after --host"))?;
+            opts.host = Host::parse(v).ok_or(Error::Format("--host is eden, hookshot, longshot or nx2navi"))?;
+            i += 2;
+            continue;
+        }
+        rest.push(a[i].clone());
+        i += 1;
+    }
+    let game: &str = arg(&rest, 0, "missing romfs_root")?;
+    let load: &str = arg(&rest, 1, "missing load_dir")?;
+    let name: &str = arg(&rest, 2, "missing mod_name")?;
+    let source: Option<Source> = match game_input::check(P::new(game), None) {
+        Found::Ok(s) => Some(s),
+        Found::Refused(why) => return Err(Error::Msg(format!("game: {why}"))),
+        Found::Unknown(_) => None,
+    };
+    let prepared: Option<Prepared> = match &source {
+        Some(s) => {
+            if let Some(step) = s.step() {
+                println!("{step}");
+            }
+            Some(game_input::prepare(s).map_err(Error::Msg)?)
+        }
+        None => None,
+    };
+    let romfs: &P = prepared.as_ref().map(|p| p.romfs.as_path()).unwrap_or(P::new(game));
+    let built: ootrr_core::fight::standalone::BuiltEnemies = ootrr_core::fight::standalone::build_enemies(romfs, P::new(load), name, &opts)?;
+    for w in &built.warnings {
+        eprintln!("{w}");
+    }
+    println!(
+        "built enemies mod at {} ({} actors, {} projectiles, {} skipped)",
+        built.root.display(),
+        built.manifest.actors.len(),
+        built.manifest.projectiles.len(),
+        built.manifest.skipped.len()
+    );
     Ok(())
 }
 
@@ -510,5 +609,42 @@ mod tests {
             let again: Option<Error> = b.as_ref().and_then(|b| ootrr_core::flair::gameover::patch_hud_toggle_ainb(b).err());
             assert_eq!(again.map(|e| e.to_string()).as_deref(), Some("format: flair hud toggle: the graph already toggles the HUD icons"), "graph {i}");
         }
+    }
+
+    #[test]
+    fn bug_real_romfs_deaths_and_playtime_are_tracked_even_without_flair() {
+        let Some(root) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.join("Banc").is_dir()) else {
+            return;
+        };
+        let d: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr_cli_track_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let seed: String = d.join("seed.ootrr").display().to_string();
+        slice::generate_with(&Settings::default(), "always track", &GenOpts::default()).unwrap().seed_file.write(P::new(&seed)).unwrap();
+        let game: String = root.display().to_string();
+        let load: std::path::PathBuf = d.join("off");
+        let at: String = load.display().to_string();
+        build(&args(&[&seed, &game, &at, "m", "--host", "longshot", "--no-title-logo", "--no-hud-icon"])).unwrap();
+        let romfs: std::path::PathBuf = load.join("m").join("romfs");
+        let mut rf: ootrr_core::romfs::Romfs = ootrr_core::romfs::Romfs::open(&root).unwrap();
+        let list_raw: Vec<u8> = rf.zs.decompress(&fs::read(romfs.join("GameData/GameDataList.Product.110.byml.zs")).unwrap()).unwrap();
+        let list: ootrr_core::flags::FlagList = ootrr_core::flags::FlagList::from_byml(&ootrr_core::byml::Byml::parse(&list_raw).unwrap()).unwrap();
+        for &(saved_flag, carry_flag) in &ootrr_core::flair::state::SAVED_COUNTERS {
+            assert!(list.by_hash(ootrr_core::ap::saved::hash(saved_flag) as u64).is_some(), "missing {saved_flag}");
+            assert!(list.by_hash(ootrr_core::ap::saved::hash(carry_flag) as u64).is_some(), "missing {carry_flag}");
+        }
+        let retry_raw: Vec<u8> = fs::read(romfs.join(ootrr_core::flair::gameover::RETRY_AINB)).unwrap();
+        assert!(ootrr_core::flair::gameover::patch_retry_ainb(&retry_raw).is_err());
+        assert!(ootrr_core::flair::gameover::patch_retry_hud_ainb(&retry_raw).is_ok());
+        let main_raw: Vec<u8> = fs::read(romfs.join(ootrr_core::flair::gameover::MAIN_UPDATE_AINB)).unwrap();
+        assert!(ootrr_core::flair::gameover::patch_main_update_ainb(&main_raw).is_err());
+        assert!(!romfs.join(ootrr_core::flair::hud::BLARC_PATH).exists());
+        if let Ok(plus_raw) = fs::read(romfs.join(ootrr_core::flair::gameover::PLUS_MENU_AINB)) {
+            assert!(ootrr_core::flair::gameover::patch_menu_refresh_ainb(&plus_raw).is_ok());
+        }
+        if let Ok(minus_raw) = fs::read(romfs.join(ootrr_core::flair::gameover::MINUS_MENU_AINB)) {
+            assert!(ootrr_core::flair::gameover::patch_menu_refresh_ainb(&minus_raw).is_ok());
+        }
+        let _ = fs::remove_dir_all(&d);
     }
 }

@@ -1,10 +1,10 @@
 (function () {
   "use strict";
-  const TABS = ["map", "data", "logic", "actor_mod", "ui_editor", "romfs", "settings"];
-  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "fight"] };
+  const TABS = ["map", "data", "logic", "actor_mod", "lighting", "ui_editor", "romfs", "settings"];
+  const SUBS = { romfs: ["files", "graph", "groups", "flags", "actors"], actor_mod: ["color", "scale", "behavior"] };
   const SUB_PANES = {
     romfs: { files: "panel-files", graph: "panel-graph", groups: "panel-groups", flags: "panel-flags", actors: "panel-romfs-actors" },
-    actor_mod: { color: "panel-recolor", scale: "sc-panel", fight: "panel-fight" }
+    actor_mod: { color: "panel-recolor", scale: "sc-panel", behavior: "panel-behavior" }
   };
   const SUB_BARS = { romfs: "romfs-subtabs", actor_mod: "actor-mod-subtabs" };
   const LEGACY_TABS = { graph: ["romfs", "graph"], flags: ["romfs", "flags"], recolor: ["actor_mod", "color"] };
@@ -108,10 +108,17 @@
     if (t === "recolor") {
       return { tab: "actor_mod", sub: "color", graph: "", params: p, rewriteHash: subHash("actor_mod", "color", restParams(p)) };
     }
-    if (t === "actor_mod") {
-      return { tab: "actor_mod", sub: validSub("actor_mod", p.get("sub")) || "color", graph: "", params: p };
+    if (t === "behavior" || t === "fight") {
+      return { tab: "actor_mod", sub: "behavior", graph: "", params: p, rewriteHash: subHash("actor_mod", "behavior", restParams(p)) };
     }
-    if (t === "logic" || t === "settings" || t === "map" || t === "ui_editor") {
+    if (t === "actor_mod") {
+      const rawSub = (p.get("sub") || "").toLowerCase();
+      if (rawSub === "fight") {
+        return { tab: "actor_mod", sub: "behavior", graph: "", params: p, rewriteHash: subHash("actor_mod", "behavior", restParams(p)) };
+      }
+      return { tab: "actor_mod", sub: validSub("actor_mod", rawSub) || "color", graph: "", params: p };
+    }
+    if (t === "logic" || t === "settings" || t === "map" || t === "ui_editor" || t === "lighting") {
       return { tab: t, sub: "", graph: "", params: p };
     }
     if (t === "deps") {
@@ -151,7 +158,7 @@
     if (tab === "romfs" && sub === "actors") return window.ActorsStudio && window.ActorsStudio.getHashParams ? window.ActorsStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "color") return window.RecolorStudio && window.RecolorStudio.getHashParams ? window.RecolorStudio.getHashParams() : "";
     if (tab === "actor_mod" && sub === "scale") return window.ScaleStudio && window.ScaleStudio.getHashParams ? window.ScaleStudio.getHashParams() : "";
-    if (tab === "actor_mod" && sub === "fight") return window.FightStudio ? window.FightStudio.getHashParams() : "";
+    if (tab === "actor_mod" && sub === "behavior") return window.FightStudio ? window.FightStudio.getHashParams() : "";
     return "";
   }
 
@@ -177,6 +184,11 @@
     if (currentTab === "logic") {
       const s = window.LogicEditor && window.LogicEditor.getHashParams ? window.LogicEditor.getHashParams() : "";
       writeHash(s ? "#tab=logic&" + s : "#tab=logic", push);
+      return;
+    }
+    if (currentTab === "lighting") {
+      const s = window.LightingStudio && window.LightingStudio.getHashParams ? window.LightingStudio.getHashParams() : "";
+      writeHash(s ? "#tab=lighting&" + s : "#tab=lighting", push);
       return;
     }
     if (currentTab === "settings") {
@@ -238,7 +250,7 @@
     if (tab === "romfs" && sub === "actors" && window.ActorsStudio) window.ActorsStudio.open();
     if (tab === "actor_mod" && sub === "color" && window.RecolorStudio) window.RecolorStudio.open();
     if (tab === "actor_mod" && sub === "scale" && window.ScaleStudio) window.ScaleStudio.open();
-    if (tab === "actor_mod" && sub === "fight" && window.FightStudio) window.FightStudio.open();
+    if (tab === "actor_mod" && sub === "behavior" && window.FightStudio) window.FightStudio.open();
   }
 
   function switchTab(tab, opts) {
@@ -274,6 +286,8 @@
     if (SUBS[tab] && !opts.skipOpen) openSub(tab);
     if (tab === "data" && window.DataStudio && !opts.skipOpen) window.DataStudio.open();
     if (tab === "logic" && window.LogicEditor && !opts.skipOpen) window.LogicEditor.open();
+    if (tab !== "lighting" && window.LightingStudio && window.LightingStudio.close) window.LightingStudio.close();
+    if (tab === "lighting" && window.LightingStudio && !opts.skipOpen) window.LightingStudio.open();
     if (tab === "ui_editor" && window.UIEditor && !opts.skipOpen) window.UIEditor.open();
     if (tab === "map" && window.mapview && window.mapview.draw) {
       setTimeout(() => { window.dispatchEvent(new Event("resize")); window.mapview.draw(); }, 20);
@@ -330,7 +344,7 @@
     }
     switchTab(r.tab, { sub: r.sub, skipHash: true, skipOpen: true });
     if (currentTab !== r.tab) return;
-    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "fight" ? window.FightStudio : null;
+    const studio = r.sub === "files" ? window.FilesStudio : r.sub === "groups" ? window.GroupsStudio : r.sub === "flags" ? window.FlagsStudio : r.sub === "actors" ? window.ActorsStudio : r.sub === "color" ? window.RecolorStudio : r.sub === "scale" ? window.ScaleStudio : r.sub === "behavior" ? window.FightStudio : null;
     if (studio && studio.applyHash) studio.applyHash(r.params);
     else if (studio) studio.open();
   }
@@ -358,6 +372,12 @@
       if (window.LogicEditor && window.LogicEditor.applyHash) window.LogicEditor.applyHash(r.params);
       else if (window.LogicEditor) window.LogicEditor.open();
       if (r.rewriteHash) writeHash(r.rewriteHash, false);
+      return;
+    }
+    if (r.tab === "lighting") {
+      switchTab("lighting", { skipHash: true, skipOpen: true });
+      if (window.LightingStudio && window.LightingStudio.applyHash) window.LightingStudio.applyHash(r.params);
+      else if (window.LightingStudio) window.LightingStudio.open();
       return;
     }
     if (r.tab === "settings") {
@@ -640,6 +660,14 @@
     switchTab("ui_editor", { push: true });
   }
 
+  function openLighting(area) {
+    switchTab("lighting", { push: true, skipOpen: true });
+    if (window.LightingStudio) {
+      if (area && window.LightingStudio.applyHash) window.LightingStudio.applyHash(new URLSearchParams({ area }));
+      else window.LightingStudio.open();
+    }
+  }
+
   window.addEventListener("message", ev => {
     const f = byId("graph-frame");
     if (!f || ev.source !== f.contentWindow) return;
@@ -693,6 +721,7 @@
     openScale,
     openScores,
     openUiEditor,
+    openLighting,
     closeMapPops,
     syncHash,
     parseHashTab: raw => parseHash(raw).tab,

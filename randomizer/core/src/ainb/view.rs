@@ -1,4 +1,4 @@
-use super::tab::{INSZ, PSZ, VALSZ};
+use super::tab::{INSZ, OUTSZ, PSZ, VALSZ};
 use super::Ainb;
 use crate::error::{Error, Res};
 
@@ -46,6 +46,17 @@ impl Ainb {
         (b..b + n).collect()
     }
 
+    pub fn output_ids(&self, i: usize, k: usize) -> Vec<usize> {
+        let b: usize = self.params[i].ioe[k][2] as usize;
+        let n: usize = self.params[i].ioe[k][3] as usize;
+        (b..b + n).collect()
+    }
+
+    pub fn out_name(&self, k: usize, g: usize) -> Option<&str> {
+        let e: &[u8] = self.outs[k].get(g * OUTSZ[k]..(g + 1) * OUTSZ[k])?;
+        Some(self.s(rd32(e, 0) & 0x3fff_ffff))
+    }
+
     pub fn input(&self, k: usize, g: usize) -> Option<Input> {
         let e: &[u8] = self.ins[k].get(g * INSZ[k]..(g + 1) * INSZ[k])?;
         if k == 5 {
@@ -58,6 +69,22 @@ impl Ainb {
         self.input_ids(i, k).into_iter().find(|&g| self.input(k, g).is_some_and(|x| self.s(x.name) == name))
     }
 
+    pub fn in_key(&self, i: usize, k: usize, name: &str) -> Option<u32> {
+        let x: Input = self.input(k, self.find_in(i, k, name)?)?;
+        (x.src == -1 && x.flags & !0xffff == super::build::LINKED).then_some(x.flags & 0xffff)
+    }
+
+    pub fn s32_key_name(&self, key: u32) -> Option<&str> {
+        let head: &[u8] = self.bb.get(8..12)?;
+        let n: u32 = u32::from(u16::from_le_bytes([head[0], head[1]]));
+        let first: u32 = u32::from(u16::from_le_bytes([head[2], head[3]]));
+        if key >= n {
+            return None;
+        }
+        let o: usize = 0x38 + 8 * (first + key) as usize;
+        Some(self.s(rd32(self.bb.get(o..o + 4)?, 0) & 0x3f_ffff))
+    }
+
     pub fn in_s32(&self, i: usize, name: &str) -> Option<i32> {
         let x: Input = self.input(0, self.find_in(i, 0, name)?)?;
         Some(i32::from_le_bytes([x.val[0], x.val[1], x.val[2], x.val[3]]))
@@ -66,6 +93,33 @@ impl Ainb {
     pub fn in_str(&self, i: usize, name: &str) -> Option<&str> {
         let x: Input = self.input(3, self.find_in(i, 3, name)?)?;
         Some(self.s(rd32(&x.val, 0)))
+    }
+
+    pub fn set_in_name(&mut self, k: usize, g: usize, name: &str) -> Res<()> {
+        if k >= 6 {
+            return Err(Error::Format("ainb: bad input kind"));
+        }
+        let o: usize = g * INSZ[k];
+        if o + INSZ[k] > self.ins[k].len() {
+            return Err(Error::Format("ainb: input out of range"));
+        }
+        let s: u32 = self.pool.add(name);
+        self.ins[k][o..o + 4].copy_from_slice(&s.to_le_bytes());
+        Ok(())
+    }
+
+    pub fn set_out_name(&mut self, k: usize, g: usize, name: &str) -> Res<()> {
+        if k >= 6 {
+            return Err(Error::Format("ainb: bad output kind"));
+        }
+        let o: usize = g * OUTSZ[k];
+        if o + OUTSZ[k] > self.outs[k].len() {
+            return Err(Error::Format("ainb: output out of range"));
+        }
+        let flags: u32 = rd32(&self.outs[k], o) & !0x3fff_ffff;
+        let s: u32 = self.pool.add(name);
+        self.outs[k][o..o + 4].copy_from_slice(&(s | flags).to_le_bytes());
+        Ok(())
     }
 
     pub fn set_in_val(&mut self, k: usize, g: usize, v: &[u8]) -> Res<()> {

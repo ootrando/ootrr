@@ -1,0 +1,62 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Gibdo",
+  "base": "Enemy_Gibdo",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": false,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "soul_wail",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Walk:Paralysis",
+        "variation": "SoulWail",
+        "chance": 65,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Head",
+        "charge": 60,
+        "charge_as": "Shout",
+        "charge_fx": "Shout_Omen",
+        "face_frames": 24,
+        "speed": 7.5,
+        "follow": 36,
+        "recovery": 60,
+        "recover_as": "Tired_Loop",
+        "element": "ice",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_IceBullet",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "wailing_frenzy",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "WailingFrenzy",
+        "chance": 55,
+        "lead_as": "Shout",
+        "lead_frames": 48,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 12,
+        "recovery": 60,
+        "recover_as": "Tired_Loop",
+        "ignore_fail": true,
+        "in_action_root": true
+      }
+    }
+  ]
+}

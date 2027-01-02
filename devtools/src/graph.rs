@@ -9,6 +9,7 @@ use ootrr_core::sarc;
 use crate::byml_json;
 use crate::diff::{KINDS, hash_of};
 use crate::graph_live::{Group, Groups};
+use crate::human;
 use crate::library::Library;
 use crate::maps::{Def, vec3};
 use crate::romfs_tree::changes::{self, Change};
@@ -660,6 +661,7 @@ impl GraphBuild {
             let fobj: Json = Json::obj()
                 .with("id", fid.as_str().into())
                 .with("file", rel.as_str().into())
+                .with("label", human::module_name(&rel).into())
                 .with("parent", parent_frame.map(Json::from).unwrap_or(Json::Null))
                 .with("ins", fins)
                 .with("outs", fouts);
@@ -684,13 +686,31 @@ impl GraphBuild {
                     params.put(&x.name, x.val.clone());
                 }
             }
+            let (mut label, desc): (String, String) = human::node_class(&cls);
+            let verb_lbl: Option<String> = params
+                .get("ActionVerb")
+                .and_then(Json::as_i64)
+                .and_then(|v| u32::try_from(v).ok())
+                .and_then(human::verb_label);
+            if let Some(vl) = &verb_lbl
+                && (cls == "ExecuteBSASetActionVerb" || cls == "ExecuteBSAInvokeActionVerbWithArgs")
+            {
+                label = vl.clone();
+            }
             let mut nobj: Json = Json::obj()
                 .with("id", nid.as_str().into())
                 .with("cls", cls.as_str().into())
+                .with("label", label.as_str().into())
                 .with("module", parent_frame.map(Json::from).unwrap_or(Json::Null))
                 .with("params", params)
                 .with("ins", pin_list(self.node_ins.get(&nid).map_or(&[], Vec::as_slice)))
                 .with("outs", pin_list(self.node_outs.get(&nid).map_or(&[], Vec::as_slice)));
+            if !desc.is_empty() {
+                nobj.put("desc", desc.as_str().into());
+            }
+            if let Some(vl) = verb_lbl {
+                nobj.put("verb_label", vl.into());
+            }
             if let Some(sh) = short_op(&cls) {
                 nobj.put("short", sh.into());
             }
@@ -700,8 +720,10 @@ impl GraphBuild {
             if let (Some(arefs), Some(inst)) = (actor_refs, e.props.get("InstanceName").and_then(Json::as_str))
                 && let Some((a, h)) = arefs.resolve(ref_prefix, inst)
             {
+                let gyaml: &str = a.get("Gyaml").and_then(Node::as_str).unwrap_or("");
                 let mut act: Json = Json::obj()
-                    .with("gyaml", a.get("Gyaml").and_then(Node::as_str).unwrap_or("").into())
+                    .with("gyaml", gyaml.into())
+                    .with("label", human::actor_name(gyaml).into())
                     .with("hash", format!("{h:016x}").into())
                     .with("dec_hash", h.to_string().into())
                     .with("instance", inst.into());
@@ -790,11 +812,13 @@ fn build_ainb_record(
     }
 
     let mut gd: Json = Json::obj();
+    let mut flag_labels: Json = Json::obj();
     let flags: BS<&String> = gb.gd_reads.keys().chain(gb.gd_writes.keys()).collect();
     for fl in flags {
         let r: Vec<Json> = gb.gd_reads.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
         let w: Vec<Json> = gb.gd_writes.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
         gd.put(fl, Json::obj().with("reads", Json::Arr(r)).with("writes", Json::Arr(w)));
+        flag_labels.put(fl, human::flag_name(fl).into());
     }
 
     let rec: Json = Json::obj()
@@ -802,7 +826,8 @@ fn build_ainb_record(
         .with("nodes", Json::Arr(gb.nodes_out))
         .with("frames", Json::Arr(gb.frames_out))
         .with("wires", Json::Arr(wires_out))
-        .with("gamedata", gd);
+        .with("gamedata", gd)
+        .with("flag_labels", flag_labels);
     (rec, gb.classes, gb.enemies)
 }
 
@@ -909,9 +934,12 @@ pub fn map_graphs(lib: &mut Library, map_name: &str, mod_idx: Option<usize>) -> 
                     Some(&all_actors),
                 );
                 rec.put("map", d.area.as_str().into());
+                rec.put("map_label", human::map_name(&d.area).into());
                 rec.put("scene", d.base.as_str().into());
                 rec.put("file", file_stem.as_str().into());
-                rec.put("logic", logic.rsplit('/').next().unwrap_or(logic).trim_end_matches(".ain").trim_end_matches(".ainb").into());
+                let logic_stem: &str = logic.rsplit('/').next().unwrap_or(logic).trim_end_matches(".ain").trim_end_matches(".ainb");
+                rec.put("logic", logic_stem.into());
+                rec.put("logic_label", human::module_name(logic_stem).into());
                 rec.put("room", room_of(g));
                 rec.put("hash", format!("{gh:016x}").into());
                 rec.put("gates", Json::Arr(Vec::new()));
@@ -957,14 +985,7 @@ fn actor_category(stem: &str) -> &'static str {
 }
 
 fn actor_title(stem: &str) -> String {
-    let trimmed: &str = stem
-        .strip_prefix("Enemy_")
-        .or_else(|| stem.strip_prefix("Npc_"))
-        .or_else(|| stem.strip_prefix("DgnObj_"))
-        .or_else(|| stem.strip_prefix("FldObj_"))
-        .or_else(|| stem.strip_prefix("Obj_"))
-        .unwrap_or(stem);
-    trimmed.replace('_', " ")
+    human::actor_name(stem)
 }
 
 fn list_actor_packs(lib: &Library, only_enemies: bool) -> Vec<(String, Option<usize>)> {
@@ -1051,6 +1072,7 @@ pub fn standalone_ainb(lib: &mut Library, rel: &str, mod_idx: Option<usize>) -> 
     rec.put("type", "seq".into());
     rec.put("file", rel.into());
     rec.put("title", rel.rsplit('/').next().unwrap_or(rel).trim_end_matches(".ainb").into());
+    rec.put("label", human::module_name(rel).into());
     Ok(rec)
 }
 
@@ -1073,8 +1095,10 @@ pub fn ai_graphs(lib: &mut Library, kind: &str, mod_idx: Option<usize>) -> Res<J
         let (mut rec, _, _) = build_ainb_record(&els, &key, true, base_dir, Some(lib), eff_mod, None, &[], None);
         rec.put("type", "ai".into());
         rec.put("kind", kind.into());
+        rec.put("kind_label", human::actor_name(kind).into());
         rec.put("file", name.as_str().into());
         rec.put("title", name.strip_prefix("AI/").unwrap_or(name).into());
+        rec.put("label", human::module_name(name).into());
         graphs.put(name, rec);
     }
     Ok(Json::obj().with("kind", kind.into()).with("graphs", graphs))
@@ -1246,9 +1270,11 @@ pub fn index(lib: &mut Library) -> Res<Json> {
                             .with("type", "map".into())
                             .with("title", key.as_str().into())
                             .with("map", area.as_str().into())
+                            .with("map_label", human::map_name(&area).into())
                             .with("scene", d.base.as_str().into())
                             .with("file", file_stem.as_str().into())
                             .with("logic", stem.into())
+                            .with("logic_label", human::module_name(stem).into())
                             .with("room", room_of(g))
                             .with("counts", Json::obj())
                             .with("classes", Json::obj())
@@ -1261,7 +1287,14 @@ pub fn index(lib: &mut Library) -> Res<Json> {
             }
         }
         if count > 0 {
-            maps_obj.put(&area, Json::obj().with("file", format!("{area}.json").into()).with("groups", Json::Int(count)).with("bytes", Json::Int(0)));
+            maps_obj.put(
+                &area,
+                Json::obj()
+                    .with("file", format!("{area}.json").into())
+                    .with("label", human::map_name(&area).into())
+                    .with("groups", Json::Int(count))
+                    .with("bytes", Json::Int(0)),
+            );
         }
     }
 
@@ -1291,6 +1324,7 @@ pub fn index(lib: &mut Library) -> Res<Json> {
                 .with("folder", folder.into())
                 .with("file", rel.as_str().into())
                 .with("title", title.into())
+                .with("label", human::module_name(&rel).into())
                 .with("classes", Json::obj()),
         );
     }
@@ -1303,6 +1337,7 @@ pub fn index(lib: &mut Library) -> Res<Json> {
                 .with("type", "evflow".into())
                 .with("file", stem.as_str().into())
                 .with("title", stem.as_str().into())
+                .with("label", human::module_name(&stem).into())
                 .with("differs", if mod_idx.is_some() { Json::obj().with("changed", Json::Int(1)) } else { Json::Null })
                 .with("classes", Json::obj()),
         );
@@ -1401,7 +1436,7 @@ mod tests {
         assert_eq!(actor_category("Npc_Zelda_Child"), "Npc");
         assert_eq!(actor_category("DgnObj_Shutter"), "DgnObj");
         assert_eq!(actor_category("Obj_TBox_Dungeon_Wood"), "Obj");
-        assert_eq!(actor_title("Obj_TBox_Dungeon_Wood"), "TBox Dungeon Wood");
+        assert_eq!(actor_title("Obj_TBox_Dungeon_Wood"), "T Box Dungeon Wood");
     }
 
     #[test]

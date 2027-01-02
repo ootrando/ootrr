@@ -201,7 +201,8 @@ fn stands(c: &mut Ctx, jobs: &[Job], made: &[Shelf]) -> Res<BM<String, Stand>> {
             None => stand::of(&t, &look, &mut |p| c.read(p)).unwrap_or(Stand { below: 0.0, above: 0.0 }),
         };
         seen.insert(look, s);
-        out.insert(name, s);
+        let k: f32 = made.iter().find(|m| m.name == name).and_then(|m| m.scale).unwrap_or(1.0);
+        out.insert(name, s.times(k));
     }
     Ok(out)
 }
@@ -751,6 +752,26 @@ mod tests {
         assert!(want.len() > 30, "{}", want.len());
         assert!(want.iter().any(|(a, m)| a == "Obj_TCGKey_Market" && m.is_none()), "the Treasure Chest Game key does not stand on a shelf as its pack");
         assert!(!want.iter().any(|(a, _)| a == "Obj_MiniGame_SmallKey"), "the Treasure Chest Game key stands on a shelf as its own actor");
+    }
+
+    #[test]
+    fn a_scaled_deal_is_seated_by_its_scaled_height() {
+        let Some(root) = real() else {
+            return;
+        };
+        let d: Data = Data::load().unwrap();
+        let js: Vec<Job> = jobs(&d, &["KF Shop Right Side Bottom Left=Rutos Letter@20", "KF Shop Right Side Bottom Right=Boomerang@20"]);
+        let mut c: Ctx = Ctx { rf: Romfs::open(&root).unwrap(), base: None, modded: false };
+        let made: Vec<Shelf> = shelves(&mut c, &js).unwrap();
+        let got: BM<String, Stand> = stands(&mut c, &js, &made).unwrap();
+        let t: Byml = c.rf.read_byml(ACTOR_INFO).unwrap();
+        for (j, item, k) in [(&js[0], "Item_Bottle_Letter", 0.4), (&js[1], "Item_Boomerang", 1.0)] {
+            let own: Stand = stand::of(&t, item, &mut |p| c.rf.read_zs(p)).unwrap();
+            assert_eq!(got[&j.shelf_actor()], own.times(k), "{item}");
+        }
+        let letter: Stand = got[&js[0].shelf_actor()];
+        assert!((0.15..0.35).contains(&(letter.below + letter.above)), "{letter:?}");
+        assert_eq!(letter.seat(spot(&js[0]).unwrap()).scale, None);
     }
 
     fn built(rf: &mut Romfs, back: &PB, path: &str) -> Byml {

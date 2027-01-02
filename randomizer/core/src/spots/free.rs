@@ -96,7 +96,8 @@ mod tests {
             assert!(is(&d, &l.name), "{}", l.name);
             assert!(pickups::is_world(d.cat.by_name(&l.name).unwrap()), "{}", l.name);
             assert_eq!(d.vanilla_of(&l.name), Some(l.vanilla.as_str()), "{}", l.name);
-            assert!(pickups::ground_actor(&l.vanilla).is_some(), "{} {}", l.name, l.vanilla);
+            let known: bool = pickups::ground_actor(&l.vanilla).is_some() || crate::slice::key_spots::placeable(&d, &l.vanilla, crate::slice::key_spots::Spot::Free);
+            assert!(known, "{} {}", l.name, l.vanilla);
             assert_eq!(crate::slice::copies::copies(&d, &l.name), 1, "{}", l.name);
         }
     }

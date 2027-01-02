@@ -7,9 +7,7 @@ use crate::world::{LocId, Placement, World};
 
 pub fn at(d: &Data, name: &str, item: &str) -> Option<bool> {
     if d.pots.has(name) {
-        let known: bool = pickup::of(item).is_some() || crate::slice::key_spots::placeable(d, item, crate::slice::key_spots::Spot::Pot);
-        let kind: bool = d.pots.kind_of(name).is_some();
-        return Some(known && kind);
+        return Some(pickup::known(d, item) && d.pots.kind_of(name).is_some());
     }
     None
 }

@@ -296,7 +296,8 @@ fn give_entry(f: &mut Flow, sold: &[Sold]) -> Res<u16> {
     for s in sold.iter().rev() {
         let (t, o): (&[&str], &[&str]) = (tiers(s.family)?, owners(s.family)?);
         for (tier, owner) in t.iter().zip(o).rev() {
-            let bag: u16 = crate::starter_bags::after(f, tier, NONE)?.unwrap_or(NONE);
+            let save: u16 = crate::autosave::save_then(f, NONE)?;
+            let bag: u16 = crate::starter_bags::after(f, tier, save)?.unwrap_or(save);
             let add: u16 = crate::ocarina_hold::after(f, tier, bag)?;
             miss = is_name(f, owner, add, miss)?;
         }
@@ -316,7 +317,7 @@ fn set_int(f: &mut Flow, name: &str, value: i32, next: u16) -> Res<u16> {
 fn credit_entry(f: &mut Flow, cs: &[Credit]) -> Res<u16> {
     let mut next: u16 = NONE;
     for c in cs.iter().rev() {
-        let mut mark: u16 = next;
+        let mut mark: u16 = if crate::gift_keys::saves(c.item) { crate::autosave::save_then(f, next)? } else { next };
         for n in c.counters.iter().rev() {
             mark = set_int(f, n, 2, mark)?;
         }
@@ -979,6 +980,25 @@ mod tests {
             eprintln!("skipped, no RomFS dump at {} (set OOTRR_ROMFS)", p.display());
             None
         }
+    }
+
+    #[test]
+    fn a_sold_key_saves_only_after_its_counter_is_spent() {
+        let Some(mut rf) = real() else { return };
+        let b: crate::bfevfl::Bf = crate::bfevfl::Bf::parse(&rf.read_zs(&crate::flow_locations::path_of("DisplayShop.bfevfl")).unwrap()).unwrap();
+        let mut f: Flow = b.flows[0].clone();
+        let c: Credit = Credit { counters: vec!["ShelfA".to_string(), "ShelfB".to_string()], item: crate::gift_keys::Item::Small, dungeon: "ForestTemple" };
+        let ask: u16 = credit_entry(&mut f, &[c]).unwrap();
+        let Kind::Switch { cases, .. } = &f.events[usize::from(ask)].kind else { panic!("the entry does not ask a counter") };
+        let mut at: u16 = cases.iter().find(|c| c.val == 1).unwrap().ev;
+        let mut acts: Vec<String> = Vec::new();
+        while at != NONE {
+            let Kind::Action { next, actor, act, .. } = &f.events[usize::from(at)].kind else { panic!("the credit is not a plain chain") };
+            acts.push(f.actors[usize::from(*actor)].actions[usize::from(*act)].clone());
+            at = *next;
+        }
+        assert_eq!(acts[acts.len() - 3..], [SET_INT.to_string(), SET_INT.to_string(), crate::difficulty::flows::AUTOSAVE.to_string()]);
+        assert_eq!(acts.iter().filter(|a| *a == crate::difficulty::flows::AUTOSAVE).count(), 1);
     }
 
     fn job(f: &'static str, item: &str, counters: &[&str]) -> Job {

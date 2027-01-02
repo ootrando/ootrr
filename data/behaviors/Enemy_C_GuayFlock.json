@@ -1,0 +1,67 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_GuayFlock",
+  "base": "Enemy_Guay_Flock",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_sight": true,
+        "use_intuition": true,
+        "discover_range": 30.0,
+        "vert_min": -30.0,
+        "vert_close_min": -30.0,
+        "sight_occlusion": false,
+        "track_offset_y": 1.0,
+        "intuition_range": 12.0,
+        "intuition_track_range": 20.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "home",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true,
+        "return_to_home": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room",
+      "card": "ignore_dungeon_room_check",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flock",
+      "card": "skip_flock_despawn",
+      "values": {
+        "create_start_hour": 0,
+        "create_end_hour": 24,
+        "min_offset_y": 0.5,
+        "max_offset_y": 3.0,
+        "attack_ain": "Work/AI/Root/Enemy/Enemy_Guay_TurnMoveAndAttack.actionseq.root.ain",
+        "wander_ain": "Work/AI/Root/Enemy/Enemy_Guay_Wander.actionseq.root.ain",
+        "conditions_ref": "Work/BSA/ConditionContainer/None.game__bsa__ConditionContainer.gyml",
+        "disappear_brain_verb": 39,
+        "battle_replacement_verb": 12,
+        "wander_replacement_verb": 18
+      }
+    }
+  ]
+}

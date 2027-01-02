@@ -12,11 +12,12 @@ macro_rules! parts {
 
 pub use ootrr_game::{bfevfl, bfres, byml, catalog, catalog_json, chest_slot, dungeon_text, entrance_swap, entrances, error, files, flags, flags_build, flags_gen, flags_harvest, flags_keyed, flags_map, flags_names, flags_rel, flags_scan, fres, ips, items, json, modpack, msbt, murmur, placement, rng, romfs, rsizetable, sarc, save, tex, zs};
 pub use ootrr_logic::{fill, logic_demo, logic_items, logic_json, logic_synth, logic_val, rule_ast, rules, search, spoiler, tier_chain, world};
-pub use ootrr_cosmetics::{colors, cosmetic, hash_art, hud_icon, music_pack, music_places, sfx, silence, slink, title_logo};
+pub use ootrr_cosmetics::{colors, cosmetic, hash_art, hud_icon, music_pack, music_places, sfx, silence, slink, title_logo, world_map_fog};
 
 pub mod ap;
 pub mod ageless;
 pub mod ainb;
+pub mod autosave;
 pub mod boss_heart;
 pub mod boss_souls;
 pub mod enemy_souls;
@@ -28,6 +29,7 @@ pub mod custom_enemies;
 pub mod debug_names;
 pub mod deku_bridge;
 pub mod difficulty;
+pub mod enemy_health_bars;
 pub mod enemy_rando;
 pub mod enhanced_camera;
 pub mod flair;
@@ -86,6 +88,8 @@ pub mod new_year;
 pub mod nocturne_gate;
 pub mod prelude_gate;
 pub mod npc_hints;
+pub mod kaepora;
+pub mod kaepora_pack;
 pub mod now_playing;
 pub mod rainbow_bridge;
 pub mod open_world;

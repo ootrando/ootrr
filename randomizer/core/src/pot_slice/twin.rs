@@ -14,8 +14,6 @@
 //!
 //! An item left behind is not lost: the twin is set up like the `_Respawn` pots of the game, which
 //! save nothing when they break, so it is whole again on the next load until the flag is on.
-//! The game's actor checks the flag lazily, so it does not appear on the spot where the item was
-//! just taken. The twin and the pickup check it at once.
 
 pub mod logic;
 pub mod look;

@@ -6,7 +6,7 @@
 
 use super::logic::{self, Member, BOOL, CREATE, DEAD, NAME, STR};
 use crate::ainb::build::{Spec, IDLE, QUERY};
-use crate::ainb::{audit, Ainb};
+use crate::ainb::{audit, Ainb, Input, Plug};
 use crate::error::{Error as E, Res};
 use crate::gerudo_card::{give_queries, multi_node, qpos, queries, rewire, BOOL_IN, OR, TRUE_OUT};
 
@@ -158,7 +158,25 @@ fn join(a: &mut Ainb, s: &Steered) -> Res<()> {
         }
         give_queries(a, *i, &want)?;
     }
-    logic::reveal(a, twin, &s.member)
+    logic::reveal(a, twin, &s.member)?;
+    gate_orig(a, of, s)
+}
+
+fn gate_orig(a: &mut Ainb, of: usize, s: &Steered) -> Res<()> {
+    let bad = |what: &str| E::Msg(format!("gold twins: the graph node {} {what}, the game files differ", s.of));
+    let g: usize = a.find_in(of, BOOL, CREATE).ok_or_else(|| bad("lacks an input"))?;
+    let x: Input = a.input(BOOL, g).ok_or_else(|| bad("lacks an input"))?;
+    if x.src < 0 && x.val.iter().all(|b| *b == 0) {
+        return Err(bad("is never created"));
+    }
+    let extra: Option<(usize, u16)> = (x.src >= 0).then_some((x.src as usize, x.plug as u16));
+    let gate: usize = logic::vanilla_gate(a, &s.member.flag, &format!("{} {} gate", super::SEED, s.of), extra)?;
+    if extra.is_none() {
+        a.params[of].add_plug(0, 0, Plug { a: x.src as u32, b: x.name, extra: Vec::new() })?;
+        let at: usize = g * BOOL_IN + 8;
+        a.ins[BOOL][at..at + 4].copy_from_slice(&0u32.to_le_bytes());
+    }
+    rewire(a, of, g, x.src, x.name, gate, TRUE_OUT)
 }
 
 pub fn build(graph: &[u8], twins: &[Steered]) -> Res<Vec<u8>> {
@@ -230,11 +248,19 @@ mod tests {
                 let (old, new): (usize, usize) = (at(&b, &t.of), at(&b, &t.member.id));
                 assert_eq!(old, at(&a, &t.of));
                 assert_eq!(b.el_name(new), a.el_name(old));
+                let held = |g: &Ainb, i: usize, n: &str| -> (i16, i16, u32, Vec<u8>) {
+                    let x: Input = g.input(BOOL, g.find_in(i, BOOL, n).unwrap()).unwrap();
+                    (x.src, x.plug, x.flags, x.val)
+                };
                 for n in INPUTS {
-                    let (x, z) = (b.input(BOOL, b.find_in(old, BOOL, n).unwrap()).unwrap(), b.input(BOOL, b.find_in(new, BOOL, n).unwrap()).unwrap());
-                    assert_eq!((x.src, x.plug, x.flags, x.val), (z.src, z.plug, z.flags, z.val), "{} {n}", t.of);
+                    assert_eq!(held(&b, new, n), held(&a, old, n), "{} {n}", t.of);
                 }
-                // What read the rock before reads an OR of the rock and its twin now.
+                for n in &INPUTS[1..] {
+                    assert_eq!(held(&b, old, n), held(&a, old, n), "{} {n}", t.of);
+                }
+                let from: (i16, i16, u32, Vec<u8>) = held(&a, old, CREATE);
+                let extra: Option<(u16, u16)> = (from.0 >= 0).then_some((from.0 as u16, from.1 as u16));
+                assert_eq!(logic::gated_orig(&b, &t.of), Some((t.member.flag.clone(), extra)), "{}", t.of);
                 for (i, g, outs) in readers(&a, old) {
                     let (was, now): (Vec<(usize, u16)>, Vec<(usize, u16)>) = (sources(&a, g), sources(&b, g));
                     assert_eq!(was.len(), now.len());

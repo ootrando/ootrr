@@ -1,0 +1,54 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Stalchild",
+  "base": "Enemy_Stalchild",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_sight": true,
+        "use_intuition": true,
+        "force_system_range": true,
+        "discover_angle": 180.0,
+        "vert_close_min": -10.0,
+        "vert_min": -20.0,
+        "intuition_range": 8.0,
+        "intuition_track_range": 12.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "home",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "daytime",
+      "card": "stay_awake_daytime",
+      "values": {
+        "create_start_hour": 0,
+        "create_end_hour": 24,
+        "ignore_time_range": true,
+        "disappear_verb": 96,
+        "replacement_verb": 40,
+        "result_policy": 2,
+        "forbid_diving": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_DarkLink",
+  "base": "Enemy_MiddleBoss_DarkLink",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "system_range_perception",
+      "values": {
+        "force_system_range": true,
+        "system_range": 30.0,
+        "use_sight": false,
+        "sight_range": 30.0,
+        "sight_angle": 45.0,
+        "check_target_by_system": true
+      }
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/SlingshotBullet",
+      "to": 0.0
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Boomerang",
+      "to": 0.0
+    }
+  ]
+}

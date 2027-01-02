@@ -1,0 +1,96 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Tektite_Red",
+  "base": "Enemy_Tektite_Red",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "crouch_feint",
+      "card": "feint",
+      "values": {
+        "command": "PreparatoryOperation01",
+        "variation": "Feint",
+        "chance": 44,
+        "at": 18,
+        "hold": 28,
+        "hold_long": 52,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "quake_slam",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "Walk",
+        "variation": "QuakeSlam",
+        "chance": 30,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "ShockWave",
+        "bone": "Skl_Root",
+        "hop_step": "Run",
+        "hop_tune": ["JumpHight=3.2", "Speed=1"],
+        "fire_at": 56,
+        "speed": 12.0,
+        "damage": 2,
+        "recovery": 60,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_pounce",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk",
+        "variation": "Double",
+        "chance": 30,
+        "steps": ["Walk", "Walk"],
+        "gap": 6,
+        "recovery": 45,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "high_leap_combo",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Walk",
+        "variation": "HighLeap",
+        "chance": 45,
+        "steps": ["Walk", "Run"],
+        "gap": 6,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "approach_double_hop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Run",
+        "variation": "DoubleHop",
+        "chance": 40,
+        "steps": ["Run", "Run"],
+        "gap": 6,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

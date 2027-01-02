@@ -103,15 +103,15 @@ function setFov(deg) {
 }
 if ($("fov")) $("fov").addEventListener("change", e => setFov(e.target.value));
 function frame() {
-  const w = gl.canvas.width, h = gl.canvas.height;
-  if (S.mode === "2d") {
+  const w = gl.canvas.width, h = gl.canvas.height, pov = window.OwlFlights ? window.OwlFlights.view() : null;
+  if (S.mode === "2d" && !pov) {
     const e = [S.t[0], S.t[1] + 500, S.t[2]], f = [0, -1, 0], r = [cos(S.yaw), 0, -sin(S.yaw)], u = [-sin(S.yaw), 0, -cos(S.yaw)];
     const oh = Math.max(0.5, S.d * Math.tan(FOV / 2)), ow = oh * w / h, near = -4000, far = 6000, sz = 2 / (far - near);
     return { ortho: true, e, f, r, u, w, h, ow, oh, k: 1 / oh, ax: 1 / ow, near, far,
       m: new Float32Array([r[0] / ow, u[0] / oh, f[0] * sz, 0, r[1] / ow, u[1] / oh, f[1] * sz, 0, r[2] / ow, u[2] / oh, f[2] * sz, 0, 0, 0, -(far + near) / (far - near), 1]) };
   }
-  const e = eye(), f = fwd(), r = rightv(), u = upv();
-  const k = 1 / Math.tan(FOV / 2), near = S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
+  const { e, f, r, u } = pov || { e: eye(), f: fwd(), r: rightv(), u: upv() };
+  const k = 1 / Math.tan((pov ? pov.fov : FOV) / 2), near = pov || S.mode === "fly" ? 0.1 : Math.max(0.1, S.d * 0.01), far = 12000;
   return { ortho: false, e, f, r, u, w, h, k, ax: k * h / w, near, far,
     m: new Float32Array([r[0] * k * h / w, u[0] * k, f[0] * (far + near) / (far - near), f[0], r[1] * k * h / w, u[1] * k, f[1] * (far + near) / (far - near), f[1],
       r[2] * k * h / w, u[2] * k, f[2] * (far + near) / (far - near), f[2], 0, 0, -2 * far * near / (far - near), 0]) };
@@ -300,8 +300,10 @@ function draw() {
     gl.uniform1f(G.alpha, mainAlpha); gl.drawArrays(shape, 0, set.n);
     if (mainAlpha < 0.999) { gl.depthMask(true); gl.disable(gl.BLEND); }
   }
+  if (window.OwlFlights) window.OwlFlights.drawLines(F);
   gl.bindVertexArray(null);
   labels(F);
+  if (window.OwlFlights) window.OwlFlights.drawMarks(F, l2);
   drawMinimap(F);
   return drawn;
 }
@@ -1049,11 +1051,12 @@ function updateMapBtn() {
 }
 function listMaps() {
   updateMapBtn();
+  const hnMap = m => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
   const q = $("mapq").value.toLowerCase().split(/\s+/).filter(Boolean), now = S.map ? S.map.name : S.wait;
   const showDream = !!($("map-dream") && $("map-dream").checked) || q.length > 0;
   const rows = S.maps.filter(m => {
     if (!showDream && isDreamMap(m) && m.name !== now) return false;
-    return q.every(w => (m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
+    return q.every(w => (hnMap(m.name) + " " + m.name + " " + m.area + " " + m.age).toLowerCase().includes(w));
   });
   const groups = new Map();
   for (const m of rows) {
@@ -1069,8 +1072,8 @@ function listMaps() {
       const m = list[0];
       const lbl = mapVariantLabel(m.name);
       const tag = (lbl || m.age) + (m.mods.length ? " *" : "");
-      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `the same files as ${m.variant}` : m.area },
-        el("span", { className: "map-name", textContent: m.name }),
+      const d = el("div", { className: "map-row" + (m.name === now ? " on" : ""), title: m.variant ? `${m.name} (same files as ${m.variant})` : `${m.name} (${m.area})` },
+        el("span", { className: "map-name", textContent: hnMap(m.name) }),
         tag ? el("span", { className: "map-vars" }, el("span", { className: "map-var" + (m.name === now ? " on" : ""), textContent: tag })) : "");
       d.addEventListener("click", () => openMap(m.name));
       items.push(d);
@@ -1086,7 +1089,7 @@ function listMaps() {
         return b;
       }));
       const d = el("div", { className: "map-row" + (hasNow ? " on" : ""), title: list[0].area || base },
-        el("span", { className: "map-name", textContent: base }),
+        el("span", { className: "map-name", textContent: hnMap(base) }),
         vars);
       d.addEventListener("click", () => {
         const cur = list.find(m => m.name === now);
@@ -1101,15 +1104,18 @@ function listMaps() {
   if (on) $("maps").scrollTop = on.offsetTop - $("maps").offsetTop - 60;
 }
 function status() {
-  if (!S.map) { $("status").textContent = S.wait ? `loading ${S.wait}...` : "pick a map"; return; }
+  const hnMap = m => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(m)) || m;
+  if (!S.map) { $("status").textContent = S.wait ? `loading ${hnMap(S.wait)}...` : "pick a map"; return; }
   const total = S.map.tiles.length, e = eye();
-  $("status").textContent = `${S.map.name}: ${S.loaded < total ? `loading ${S.loaded} of ${total}, ` : ""}${S.tiles.reduce((n, t) => n + t.tris, 0).toLocaleString("en")} triangles` +
+  $("status").textContent = `${hnMap(S.map.name)}: ${S.loaded < total ? `loading ${S.loaded} of ${total}, ` : ""}${S.tiles.reduce((n, t) => n + t.tris, 0).toLocaleString("en")} triangles` +
     `${S.loadMs ? `, loaded in ${(S.loadMs / 1000).toFixed(1)} s` : ""} | ${S.shown.length} actors | camera ${e.map(v => v.toFixed(2)).join(", ")}`;
 }
 
 function hashText() {
   const n = v => +v.toFixed(3), p = new URLSearchParams();
   if (S.map) p.set("map", S.map.name);
+  const flight = window.OwlFlights ? window.OwlFlights.hashId() : "";
+  if (flight) p.set("flight", flight);
   p.set("cam", [S.mode, ...S.t.map(n), n(S.d), n(S.yaw), n(S.pitch)].join(","));
   p.set("show", Object.keys(TAGS).filter(k => k !== "base" && !FIXED.has(k) && S.on[k]).join(","));
   p.set("kinds", KINDS.filter(k => S.on[kindTag(k.id)]).map(k => k.id).join(","));
@@ -1166,7 +1172,8 @@ function readHash() {
 }
 function applyMapHash() {
   const h = readHash(); showFilters(); rebuild(); showMods();
-  if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
+  if (S.maps.length && window.OwlFlights && window.OwlFlights.wants()) window.OwlFlights.applyHash(h);
+  else if (h.map && S.maps.length && (!S.map || h.map !== S.map.name)) openMap(h.map, h.view);
   else { if (h.view) { Object.assign(S, h.view); modeShow(); cutShow(); touch(); } if (S.sel >= 0) select(S.sel); }
 }
 $("label").append(...Object.entries(LABELS).map(([value, text]) => el("option", { value, textContent: "Names: " + text })));
@@ -1390,13 +1397,15 @@ function select(i) {
   const hx = window.MapQuery && window.MapQuery.hashToHex ? window.MapQuery.hashToHex(r.h) : "";
   const logicName = names[0] || r.check || "";
   if (logicName && typeof lwSelect === "function") lwSelect({ kind: "location", id: logicName, label: logicName });
-  const dropSummary = [r.drop ? `Drop__DropActor: ${r.drop}` : "", r.dtab ? `Drop__DropTable: ${r.dtab}` : "", r.dsub ? `Substitute: ${r.dsub}` : "", r.dchk ? `CheckActor: ${r.dchk}` : ""].filter(Boolean).join("\n");
+  const hnAct = x => locNameOf(x) || (typeof window !== "undefined" && window.HumanNames && window.HumanNames.actorFallback(x)) || x;
+  const hnFld = x => (typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(x)) || x;
+  const dropSummary = [r.drop ? `Drop actor: ${hnAct(r.drop)} (${r.drop})` : "", r.dtab ? `Drop table: ${hnFld(r.dtab)} (${r.dtab})` : "", r.dsub ? `Substitute: ${hnAct(r.dsub)}` : "", r.dchk ? `Check actor: ${hnAct(r.dchk)}` : ""].filter(Boolean).join("\n");
   card(title, [["game's name", title !== r.n ? r.n : ""], ["RomFS name", loc && loc !== title ? loc : ""], ["Banc name", r.bn || ""], ["Instance name", r.in || ""],
     ["hash", r.h ? (hx ? `${r.h} (${hx})` : r.h) : "none in the file"], ["position", two(r.p) + (r.nopos ? " (none in the file)" : "")], ["base drop", dropSummary], ["category", rowTags(r).filter(t => !isData(t)).map(tagLabel).join("; ")],
     ["named by the data", (r.dn || []).map(d => { const s = src[d]; return `${s.f}: ${s.n}${s.o && s.o !== s.n ? " / " + s.o : ""}${s.v ? " (vanilla: " + s.v + ")" : ""} [${s.k}]${s.t ? " - " + s.t : ""}${s.u ? " - the data has no logic location for it" : ""}`; }).join("\n")],
     ["data filters", (r.nf || []).map(dlab).join("\n")],
     ["mod", r.m !== undefined ? S.mods[r.m].name : "none (the game's own)"], ["what it does", r.s ? r.s.join(", ") : ""],
-    ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? r.was.n : ""], ["changed", (r.keys || []).join(", ")],
+    ["was at", r.was && r.s.includes("moved") ? two(r.was.p) : ""], ["was named", r.was && r.was.n !== r.n ? hnAct(r.was.n) + ` (${r.was.n})` : ""], ["changed", (r.keys || []).map(hnFld).join(", ")],
     ["gate", rowTags(r).includes("gate") ? r.gatename : ""], ["check", r.check], ["file", r.f], ["turn", r.r ? r.r.join(", ") : ""], ["size", enemyBox(r) ? enemyBox(r)[1].map((v, i) => (v - enemyBox(r)[0][i]).toFixed(2)).join(" by ") : ""]], r.p, needsOf(r));
   if (S.stack.list.length > 1 && S.stack.list.includes(i)) {
     S.stack.idx = S.stack.list.indexOf(i);
@@ -1417,7 +1426,8 @@ function select(i) {
     for (const gi of r.groups || []) {
       const g = S.map && S.map.groups && S.map.groups[gi];
       if (!g || g.k !== "ai") continue;
-      nav.append(mkNav("Graph: " + (g.n || "AiGroup"), dt.hrefGraph ? dt.hrefGraph("", { map: S.map.area, actorHash: r.h }) : "#", () => dt.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }), "Open AiGroup in Graph (Ctrl+click for new tab)"));
+      const gLbl = g.n ? ((typeof window !== "undefined" && window.HumanNames && window.HumanNames.field(g.n.replace(/\.logic\.module$/, ""))) || g.n) : "AiGroup";
+      nav.append(mkNav("Graph: " + gLbl, dt.hrefGraph ? dt.hrefGraph("", { map: S.map.area, actorHash: r.h }) : "#", () => dt.openGraph("", { hash: g.h, logic: g.n, map: S.map.area, actorHash: r.h }), "Open AiGroup in Graph (Ctrl+click for new tab)"));
     }
     if (r.n) {
       nav.append(mkNav(isEnemy(r.n) ? "Graph: Enemy Pack / AI" : "Graph: Actor Pack", dt.hrefGraphKind ? dt.hrefGraphKind(r.n) : "#", () => dt.openGraphKind(r.n), "Open Actor Pack in Graph (Ctrl+click for new tab)"));

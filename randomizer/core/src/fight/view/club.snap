@@ -1,28 +1,36 @@
 fight "Fight" start Start->n5
-  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields:
-  n6 [action] "Stand still" (ExecuteBSASetActionVerb) rm exits: done->end fields:
-  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields:
-  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n0, no->n8 fields: angle=57238.4837°
+  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=112 NT, TargetSlot=0 NT, NotUseMoveControlSequence=false NT, UseNavMeshCharacterAvoidance=false NT, UsePathfinding=false NT, UsePerceptionAvoidance=false NT, DesiredDistanceFromTarget=-1 NT, ActionVerbVariation="" NT, AttackPos=[
+  999999,
+  999999,
+  999999
+] NT RO, DesiredVelocity=[
+  999999,
+  999999,
+  999999
+] NT RO, TargetPos=null NT RO
+  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->end fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=73 NT, ActionVerbVariation="" NT
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n0, no->n8 fields: angle=57238.4837°, KeepTimeInOutMax=0 NT, KeepTimeInOutMin=0 NT, KeepTimeOutInMax=0 NT, KeepTimeOutInMin=0 NT, NoChangeWhenChildIsBusy=true NT, SelectChildOnEnterOnly=false NT, AntiChatteringRatioIn2Out=0.05 NT, AntiChatteringRatioOut2In=0.05 NT, WeaponRangeCalcMethod=0 NT, WeaponRangeType=1 NT, ConsiderWeaponRange=false NT, Distance=null NT RO
+  n6 [action] "Stand still" (ExecuteBSASetActionVerb) exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=2 NT, ActionVerb=40 NT, ActionVerbVariation="" NT
   folded "ExecuteBlackboardSetF32" x1 NO NAME
   folded "QueryCalcTargetAngleSubs" x1 NO NAME
   folded "One after another" x1
   folded "At the same time" x1
 swing "Swing the club" start The swing begins->pickL
-  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields:
-  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, c->turn, d->follow, done->afterL fields:
-  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT
-  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields:
-  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields:
-  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
-  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT
-  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
-  follow [modifier] "Shockwave follows his facing" (ExecuteBlackboardSetVec3fToBlackBoard) rm exits:  fields:
-  turn [modifier] "Turn while doing this" (BoolSelector) rm exits:  fields: from=21frames NT, to=48frames NT, speed=114.5916°/s NT, lerp=0.15 NT
-  folded "Guard: Link is down" x4
-  folded "Guard: the game forbids attacking" x2
-  folded "Hit box of the club" x5
-  folded "Swing again and again" x3
-  folded "Set-up of the swing" x7
+  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields: NoChangeWhenChildIsBusy=false NT, SelectChildOnEnterOnly=false NT, F32=null NT RO, F32Base=null NT
+  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, c->turn, d->follow, done->afterL fields: EndPolicy=0 NT, ResultPolicy=0 NT
+  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT, BusyUntilFinish=true NT, IsIgnoreSameCommand=false NT
+  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields: CalculateTiming=0 NT, ChildFrameSync=false NT, InputValue=false NT, IsNoSelectWhenChildBusy=false NT, Input=null NT RO
+  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields: EndPolicy=0 NT, ResultPolicy=1 NT
+  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields: CalculateTiming=0 NT, ChildFrameSync=false NT, InputValue=false NT, IsNoSelectWhenChildBusy=false NT, Input=null NT RO
+  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT, ResultBeforeFinish=0 NT, ResultOnFinish=2 NT
+  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT, BusyUntilFinish=false NT, IsIgnoreSameCommand=false NT
+  follow [modifier] "Shockwave follows facing" (ExecuteBlackboardSetVec3fToBlackBoard) rm exits:  fields:
+  turn [modifier] "Turn while doing this" (BoolSelector) rm exits:  fields: from=21frames NT, to=48frames NT, speed=114.5916°/s, lerp=0.15 NT
+  folded "Guard: Link is downed" x4
+  folded "Guard: attack forbidden" x2
+  folded "Club hitbox" x5
+  folded "Repeat swing" x3
+  folded "Swing setup" x7
   folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
   folded "QueryBSAGetActionVerbArgs" x1 NO NAME
   folded "QueryIsTargetHaveActionVerbAttribute" x1 NO NAME
@@ -33,13 +41,19 @@ swing "Swing the club" start The swing begins->pickL
   folded "QueryShooterHasAnySleepShootable" x1 NO NAME
   folded "QueryTargetGetTargetInfoActor" x1 NO NAME
 In the fight: “Is Link in front?”, angle set to any direction.
-In the fight: “Is Link in front?”, count his weapon's reach set to off.
-In the swing: added the card “Shockwave follows his facing”.
-In the swing: the shockwave's direction now comes from the new card “Shockwave follows his facing”.
+In the fight: “Is Link in front?”, include weapon reach set to off.
+In the fight: took “Stand still” out of its row.
+In the swing: added the card “Shockwave follows facing”.
+In the swing: the shockwave's direction now comes from the new card “Shockwave follows facing”.
 In the swing: the shockwave's direction, only once set to off.
 In the swing: the repeat of the swing set to off.
 In the swing: “Pick the swing” is now always the middle swing.
 In the swing: added the card “Turn while doing this”.
 In the swing: “At the same time” gets one more exit, to the new card “Turn while doing this”.
-In the swing: “At the same time” gets one more exit, to the new card “Shockwave follows his facing”.
-Notices Link: sees to each side set to 360° (was 90°).
+In the swing: “At the same time” gets one more exit, to the new card “Shockwave follows facing”.
+Applies behavior card “Shockwave Vertical Hitbox”.
+Notices Link: sight angle set to 180° (was 90°).
+Notices Link: sight distance set to 25 m (was 28 m).
+Loses Link: lose-sight distance set to 25 m (was 28.5 m).
+File PerceptionReceiverParam: SightParam/TrackAngle set to 180.
+File EnemyCommonParam: IsReturnToHomePosition set to off.

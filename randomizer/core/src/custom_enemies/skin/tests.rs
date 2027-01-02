@@ -386,7 +386,7 @@ fn feat_the_files_the_step_reads_join_the_list_for_a_package_build_only_for_entr
 fn custom_built(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) {
     let all: Vec<&'static str> = customs();
     let found: Vec<Vec<&'static str>> = FAMILIES.iter().map(|f| all.iter().copied().filter(|c| (f.base_of)(c).is_some()).collect()).collect();
-    write_placed(rf, pk, rst, &Placed { found }, true).unwrap();
+    write_placed(rf, pk, rst, &Placed { found }, &crate::difficulty::Opts { encounters: true, ..Default::default() }).unwrap();
     likelike_storage::write(rf, pk, rst).unwrap();
 }
 

@@ -1,0 +1,68 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_PoeFire",
+  "base": "Enemy_Poe_Hyrule",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "discover_range": 45.0,
+        "vert_close_min": -30.0,
+        "vert_min": -30.0,
+        "intuition_range": 8.0,
+        "intuition_track_range": 8.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room",
+      "card": "ignore_dungeon_room_check",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "stay",
+      "card": "poe_stay_in_fight",
+      "values": {
+        "sense_type": 0,
+        "track_target": false,
+        "not_found_verb": 12,
+        "wait_system_check_verbs": "",
+        "strip_land_verbs": "16,39",
+        "land_graph": "",
+        "return_event_from_verb": -1,
+        "return_event_to_verb": 12
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "visible",
+      "card": "poe_visible_no_despawn",
+      "values": {
+        "is_sleep": false,
+        "is_appear": true,
+        "replace_as_cmds": "Sleep",
+        "strip_action_nodes": "OneShotGenericDeleteThisActor,OneShotEquipmentUserRemoveDynamicEquipment",
+        "redirect_walk_backwards": false,
+        "guard_calc_ext": "2299885945",
+        "strip_target_sublayer": true
+      }
+    }
+  ]
+}

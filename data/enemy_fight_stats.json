@@ -1,0 +1,1536 @@
+{
+  "format": 1,
+  "_about": "Plain-English names for engine AI classes and global ActionVerbs (vanilla parameter ranges are computed live from RomFS).",
+  "classes": {
+    "ActorCommon.SetActionByActionVerbContainerSelectorCommon.module": [
+      "Run action by verb",
+      "Dispatches an action from the enemy's action container"
+    ],
+    "Bokoblin.action.interruptdie.module": [
+      "Death reaction",
+      "Standard knockback and death sequence"
+    ],
+    "Bokoblin.brain.returntohomeposition.module": [
+      "Return home",
+      "Walks or resets back to the spawn position"
+    ],
+    "Bokoblin.brain.wait.module": [
+      "Idle / wait brain",
+      "Standard waiting behavior until Link is spotted"
+    ],
+    "BongoBongo.CctSetAjustForwardSpeed.module": [
+      "Adjust forward speed",
+      "Smoothly adjusts forward movement speed"
+    ],
+    "BoolSelector": [
+      "Check condition",
+      "Branches on a true/false check"
+    ],
+    "Common.ExecuteAnimeDrivenASPlay.module": [
+      "Play root-motion animation",
+      "Plays an animation that drives the enemy's movement"
+    ],
+    "EnemyCommmon.PerceptionTargetSearchAndSet.module": [
+      "Search for Link",
+      "Scans sight and hearing to acquire Link as target"
+    ],
+    "EnemyCommon.Brain.EventAIAndHidden.module": [
+      "Cutscene / hidden pause",
+      "Pauses AI during cutscenes or while hidden"
+    ],
+    "EnemyCommon.ResetTargetsAndTracked.module": [
+      "Reset target memory",
+      "Clears tracked targets and perception memory"
+    ],
+    "EnemyCommon.SelectIdleBrainVerb.module": [
+      "Choose idle behavior",
+      "Picks what to do while waiting (idle, patrol, sleep)"
+    ],
+    "EnemyCommon.SelectorCheckDungeonRoom.module": [
+      "In same dungeon room?",
+      "Checks whether Link is still in the enemy's dungeon room"
+    ],
+    "EnemyCommon.brain.inaccessibletotarget.module": [
+      "Target unreachable",
+      "Handles when Link cannot be reached"
+    ],
+    "EnemyCommon.brain.setIsReturnedHome.module": [
+      "Mark returned home",
+      "Records that the enemy is back at its spawn point"
+    ],
+    "EnemyCommon.brain.waitbeforeforcebattle.module": [
+      "Wait for battle start",
+      "Waits until forced into combat"
+    ],
+    "ExecuteASPlay": [
+      "Play animation",
+      "Plays an animation clip until it finishes"
+    ],
+    "ExecuteASSetDirectionAngleToTarget": [
+      "Aim animation at Link",
+      "Rotates the animation's aim angle toward Link"
+    ],
+    "ExecuteActorChangeScale": [
+      "Change size",
+      "Smoothly scales the enemy's size"
+    ],
+    "ExecuteAnimeDrivenMoveSetEnableTemp": [
+      "Enable root-motion",
+      "Lets the animation move the enemy's body"
+    ],
+    "ExecuteBlackboardSetBool": [
+      "Set blackboard flag",
+      "Writes a true/false flag to the enemy's blackboard"
+    ],
+    "ExecuteBlackboardSetF32": [
+      "Set blackboard number",
+      "Writes a decimal number to the enemy's blackboard"
+    ],
+    "ExecuteBlackboardSetS32": [
+      "Set blackboard integer",
+      "Writes a whole number to the enemy's blackboard"
+    ],
+    "ExecuteBlackboardSetString": [
+      "Set blackboard text",
+      "Writes text to the enemy's blackboard"
+    ],
+    "ExecuteBlackboardSetVec3fToBlackBoard": [
+      "Set blackboard vector",
+      "Stores a 3D position or direction on the blackboard"
+    ],
+    "ExecuteChangeCharaconLayerHitMaskEntity": [
+      "Set collision layers",
+      "Temporarily changes what the enemy collides with"
+    ],
+    "ExecuteCurveCounter": [
+      "Curve timer",
+      "Advances a timer along a curve"
+    ],
+    "ExecuteDeathSignalDeathProcedure": [
+      "Trigger death sequence",
+      "Starts the enemy's death effects, drops, and cleanup"
+    ],
+    "ExecuteGenericBoolForceResult": [
+      "Force result from flag",
+      "Returns success or failure based on a flag"
+    ],
+    "ExecuteGenericCounterAnytimeRset": [
+      "Resettable timer",
+      "Counts frames and can reset at any time"
+    ],
+    "ExecuteGenericDummyAction": [
+      "Do nothing",
+      "Holds the step without running an action"
+    ],
+    "ExecuteGenericSetResultBusy": [
+      "Keep running",
+      "Stays busy until interrupted or finished elsewhere"
+    ],
+    "ExecuteGenericSetResultFailure": [
+      "Finish (fail)",
+      "Ends this step as failed"
+    ],
+    "ExecuteGenericSetResultNone": [
+      "Clear result",
+      "Ends this step with no result"
+    ],
+    "ExecuteGenericSetResultSuccess": [
+      "Finish (success)",
+      "Ends this step as succeeded"
+    ],
+    "ExecuteInvincible": [
+      "Invincible",
+      "Makes the enemy immune to damage while active"
+    ],
+    "ExecuteJumpToTarget": [
+      "Jump toward target",
+      "Leaps in an arc toward the target"
+    ],
+    "ExecuteLogicSetBool": [
+      "Set room logic flag",
+      "Outputs a true/false signal to the room's logic graph"
+    ],
+    "ExecutePhiveControllerSetFreezeEnterOnLeaveOff": [
+      "Freeze physics while active",
+      "Freezes physics on enter and unfreezes on leave"
+    ],
+    "ExecutePhysicsCctReduceVelocityByMovementParam": [
+      "Slow down (friction)",
+      "Decelerates using the enemy's movement friction"
+    ],
+    "ExecutePhysicsCctReduceVelocityByPlug": [
+      "Slow down",
+      "Decelerates by a configured damping rate"
+    ],
+    "ExecutePhysicsCctSetForwardSpeedAndForwardSideVerticalSpeedRate": [
+      "Move with speed scaling",
+      "Moves forward with forward, side, and vertical speed multipliers"
+    ],
+    "ExecutePhysicsCctSetForwardSpeedMps": [
+      "Move forward",
+      "Moves forward at a set speed (m/s)"
+    ],
+    "ExecutePhysicsChangeRigidBodyEnableLayerMaskByLayerHitMaskSensor": [
+      "Toggle hitbox layers",
+      "Enables or disables rigid-body sensor collision layers"
+    ],
+    "ExecuteRidableChangeEnableMessageToRider": [
+      "Toggle rider messages",
+      "Enables or disables messages to a riding actor"
+    ],
+    "ExecuteSensorHitSetupAttack": [
+      "Enable attack hitbox",
+      "Activates the enemy's attack hitbox"
+    ],
+    "ExecuteSetASRate": [
+      "Set animation speed",
+      "Changes playback speed of the current animation"
+    ],
+    "ExecuteSweepOutHoldNoHitAndLeaveSweepOut": [
+      "Hold despawn protection",
+      "Prevents hit detection while despawning"
+    ],
+    "OneShotASPlay": [
+      "Start animation",
+      "Starts an animation clip and moves on immediately"
+    ],
+    "OneShotASRemove": [
+      "Stop animation",
+      "Stops and removes an active animation"
+    ],
+    "OneShotAttentionSenderChangeValid": [
+      "Toggle Z-targeting",
+      "Enables or disables Z-target lock-on for this enemy"
+    ],
+    "OneShotBSABrainVerbSetter": [
+      "Switch brain state",
+      "Sets the enemy's high-level brain state (Idle, Fight, etc.)"
+    ],
+    "OneShotBSAChangeForm": [
+      "Change form",
+      "Switches the enemy's stance or form"
+    ],
+    "OneShotBadConditionSetTemporaryNo": [
+      "Block status effects",
+      "Temporarily grants immunity to status conditions"
+    ],
+    "OneShotChemicalRequestUnaffectedByElement": [
+      "Element immunity",
+      "Makes the enemy immune to an element (fire/ice/etc.)"
+    ],
+    "OneShotDisableAnimDriven": [
+      "Disable root-motion",
+      "Stops the animation from moving the enemy's body"
+    ],
+    "OneShotEnemyHandleCreateEffectAndFadeIn": [
+      "Fade in with effect",
+      "Plays spawn effect and fades the enemy in"
+    ],
+    "OneShotGameModelControllerSetVisible": [
+      "Show/hide model",
+      "Toggles whether the enemy's 3D model is visible"
+    ],
+    "OneShotModelBindSetBindActorHolder": [
+      "Bind held actor",
+      "Attaches a held weapon or sub-actor to the model"
+    ],
+    "OneShotNaviHintBeforehandLoadEventRequestRegister": [
+      "Preload Navi hint",
+      "Preloads Navi's Z-target hint text for this enemy"
+    ],
+    "OneShotPhysicsCctChangeMoveState": [
+      "Change movement mode",
+      "Switches movement physics (ground, air, water)"
+    ],
+    "OneShotPhysicsCctChangeWaterEffectiveHeight": [
+      "Set water depth threshold",
+      "Adjusts how deep water must be to affect movement"
+    ],
+    "OneShotPhysicsCctJump": [
+      "Jump",
+      "Launches the enemy into a jump"
+    ],
+    "OneShotPhysicsCctSetAlignedGravity": [
+      "Align to gravity",
+      "Aligns upright orientation with gravity"
+    ],
+    "OneShotPhysicsCctSetContactMassScalePushedActor": [
+      "Set push resistance",
+      "Scales how easily other actors push this enemy"
+    ],
+    "OneShotPhysicsCctSetForwardSpeedMps": [
+      "Set forward speed",
+      "Sets forward movement speed once (m/s)"
+    ],
+    "OneShotPhysicsRigidBodySensorChangeEnableLayerMask": [
+      "Set sensor collision",
+      "Toggles a rigid-body sensor layer once"
+    ],
+    "OneShotPhysicsSetCharacterControllerUpdateRotateType": [
+      "Set turn mode",
+      "Changes how the character controller updates facing rotation"
+    ],
+    "OneShotRequestHealBadCondition": [
+      "Clear status effects",
+      "Clears stun, fire, ice, or other status conditions"
+    ],
+    "OneShotSensorHitToggleTgSensor": [
+      "Toggle hurtbox",
+      "Turns a target/hurtbox sensor on or off"
+    ],
+    "OneShotSweepOutRequestStartNoHit": [
+      "Start despawn (no hit)",
+      "Begins despawning and disables hits"
+    ],
+    "OneShotSweepOutRequestSweepOutAndEnd": [
+      "Finish despawn",
+      "Completes despawn and removes the enemy"
+    ],
+    "OneShotTargetClearSlotInfo": [
+      "Forget target",
+      "Clears the enemy's current target slot"
+    ],
+    "OneshotCustomPerceptionParam": [
+      "Override sight/hearing",
+      "Temporarily swaps perception range or angle"
+    ],
+    "OneshotDoNothing": [
+      "No-op",
+      "Does nothing and continues immediately"
+    ],
+    "OneshotResetPerceptionParam": [
+      "Reset sight/hearing",
+      "Restores default perception parameters"
+    ],
+    "OneshotTrySetF32ToASBlackboard": [
+      "Set animation parameter",
+      "Passes a number to the animation controller"
+    ],
+    "OneshotWarpToTargetPosAndRot": [
+      "Teleport to target",
+      "Instantly moves and rotates to a target position"
+    ],
+    "SelectorActorIsFacingTargetDir": [
+      "Facing target direction?",
+      "Checks if facing the target's direction"
+    ],
+    "SelectorActorIsFacingTargetPos": [
+      "Facing target position?",
+      "Checks if turned toward the target"
+    ],
+    "SelectorBSABrainVerbUpdater": [
+      "Choose brain state",
+      "Switches between Idle, Fight, Search, and other brain modes"
+    ],
+    "SelectorBSACurrentActionSeqStatus": [
+      "Check action status",
+      "Branches on whether the current action is busy, done, or failed"
+    ],
+    "SelectorBoolTrigger": [
+      "On condition trigger",
+      "Fires when a condition switches to true"
+    ],
+    "SelectorGameBalanceAttackPermission": [
+      "Has attack permission?",
+      "Checks if the game lets this enemy attack right now"
+    ],
+    "SelectorGenericBoolForceResult": [
+      "Check flag & override result",
+      "Checks a flag and forces the output result"
+    ],
+    "SelectorGenericForceResult": [
+      "Override result",
+      "Runs a child and forces its result"
+    ],
+    "SelectorGenericForceResultOneToOne": [
+      "Map child result",
+      "Runs a child and remaps its result"
+    ],
+    "SelectorGenericFrameCounter": [
+      "Count frames",
+      "Branches while counting frames"
+    ],
+    "SelectorGenericMultiBool": [
+      "Check multiple conditions",
+      "Branches when all or any inputs are true"
+    ],
+    "SelectorMathLessF32": [
+      "Compare numbers (<)",
+      "Branches if a number is below a threshold"
+    ],
+    "SelectorMathLessOrEqualS32": [
+      "Compare integers (<=)",
+      "Branches if a count is at or below a limit"
+    ],
+    "SelectorStackNode": [
+      "Run stacked states",
+      "Pushes and runs layered sub-states"
+    ],
+    "SelectorTwoRange": [
+      "Check inner/outer range",
+      "Branches on close, middle, or far distance"
+    ],
+    "SetGeneralCounter": [
+      "Set counter",
+      "Sets or resets a named frame counter"
+    ],
+    "type:1": [
+      "Choose by state",
+      "Runs the branch for the active state or mode"
+    ],
+    "type:10": [
+      "Run sub-graph",
+      "Calls a shared child graph"
+    ],
+    "type:4": [
+      "Try branches in order",
+      "Runs branches until one succeeds"
+    ],
+    "type:5": [
+      "Run in sequence",
+      "Runs each child step in order"
+    ],
+    "type:500": [
+      "Switch on value",
+      "Picks a branch by matching a number or state"
+    ],
+    "SetIsAttackMotion": [
+      "Set attack motion flag",
+      "Marks whether the enemy is currently in an attack motion"
+    ],
+    "SelectTektitePerceptionAttack": [
+      "Choose Tektite attack?",
+      "Selects Tektite's attack branch based on perception"
+    ]
+  },
+  "verbs": {
+    "0": [
+      "Do nothing",
+      "No action (clears the current action verb)"
+    ],
+    "1": [
+      "Walk",
+      "Engine action verb #1 (Walk)"
+    ],
+    "2": [
+      "Walk backwards",
+      "Engine action verb #2 (WalkBackwards)"
+    ],
+    "3": [
+      "Strafe",
+      "Engine action verb #3 (Strafe)"
+    ],
+    "4": [
+      "Run",
+      "Engine action verb #4 (Run)"
+    ],
+    "5": [
+      "Hookshot shoot",
+      "Engine action verb #5 (HookshotShoot)"
+    ],
+    "6": [
+      "Use hookshot",
+      "Engine action verb #6 (UseHookshot)"
+    ],
+    "7": [
+      "Fly",
+      "Engine action verb #7 (Fly)"
+    ],
+    "8": [
+      "Side-step",
+      "Dodges sideways around Link"
+    ],
+    "9": [
+      "Back-step",
+      "Hops backward away from Link"
+    ],
+    "10": [
+      "Backflip",
+      "Flips backward to create distance"
+    ],
+    "11": [
+      "Flee",
+      "Retreats away from Link"
+    ],
+    "12": [
+      "Crouch",
+      "Engine action verb #12 (Crouch)"
+    ],
+    "13": [
+      "Jump",
+      "Leaps into the air"
+    ],
+    "14": [
+      "Wall slip",
+      "Engine action verb #14 (WallSlip)"
+    ],
+    "15": [
+      "Wall jump",
+      "Engine action verb #15 (WallJump)"
+    ],
+    "16": [
+      "Jump to ceiling",
+      "Engine action verb #16 (JumpToCeiling)"
+    ],
+    "17": [
+      "Jump off ceiling",
+      "Engine action verb #17 (JumpOffCeiling)"
+    ],
+    "18": [
+      "Water dive",
+      "Engine action verb #18 (WaterDive)"
+    ],
+    "19": [
+      "Air dive",
+      "Engine action verb #19 (AirDive)"
+    ],
+    "20": [
+      "Guide dive",
+      "Engine action verb #20 (GuideDive)"
+    ],
+    "21": [
+      "Turn around",
+      "Spins around to face the opposite direction"
+    ],
+    "22": [
+      "Turn",
+      "Engine action verb #22 (Turn)"
+    ],
+    "23": [
+      "Warp",
+      "Teleports to another spot"
+    ],
+    "24": [
+      "Ride",
+      "Engine action verb #24 (Ride)"
+    ],
+    "25": [
+      "Cliff hold",
+      "Engine action verb #25 (CliffHold)"
+    ],
+    "26": [
+      "Lift drop",
+      "Engine action verb #26 (LiftDrop)"
+    ],
+    "27": [
+      "Ride jump",
+      "Engine action verb #27 (RideJump)"
+    ],
+    "28": [
+      "Get off",
+      "Engine action verb #28 (GetOff)"
+    ],
+    "29": [
+      "Cliff hold jump",
+      "Engine action verb #29 (CliffHoldJump)"
+    ],
+    "30": [
+      "Reaction",
+      "Engine action verb #30 (Reaction)"
+    ],
+    "31": [
+      "Step jump",
+      "Engine action verb #31 (StepJump)"
+    ],
+    "32": [
+      "Land",
+      "Lands on the ground"
+    ],
+    "33": [
+      "Fall",
+      "Falls through the air"
+    ],
+    "34": [
+      "Slipping down",
+      "Engine action verb #34 (SlippingDown)"
+    ],
+    "35": [
+      "Slide",
+      "Engine action verb #35 (Slide)"
+    ],
+    "36": [
+      "Slide land",
+      "Engine action verb #36 (SlideLand)"
+    ],
+    "37": [
+      "Dance",
+      "Engine action verb #37 (Dance)"
+    ],
+    "38": [
+      "Sleep",
+      "Rests or lies dormant until woken"
+    ],
+    "39": [
+      "Eat / swallow",
+      "Eats or swallows Link or an object"
+    ],
+    "40": [
+      "Wait",
+      "Engine action verb #40 (Wait)"
+    ],
+    "41": [
+      "Get angry",
+      "Engine action verb #41 (GetAngry)"
+    ],
+    "42": [
+      "Pre lift",
+      "Engine action verb #42 (PreLift)"
+    ],
+    "43": [
+      "Lift",
+      "Engine action verb #43 (Lift)"
+    ],
+    "44": [
+      "Interrupt restraint ride on player",
+      "Engine action verb #44 (InterruptRestraintRideOnPlayer)"
+    ],
+    "45": [
+      "Interrupt restraint ride on enemy",
+      "Engine action verb #45 (InterruptRestraintRideOnEnemy)"
+    ],
+    "46": [
+      "Throw",
+      "Engine action verb #46 (Throw)"
+    ],
+    "47": [
+      "Interrupt special action01",
+      "Engine action verb #47 (InterruptSpecialAction01)"
+    ],
+    "48": [
+      "Stretch",
+      "Engine action verb #48 (Stretch)"
+    ],
+    "49": [
+      "Put",
+      "Engine action verb #49 (Put)"
+    ],
+    "50": [
+      "Do",
+      "Engine action verb #50 (Do)"
+    ],
+    "51": [
+      "Spot Link",
+      "Reacts to noticing Link"
+    ],
+    "52": [
+      "Fishing",
+      "Engine action verb #52 (Fishing)"
+    ],
+    "53": [
+      "Interrupt terror",
+      "Engine action verb #53 (InterruptTerror)"
+    ],
+    "54": [
+      "Observe",
+      "Engine action verb #54 (Observe)"
+    ],
+    "55": [
+      "Pick up",
+      "Engine action verb #55 (PickUp)"
+    ],
+    "56": [
+      "Put away",
+      "Engine action verb #56 (PutAway)"
+    ],
+    "57": [
+      "Draw weapon",
+      "Draws weapon to enter combat"
+    ],
+    "58": [
+      "Sheathed",
+      "Engine action verb #58 (Sheathed)"
+    ],
+    "59": [
+      "Use bow",
+      "Engine action verb #59 (UseBow)"
+    ],
+    "60": [
+      "Use tool",
+      "Engine action verb #60 (UseTool)"
+    ],
+    "61": [
+      "Use scrub business seed",
+      "Engine action verb #61 (UseScrubBusinessSeed)"
+    ],
+    "62": [
+      "Debug move",
+      "Engine action verb #62 (DebugMove)"
+    ],
+    "63": [
+      "Interrupt guard beam",
+      "Engine action verb #63 (InterruptGuardBeam)"
+    ],
+    "64": [
+      "Fumble / fail",
+      "Plays a failed or blocked action recovery"
+    ],
+    "65": [
+      "Ready stance",
+      "Holds a combat-ready stance facing Link"
+    ],
+    "66": [
+      "Lock on move",
+      "Engine action verb #66 (LockOnMove)"
+    ],
+    "67": [
+      "Charge",
+      "Engine action verb #67 (Charge)"
+    ],
+    "68": [
+      "Clamber",
+      "Engine action verb #68 (Clamber)"
+    ],
+    "69": [
+      "Dash up",
+      "Engine action verb #69 (DashUp)"
+    ],
+    "70": [
+      "Climb",
+      "Engine action verb #70 (Climb)"
+    ],
+    "71": [
+      "Climb ladder",
+      "Engine action verb #71 (ClimbLadder)"
+    ],
+    "72": [
+      "Scan around",
+      "Engine action verb #72 (LookAround)"
+    ],
+    "73": [
+      "Search",
+      "Engine action verb #73 (Search)"
+    ],
+    "74": [
+      "Notice",
+      "Engine action verb #74 (Notice)"
+    ],
+    "75": [
+      "Talk",
+      "Engine action verb #75 (Talk)"
+    ],
+    "76": [
+      "Listen",
+      "Engine action verb #76 (Listen)"
+    ],
+    "77": [
+      "Whistle",
+      "Engine action verb #77 (Whistle)"
+    ],
+    "78": [
+      "Uproar",
+      "Engine action verb #78 (Uproar)"
+    ],
+    "79": [
+      "Waste time",
+      "Engine action verb #79 (WasteTime)"
+    ],
+    "80": [
+      "Taunt",
+      "Taunts or roars at Link"
+    ],
+    "81": [
+      "Interrupt crouch guard",
+      "Engine action verb #81 (InterruptCrouchGuard)"
+    ],
+    "82": [
+      "Animal glide",
+      "Engine action verb #82 (AnimalGlide)"
+    ],
+    "83": [
+      "Cancel observe",
+      "Engine action verb #83 (CancelObserve)"
+    ],
+    "84": [
+      "Swim",
+      "Engine action verb #84 (Swim)"
+    ],
+    "85": [
+      "Stand up",
+      "Rises from a crouched or seated pose"
+    ],
+    "86": [
+      "Break frozen",
+      "Engine action verb #86 (BreakFrozen)"
+    ],
+    "87": [
+      "Ai schedule behavior",
+      "Engine action verb #87 (AIScheduleBehavior)"
+    ],
+    "88": [
+      "Arrive",
+      "Engine action verb #88 (Arrive)"
+    ],
+    "89": [
+      "Cower",
+      "Engine action verb #89 (Cower)"
+    ],
+    "90": [
+      "Get up",
+      "Gets back up after being knocked down"
+    ],
+    "91": [
+      "Jump out",
+      "Engine action verb #91 (JumpOut)"
+    ],
+    "92": [
+      "Hide",
+      "Hides or burrows out of sight"
+    ],
+    "93": [
+      "Dive",
+      "Dives underground or underwater"
+    ],
+    "94": [
+      "Quick dive",
+      "Engine action verb #94 (QuickDive)"
+    ],
+    "95": [
+      "Appear",
+      "Emerges or fades into the fight"
+    ],
+    "96": [
+      "Disappear",
+      "Vanishes or burrows away"
+    ],
+    "97": [
+      "Prepare weapon",
+      "Engine action verb #97 (PrepareWeapon)"
+    ],
+    "98": [
+      "Cower turn",
+      "Engine action verb #98 (CowerTurn)"
+    ],
+    "99": [
+      "Roll",
+      "Rolls across the ground"
+    ],
+    "100": [
+      "Transform",
+      "Engine action verb #100 (Transform)"
+    ],
+    "101": [
+      "Vanish",
+      "Engine action verb #101 (Vanish)"
+    ],
+    "102": [
+      "Summon",
+      "Engine action verb #102 (Summon)"
+    ],
+    "103": [
+      "Parry",
+      "Engine action verb #103 (Parry)"
+    ],
+    "104": [
+      "Stop",
+      "Engine action verb #104 (Stop)"
+    ],
+    "105": [
+      "Open door",
+      "Engine action verb #105 (OpenDoor)"
+    ],
+    "106": [
+      "Take off",
+      "Engine action verb #106 (TakeOff)"
+    ],
+    "107": [
+      "Landing",
+      "Engine action verb #107 (Landing)"
+    ],
+    "108": [
+      "Inhale",
+      "Engine action verb #108 (Inhale)"
+    ],
+    "109": [
+      "Wind-up 1",
+      "Telegraphs or prepares for an attack"
+    ],
+    "110": [
+      "Wind-up 2",
+      "Secondary attack wind-up"
+    ],
+    "111": [
+      "Wind-up 3",
+      "Tertiary attack wind-up"
+    ],
+    "112": [
+      "Attack",
+      "Standard melee attack"
+    ],
+    "113": [
+      "Heavy attack",
+      "Stronger, heavier attack"
+    ],
+    "114": [
+      "Jump attack",
+      "Leaps into an attack"
+    ],
+    "115": [
+      "Ride jump attack",
+      "Engine action verb #115 (RideJumpAttack)"
+    ],
+    "116": [
+      "Rush attack",
+      "Charges forward into an attack"
+    ],
+    "117": [
+      "Spin attack",
+      "Spins to strike around itself"
+    ],
+    "118": [
+      "Counter-attack",
+      "Strikes right after dodging"
+    ],
+    "119": [
+      "Charged attack",
+      "Charges up and unleashes a strike"
+    ],
+    "120": [
+      "Dash attack",
+      "Dashes rapidly into a strike"
+    ],
+    "121": [
+      "Ranged attack",
+      "Fires or throws a ranged attack"
+    ],
+    "122": [
+      "Heavy ranged attack",
+      "Fires a heavy ranged attack"
+    ],
+    "123": [
+      "Interrupt collision avoidance",
+      "Engine action verb #123 (InterruptCollisionAvoidance)"
+    ],
+    "124": [
+      "Thrust attack",
+      "Engine action verb #124 (ThrustAttack)"
+    ],
+    "125": [
+      "Hover basic attack",
+      "Engine action verb #125 (HoverBasicAttack)"
+    ],
+    "126": [
+      "Hover ranged attack",
+      "Engine action verb #126 (HoverRangedAttack)"
+    ],
+    "127": [
+      "Interrupt restraint ride on sword",
+      "Engine action verb #127 (InterruptRestraintRideOnSword)"
+    ],
+    "128": [
+      "Order attack",
+      "Engine action verb #128 (OrderAttack)"
+    ],
+    "129": [
+      "Move attack",
+      "Engine action verb #129 (MoveAttack)"
+    ],
+    "130": [
+      "Disturbance attack",
+      "Engine action verb #130 (DisturbanceAttack)"
+    ],
+    "131": [
+      "Special attack01",
+      "Engine action verb #131 (SpecialAttack01)"
+    ],
+    "132": [
+      "Special attack02",
+      "Engine action verb #132 (SpecialAttack02)"
+    ],
+    "133": [
+      "Special attack03",
+      "Engine action verb #133 (SpecialAttack03)"
+    ],
+    "134": [
+      "Interrupt small hit",
+      "Engine action verb #134 (InterruptSmallHit)"
+    ],
+    "135": [
+      "Interrupt medium hit",
+      "Engine action verb #135 (InterruptMediumHit)"
+    ],
+    "136": [
+      "Interrupt huge hit",
+      "Engine action verb #136 (InterruptHugeHit)"
+    ],
+    "137": [
+      "Interrupt smash",
+      "Engine action verb #137 (InterruptSmash)"
+    ],
+    "138": [
+      "Interrupt stealth hit",
+      "Engine action verb #138 (InterruptStealthHit)"
+    ],
+    "139": [
+      "Interrupt weak point hit",
+      "Engine action verb #139 (InterruptWeakPointHit)"
+    ],
+    "140": [
+      "Interrupt critical hit",
+      "Engine action verb #140 (InterruptCriticalHit)"
+    ],
+    "141": [
+      "Interrupt die",
+      "Engine action verb #141 (InterruptDie)"
+    ],
+    "142": [
+      "Interrupt guard",
+      "Engine action verb #142 (InterruptGuard)"
+    ],
+    "143": [
+      "Interrupt guard and riposte",
+      "Engine action verb #143 (InterruptGuardAndRiposte)"
+    ],
+    "144": [
+      "Interrupt guard break",
+      "Engine action verb #144 (InterruptGuardBreak)"
+    ],
+    "145": [
+      "Interrupt guard just repelled",
+      "Engine action verb #145 (InterruptGuardJustRepelled)"
+    ],
+    "146": [
+      "Interrupt repelled",
+      "Engine action verb #146 (InterruptRepelled)"
+    ],
+    "147": [
+      "Interrupt combust",
+      "Engine action verb #147 (InterruptCombust)"
+    ],
+    "148": [
+      "Interrupt frozen",
+      "Engine action verb #148 (InterruptFrozen)"
+    ],
+    "149": [
+      "Interrupt paralyze",
+      "Engine action verb #149 (InterruptParalyze)"
+    ],
+    "150": [
+      "Interrupt gust",
+      "Engine action verb #150 (InterruptGust)"
+    ],
+    "151": [
+      "Interrupt wet",
+      "Engine action verb #151 (InterruptWet)"
+    ],
+    "152": [
+      "Interrupt light chemical",
+      "Engine action verb #152 (InterruptLightChemical)"
+    ],
+    "153": [
+      "Interrupt fall",
+      "Engine action verb #153 (InterruptFall)"
+    ],
+    "154": [
+      "Interrupt big fall",
+      "Engine action verb #154 (InterruptBigFall)"
+    ],
+    "155": [
+      "Interrupt fall damage",
+      "Engine action verb #155 (InterruptFallDamage)"
+    ],
+    "156": [
+      "Interrupt abyss fall",
+      "Engine action verb #156 (InterruptAbyssFall)"
+    ],
+    "157": [
+      "Interrupt drown",
+      "Engine action verb #157 (InterruptDrown)"
+    ],
+    "158": [
+      "Interrupt struggle",
+      "Engine action verb #158 (InterruptStruggle)"
+    ],
+    "159": [
+      "Interrupt wait for event start",
+      "Engine action verb #159 (InterruptWaitForEventStart)"
+    ],
+    "160": [
+      "Interrupt eaten",
+      "Engine action verb #160 (InterruptEaten)"
+    ],
+    "161": [
+      "Call",
+      "Engine action verb #161 (Call)"
+    ],
+    "162": [
+      "Interrupt thrown",
+      "Engine action verb #162 (InterruptThrown)"
+    ],
+    "163": [
+      "Interrupt thrown to on ground",
+      "Engine action verb #163 (InterruptThrownToOnGround)"
+    ],
+    "164": [
+      "Turn jump",
+      "Engine action verb #164 (TurnJump)"
+    ],
+    "165": [
+      "Interrupt down",
+      "Engine action verb #165 (InterruptDown)"
+    ],
+    "166": [
+      "Interrupt frozen break",
+      "Engine action verb #166 (InterruptFrozenBreak)"
+    ],
+    "167": [
+      "Meander run",
+      "Engine action verb #167 (MeanderRun)"
+    ],
+    "168": [
+      "Water jump",
+      "Engine action verb #168 (WaterJump)"
+    ],
+    "169": [
+      "Dash",
+      "Engine action verb #169 (Dash)"
+    ],
+    "170": [
+      "Follow move",
+      "Engine action verb #170 (FollowMove)"
+    ],
+    "171": [
+      "Prepare popup",
+      "Engine action verb #171 (PreparePopup)"
+    ],
+    "172": [
+      "Left hand attack",
+      "Engine action verb #172 (LeftHandAttack)"
+    ],
+    "173": [
+      "Entrust",
+      "Engine action verb #173 (Entrust)"
+    ],
+    "174": [
+      "Circle move",
+      "Engine action verb #174 (CircleMove)"
+    ],
+    "175": [
+      "Grab push pull",
+      "Engine action verb #175 (GrabPushPull)"
+    ],
+    "176": [
+      "Attach chemical",
+      "Engine action verb #176 (AttachChemical)"
+    ],
+    "177": [
+      "Recover",
+      "Engine action verb #177 (Recover)"
+    ],
+    "178": [
+      "Demoralized",
+      "Engine action verb #178 (Demoralized)"
+    ],
+    "179": [
+      "Pre launch",
+      "Engine action verb #179 (PreLaunch)"
+    ],
+    "180": [
+      "Consecutive attack",
+      "Engine action verb #180 (ConsecutiveAttack)"
+    ],
+    "181": [
+      "Drawn bow",
+      "Engine action verb #181 (DrawnBow)"
+    ],
+    "182": [
+      "Surprise",
+      "Engine action verb #182 (Surprise)"
+    ],
+    "183": [
+      "Struggle",
+      "Engine action verb #183 (Struggle)"
+    ],
+    "184": [
+      "Force dismount",
+      "Engine action verb #184 (ForceDismount)"
+    ],
+    "185": [
+      "Lock on front move",
+      "Engine action verb #185 (LockOnFrontMove)"
+    ],
+    "186": [
+      "Lock on back move",
+      "Engine action verb #186 (LockOnBackMove)"
+    ],
+    "187": [
+      "Fast strafe",
+      "Engine action verb #187 (FastStrafe)"
+    ],
+    "188": [
+      "Quick turn",
+      "Engine action verb #188 (QuickTurn)"
+    ],
+    "189": [
+      "Sit",
+      "Engine action verb #189 (Sit)"
+    ],
+    "190": [
+      "Stand",
+      "Engine action verb #190 (Stand)"
+    ],
+    "191": [
+      "Wake up",
+      "Engine action verb #191 (WakeUp)"
+    ],
+    "192": [
+      "Search up",
+      "Engine action verb #192 (SearchUp)"
+    ],
+    "193": [
+      "Cancel sleep",
+      "Engine action verb #193 (CancelSleep)"
+    ],
+    "194": [
+      "Interrupt fall from ridable",
+      "Engine action verb #194 (InterruptFallFromRidable)"
+    ],
+    "195": [
+      "Interrupt broken armor",
+      "Engine action verb #195 (InterruptBrokenArmor)"
+    ],
+    "196": [
+      "Frozen in ice",
+      "Engine action verb #196 (FrozenInIce)"
+    ],
+    "197": [
+      "Death disappear",
+      "Engine action verb #197 (DeathDisappear)"
+    ],
+    "198": [
+      "Interrupt nayru love guard break",
+      "Engine action verb #198 (InterruptNayruLoveGuardBreak)"
+    ],
+    "199": [
+      "Feel cold",
+      "Engine action verb #199 (FeelCold)"
+    ],
+    "200": [
+      "Chase command ridable",
+      "Engine action verb #200 (ChaseCommandRidable)"
+    ],
+    "201": [
+      "Metamorphose",
+      "Engine action verb #201 (Metamorphose)"
+    ],
+    "202": [
+      "Battle circle move",
+      "Engine action verb #202 (BattleCircleMove)"
+    ],
+    "203": [
+      "Battle run",
+      "Engine action verb #203 (BattleRun)"
+    ],
+    "204": [
+      "Slip",
+      "Slips or loses footing"
+    ],
+    "205": [
+      "Camp wait",
+      "Engine action verb #205 (CampWait)"
+    ],
+    "206": [
+      "Camp eat",
+      "Engine action verb #206 (CampEat)"
+    ],
+    "207": [
+      "Shout",
+      "Engine action verb #207 (Shout)"
+    ],
+    "208": [
+      "Force return home",
+      "Engine action verb #208 (ForceReturnHome)"
+    ],
+    "209": [
+      "Idle",
+      "Engine action verb #209 (Idle)"
+    ],
+    "210": [
+      "Defeat",
+      "Engine action verb #210 (Defeat)"
+    ],
+    "211": [
+      "Awaiting departure",
+      "Engine action verb #211 (AwaitingDeparture)"
+    ],
+    "212": [
+      "End threatend",
+      "Engine action verb #212 (EndThreatend)"
+    ],
+    "213": [
+      "Special attack04",
+      "Engine action verb #213 (SpecialAttack04)"
+    ],
+    "214": [
+      "Special attack prepare",
+      "Engine action verb #214 (SpecialAttackPrepare)"
+    ],
+    "215": [
+      "Tired / recover",
+      "Pauses to catch breath after attacking"
+    ],
+    "216": [
+      "Dislike",
+      "Engine action verb #216 (Dislike)"
+    ],
+    "217": [
+      "Deactive",
+      "Engine action verb #217 (Deactive)"
+    ],
+    "218": [
+      "Land charge",
+      "Engine action verb #218 (LandCharge)"
+    ],
+    "219": [
+      "Interrupt crashed by object",
+      "Engine action verb #219 (InterruptCrashedByObject)"
+    ],
+    "220": [
+      "Show item",
+      "Engine action verb #220 (ShowItem)"
+    ],
+    "221": [
+      "Drop attack",
+      "Drops down from above onto Link"
+    ],
+    "222": [
+      "Interrupt shock",
+      "Engine action verb #222 (InterruptShock)"
+    ],
+    "223": [
+      "Eat carried item",
+      "Engine action verb #223 (EatCarriedItem)"
+    ],
+    "224": [
+      "Interrupt down damage",
+      "Engine action verb #224 (InterruptDownDamage)"
+    ],
+    "225": [
+      "Confuse",
+      "Engine action verb #225 (Confuse)"
+    ],
+    "226": [
+      "Interrupt fed",
+      "Engine action verb #226 (InterruptFed)"
+    ],
+    "227": [
+      "Dislike neck",
+      "Engine action verb #227 (DislikeNeck)"
+    ],
+    "228": [
+      "Look at terror",
+      "Engine action verb #228 (LookAtTerror)"
+    ],
+    "229": [
+      "Strafe2",
+      "Engine action verb #229 (Strafe2)"
+    ],
+    "230": [
+      "Ridden",
+      "Engine action verb #230 (Ridden)"
+    ],
+    "231": [
+      "Damage",
+      "Engine action verb #231 (Damage)"
+    ],
+    "232": [
+      "Return to safe position",
+      "Engine action verb #232 (ReturnToSafePosition)"
+    ],
+    "233": [
+      "Model only lod",
+      "Engine action verb #233 (ModelOnlyLOD)"
+    ],
+    "234": [
+      "Crawl",
+      "Engine action verb #234 (Crawl)"
+    ],
+    "235": [
+      "Play music",
+      "Engine action verb #235 (PlayMusic)"
+    ],
+    "236": [
+      "Interrupt wait for join event",
+      "Engine action verb #236 (InterruptWaitForJoinEvent)"
+    ],
+    "237": [
+      "Hold item",
+      "Engine action verb #237 (HoldItem)"
+    ],
+    "238": [
+      "Use item",
+      "Engine action verb #238 (UseItem)"
+    ],
+    "239": [
+      "Interrupt sleep paralysis",
+      "Engine action verb #239 (InterruptSleepParalysis)"
+    ],
+    "240": [
+      "Interrupt boomerang",
+      "Engine action verb #240 (InterruptBoomerang)"
+    ],
+    "241": [
+      "Interrupt hookshot",
+      "Engine action verb #241 (InterruptHookshot)"
+    ],
+    "242": [
+      "Interrupt hammer",
+      "Engine action verb #242 (InterruptHammer)"
+    ],
+    "243": [
+      "Use din fire",
+      "Engine action verb #243 (UseDinFire)"
+    ],
+    "244": [
+      "Boots change",
+      "Engine action verb #244 (BootsChange)"
+    ],
+    "245": [
+      "Use warp item",
+      "Engine action verb #245 (UseWarpItem)"
+    ],
+    "246": [
+      "Boomerang catch",
+      "Engine action verb #246 (BoomerangCatch)"
+    ],
+    "247": [
+      "Use nayru love",
+      "Engine action verb #247 (UseNayruLove)"
+    ],
+    "248": [
+      "Interrupt nayru love guard",
+      "Engine action verb #248 (InterruptNayruLoveGuard)"
+    ],
+    "249": [
+      "Unstick",
+      "Engine action verb #249 (Unstick)"
+    ],
+    "250": [
+      "Shake neck",
+      "Engine action verb #250 (ShakeNeck)"
+    ],
+    "251": [
+      "Interrupt light arrow",
+      "Engine action verb #251 (InterruptLightArrow)"
+    ],
+    "252": [
+      "Trot",
+      "Engine action verb #252 (Trot)"
+    ],
+    "253": [
+      "Step on",
+      "Engine action verb #253 (StepOn)"
+    ],
+    "254": [
+      "Interrupt attack collide",
+      "Engine action verb #254 (InterruptAttackCollide)"
+    ],
+    "255": [
+      "Release restraint",
+      "Engine action verb #255 (ReleaseRestraint)"
+    ],
+    "256": [
+      "Interrupt guard faile",
+      "Engine action verb #256 (InterruptGuardFaile)"
+    ],
+    "257": [
+      "Move forward",
+      "Engine action verb #257 (MoveForward)"
+    ],
+    "258": [
+      "Use empty bottle",
+      "Engine action verb #258 (UseEmptyBottle)"
+    ],
+    "259": [
+      "Interrupt absorb shoot",
+      "Engine action verb #259 (InterruptAbsorbShoot)"
+    ],
+    "260": [
+      "Fever wait",
+      "Engine action verb #260 (FeverWait)"
+    ],
+    "261": [
+      "Fever turn",
+      "Engine action verb #261 (FeverTurn)"
+    ],
+    "262": [
+      "Rest",
+      "Engine action verb #262 (Rest)"
+    ],
+    "263": [
+      "Interrupt special action02",
+      "Engine action verb #263 (InterruptSpecialAction02)"
+    ],
+    "264": [
+      "Interrupt special action03",
+      "Engine action verb #264 (InterruptSpecialAction03)"
+    ],
+    "265": [
+      "Interrupt ocarina notice",
+      "Engine action verb #265 (InterruptOcarinaNotice)"
+    ],
+    "266": [
+      "Interrupt song of the storm notice inside",
+      "Engine action verb #266 (InterruptSongOfTheStormNoticeInside)"
+    ],
+    "267": [
+      "Interrupt song of the storm notice outside",
+      "Engine action verb #267 (InterruptSongOfTheStormNoticeOutside)"
+    ],
+    "268": [
+      "Interrupt special action04",
+      "Engine action verb #268 (InterruptSpecialAction04)"
+    ],
+    "269": [
+      "Interrupt special action05",
+      "Engine action verb #269 (InterruptSpecialAction05)"
+    ],
+    "270": [
+      "Continuous jump01",
+      "Engine action verb #270 (ContinuousJump01)"
+    ],
+    "271": [
+      "Continuous jump02",
+      "Engine action verb #271 (ContinuousJump02)"
+    ],
+    "272": [
+      "Change lure",
+      "Engine action verb #272 (ChangeLure)"
+    ],
+    "273": [
+      "Move forward start",
+      "Engine action verb #273 (MoveForwardStart)"
+    ],
+    "274": [
+      "Interrupt special action06",
+      "Engine action verb #274 (InterruptSpecialAction06)"
+    ],
+    "275": [
+      "Interrupt special action07",
+      "Engine action verb #275 (InterruptSpecialAction07)"
+    ],
+    "276": [
+      "Interrupt special action08",
+      "Engine action verb #276 (InterruptSpecialAction08)"
+    ],
+    "277": [
+      "Interrupt special action09",
+      "Engine action verb #277 (InterruptSpecialAction09)"
+    ],
+    "278": [
+      "Interrupt special action10",
+      "Engine action verb #278 (InterruptSpecialAction10)"
+    ],
+    "279": [
+      "Interrupt strong gust",
+      "Engine action verb #279 (InterruptStrongGust)"
+    ],
+    "280": [
+      "Interrupt weak gust",
+      "Engine action verb #280 (InterruptWeakGust)"
+    ],
+    "281": [
+      "Interrupt stagger",
+      "Engine action verb #281 (InterruptStagger)"
+    ]
+  }
+}

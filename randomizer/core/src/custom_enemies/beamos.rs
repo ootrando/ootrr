@@ -2,15 +2,13 @@ use std::collections::BTreeMap as BM;
 
 use ootrr_game::bfres::{self, Mat};
 use ootrr_game::tex::repaint;
-use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, retitle, Ainb, Plug};
-use crate::difficulty::backup::{feed, MAT33};
 use crate::byml::{Byml, Node};
 use crate::cow_clone::rows::heap;
-use crate::custom_enemies::leevers::GLOBAL;
 pub use crate::custom_enemies::pack::{actor_file, pack_of};
 use crate::custom_enemies::pack::{self, current, Made};
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::flow_locations::dict_id;
 use crate::modpack::Pack;
 use crate::pickup_pack::rows::{ACTOR_INFO, GAME_ACTOR_INFO};
@@ -52,14 +50,7 @@ const STONE_PETRIFY_RATIO: f32 = 0.90;
 const STONE_DIRT_RATIO: f32 = 0.15;
 const STONE_PETRIFY_COLOR: [f32; 4] = [0.44, 0.45, 0.48, 1.0];
 const STONE_ALBEDO_TINT: [f32; 4] = [0.88, 0.90, 0.94, 1.0];
-const AI_NODE_DAMAGE: usize = 32;
-const AI_NODE_RIGID_BODY: usize = 95;
-const AI_NODE_STATE: usize = 15;
-const AI_NODE_ACTIVE: usize = 3;
-const AI_NODE_DIE: usize = 106;
-const AI_PLUG_UPDATE: usize = 1;
-const AI_PLUG_LEAVE: usize = 2;
-const OUT_LINKED: u32 = 0x8000_0000;
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_BeamosLongRange.json");
 
 pub fn sight_file(name: &str) -> String {
     format!("Component/PerceptionReceiverParam/{name}.game__component__PerceptionReceiverParam.bgyml")
@@ -97,13 +88,6 @@ pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     crate::custom_enemies::pack::placed_of(rf, outs, &[CLASS])
 }
 
-fn work(p: &str) -> String {
-    match p.strip_suffix(".bgyml") {
-        Some(s) => format!("Work/{s}.gyml"),
-        None => format!("Work/{p}"),
-    }
-}
-
 fn unwork(p: &str) -> Option<String> {
     let rel: &str = p.strip_prefix("Work/")?;
     match rel.strip_suffix(".gyml") {
@@ -114,86 +98,6 @@ fn unwork(p: &str) -> Option<String> {
 
 fn get<'a>(es: &'a [Entry], p: &str) -> Res<&'a Entry> {
     es.iter().find(|e| e.name == p).ok_or_else(|| E::Msg(format!("temple beamos: the {BASE} pack has no {p}, the game files differ")))
-}
-
-pub fn actor_param(base: &[u8]) -> Res<Vec<u8>> {
-    let y: Byml = Byml::parse(base)?;
-    let want_sight: String = format!("?{}", sight_file(BASE));
-    let want_model: String = format!("?{}", model_info_file(BASE));
-    let want_ai: String = format!("?{}", ai_info_file(BASE));
-    let want_bb: String = format!("?{}", bb_info_file(BASE));
-    let comps: Option<&Node> = y.root.get("Components");
-    for (k, want) in [
-        ("PerceptionReceiverRef", want_sight),
-        ("ModelInfoRef", want_model),
-        ("AIInfoRef", want_ai),
-        ("BlackboardRef", want_bb),
-    ] {
-        if comps.and_then(|c| c.get(k)).and_then(|v| v.as_str()) != Some(want.as_str()) {
-            return Err(E::Msg(format!("temple beamos: the actor does not use {want}, the game files differ")));
-        }
-    }
-    let mut inner: Node = Node::Map(Vec::new());
-    inner.set("AIInfoRef", Node::Str(format!("?{}", ai_info_file(CLASS))));
-    inner.set("BlackboardRef", Node::Str(format!("?{}", bb_info_file(CLASS))));
-    inner.set("ModelInfoRef", Node::Str(format!("?{}", model_info_file(CLASS))));
-    inner.set("PerceptionReceiverRef", Node::Str(format!("?{}", sight_file(CLASS))));
-    let out: Byml = Byml { root: Node::Map(vec![("$parent".to_string(), Node::Str(work(&actor_file(BASE)))), ("Components".to_string(), inner)]), version: 7, big: false };
-    out.write()
-}
-
-pub fn ai_info(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    if y.root.get("RootAIRef").and_then(|v| v.as_str()) != Some(AI_ROOT_OLD) {
-        return Err(E::Msg(format!("temple beamos: AIInfo does not name {AI_ROOT_OLD}")));
-    }
-    y.root.set("RootAIRef", Node::Str(AI_ROOT_NEW.to_string()));
-    y.write()
-}
-
-pub fn bb_info(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let old_tbl: String = work(&bb_table_file(BASE));
-    let new_tbl: String = work(&bb_table_file(CLASS));
-    let Some(Node::Arr(arr)) = y.root.get_mut("BlackboardParamTables") else {
-        return Err(E::Format("temple beamos: BlackboardInfo has no BlackboardParamTables"));
-    };
-    let mut found: bool = false;
-    for item in arr.iter_mut() {
-        if item.as_str() == Some(old_tbl.as_str()) {
-            *item = Node::Str(new_tbl.clone());
-            found = true;
-        }
-    }
-    if !found {
-        return Err(E::Msg(format!("temple beamos: BlackboardInfo does not name {old_tbl}")));
-    }
-    y.write()
-}
-
-fn bb_row(key: &str, instance: bool) -> Node {
-    Node::Map(vec![
-        ("BBKey".to_string(), Node::Str(key.to_string())),
-        ("InitVal".to_string(), Node::Bool(false)),
-        ("IsInstanceParam".to_string(), Node::Bool(instance)),
-        ("IsRecord".to_string(), Node::Bool(false)),
-        ("IsSafeParamForExternalTools".to_string(), Node::Bool(false)),
-    ])
-}
-
-pub fn bb_table(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let Some(Node::Arr(bools)) = y.root.get_mut("BlackboardParamBoolArray") else {
-        return Err(E::Format("temple beamos: BlackboardParamTable has no BlackboardParamBoolArray"));
-    };
-    for key in [STATUE_KEY, WOKEN_KEY] {
-        if bools.iter().any(|n| n.get("BBKey").and_then(|v| v.as_str()) == Some(key)) {
-            return Err(E::Msg(format!("temple beamos: BlackboardParamTable already holds {key}")));
-        }
-    }
-    bools.push(bb_row(STATUE_KEY, true));
-    bools.push(bb_row(WOKEN_KEY, false));
-    y.write()
 }
 
 pub fn model_info(base: &[u8]) -> Res<Vec<u8>> {
@@ -260,322 +164,16 @@ pub fn stone_tex(raw: &[u8], old: &str, new: &str) -> Res<Vec<u8>> {
     Ok(out)
 }
 
-pub fn sight(base: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(base)?;
-    let s: &mut Node = y.root.get_mut("SightParam").ok_or(E::Format("temple beamos: the perception file has no sight"))?;
-    for (k, v) in [("DiscoverHorizontalRange", RANGE), ("DiscoverAngle", ANGLE)] {
-        if !matches!(s.get(k), Some(Node::F32(_))) || !s.set(k, Node::F32(v)) {
-            return Err(E::Msg(format!("temple beamos: the sight has no number {k}, the game files differ")));
-        }
-    }
-    y.write()
-}
-
-fn b_bytes(v: bool) -> Vec<u8> {
-    if v { 1u32 } else { 0u32 }.to_le_bytes().to_vec()
-}
-
-fn i_bytes(v: i32) -> Vec<u8> {
-    v.to_le_bytes().to_vec()
-}
-
-fn f_bytes(v: f32) -> Vec<u8> {
-    v.to_le_bytes().to_vec()
-}
-
-fn v3_bytes(v: [f32; 3]) -> Vec<u8> {
-    let mut out: Vec<u8> = Vec::with_capacity(12);
-    for c in v {
-        out.extend_from_slice(&c.to_le_bytes());
-    }
-    out
-}
-
-fn mark_out_linked(a: &mut Ainb, el: usize, k: usize, slot: usize, want_name: &str) -> Res<()> {
-    let sz: usize = if k == 5 { 8 } else { 4 };
-    let base: usize = a.params[el].ioe[k][2] as usize;
-    let count: usize = a.params[el].ioe[k][3] as usize;
-    if slot >= count {
-        return Err(E::Msg(format!("temple beamos: element {el} type {k} lacks output slot {slot}")));
-    }
-    let off: usize = (base + slot) * sz;
-    let raw: u32 = u32::from_le_bytes([a.outs[k][off], a.outs[k][off + 1], a.outs[k][off + 2], a.outs[k][off + 3]]);
-    let name: Option<&str> = a.pool.get(raw & !OUT_LINKED);
-    if name != Some(want_name) {
-        return Err(E::Msg(format!("temple beamos: element {el} output {slot} is {name:?}, expected {want_name}")));
-    }
-    let marked: u32 = raw | OUT_LINKED;
-    a.outs[k][off..off + 4].copy_from_slice(&marked.to_le_bytes());
+fn apply_reskin_pack(base: &[Entry], es: &mut Vec<Entry>) -> Res<()> {
+    let mi_dst: String = model_info_file(CLASS);
+    es.push(Entry { name: mi_dst.clone(), data: model_info(&get(base, &model_info_file(BASE))?.data)? });
+    let actor_path: String = actor_file(CLASS);
+    let actor_e: &mut Entry = es.iter_mut().find(|e| e.name == actor_path).ok_or(E::Format("temple beamos: actor param missing after apply"))?;
+    let mut ay: Byml = Byml::parse(&actor_e.data)?;
+    let comps: &mut Node = ay.root.get_mut("Components").ok_or(E::Format("temple beamos: actor param has no Components"))?;
+    comps.set("ModelInfoRef", Node::Str(format!("?{mi_dst}")));
+    actor_e.data = ay.write()?;
     Ok(())
-}
-
-pub fn statue_ai(ai_raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(ai_raw)?;
-    if a.els.len() <= AI_NODE_DIE {
-        return Err(E::Format("temple beamos: the AI graph is smaller than expected, the game files differ"));
-    }
-    if a.el_name(AI_NODE_DAMAGE) != "QueryDamageCalculatorGetDamage" {
-        return Err(E::Format("temple beamos: damage query node moved, the game files differ"));
-    }
-    if a.el_name(AI_NODE_RIGID_BODY) != "QueryPhysicsGetMainRigidBody" {
-        return Err(E::Format("temple beamos: rigid body query node moved, the game files differ"));
-    }
-    let state_ty: u16 = a.el_type(AI_NODE_STATE);
-    let active_ty: u16 = a.el_type(AI_NODE_ACTIVE);
-    let die_ty: u16 = a.el_type(AI_NODE_DIE);
-    if state_ty != 500 || active_ty != 3 || die_ty != 2 {
-        return Err(E::Format("temple beamos: Beamos state graph layout changed, the game files differ"));
-    }
-    let p15: &[Plug] = &a.params[AI_NODE_STATE].plugs;
-    if p15.len() < 3 || p15[AI_PLUG_UPDATE].a as usize != AI_NODE_ACTIVE || p15[AI_PLUG_LEAVE].a as usize != AI_NODE_ACTIVE {
-        return Err(E::Format("temple beamos: Beamos root plugs changed, the game files differ"));
-    }
-    retitle(&mut a, "Enemy_C_BeamosLongRange.root");
-    mark_out_linked(&mut a, AI_NODE_DAMAGE, 1, 0, "IsDamaged")?;
-    mark_out_linked(&mut a, AI_NODE_RIGID_BODY, 5, 0, "MainBody")?;
-
-    let k_statue: Vec<u8> = a.pool.add(STATUE_KEY).to_le_bytes().to_vec();
-    let k_woken: Vec<u8> = a.pool.add(WOKEN_KEY).to_le_bytes().to_vec();
-    let k_on_beam: Vec<u8> = a.pool.add("IsOnBeam").to_le_bytes().to_vec();
-    let k_power: Vec<u8> = a.pool.add("BeamPowerRate").to_le_bytes().to_vec();
-    let k_sleep_as: Vec<u8> = a.pool.add("Sleep_St").to_le_bytes().to_vec();
-    let k_empty: Vec<u8> = a.pool.add("").to_le_bytes().to_vec();
-
-    let q_statue: usize = a.add_node(
-        &Spec::query("QueryBlackboardGetBoolNoError", "beamos#statue")
-            .prop(0, "BlackboardType", i_bytes(1))
-            .prop(3, "BlackboardKey", k_statue)
-            .out(1, "Bool"),
-    )?;
-    let q_woken: usize = a.add_node(
-        &Spec::query("QueryBlackboardGetBoolNoError", "beamos#woken")
-            .prop(0, "BlackboardType", i_bytes(1))
-            .prop(3, "BlackboardKey", k_woken.clone())
-            .out(1, "Bool"),
-    )?;
-    let q_not_woken: usize = a.add_node(
-        &Spec::query("QueryInvertBool", "beamos#not_woken")
-            .linked(1, "Bool", q_woken, 0)
-            .out(1, "Bool"),
-    )?;
-    let q_sleeping: usize = a.add_node(
-        &Spec::query("QueryLogicalConjunction", "beamos#sleeping")
-            .linked(1, "ValueA", q_statue, 0)
-            .linked(1, "ValueB", q_not_woken, 0)
-            .out(1, "Result"),
-    )?;
-    let q_player: usize = a.add_node(
-        &Spec::query("QueryNaviGetPlayerPosAndRot", "beamos#player")
-            .out(4, "Position")
-            .spare(4, "Speed")
-            .spare_ptr("Rot", MAT33),
-    )?;
-    let mut dist_spec: Spec<'_> = Spec::node("QueryMathCalcVectorDistance", "beamos#dist");
-    dist_spec.role = QUERY;
-    let q_dist: usize = a.add_node(
-        &dist_spec
-            .prop(1, "IsCalcSquareDistance", b_bytes(false))
-            .prop(1, "IsCalcXZDistance", b_bytes(false))
-            .prop(1, "OutputOnlyOnEnter", b_bytes(false))
-            .linked(4, "FromVector", q_player, 0)
-            .constant(4, "ToVector", v3_bytes(WAKE_CENTER))
-            .out(2, "F32"),
-    )?;
-    let q_sphere: usize = a.add_node(
-        &Spec::query("QueryMathLessOrEqualF32", "beamos#sphere")
-            .linked(2, "F32", q_dist, 0)
-            .constant(2, "F32Base", f_bytes(WAKE_RADIUS))
-            .out(1, "Bool"),
-    )?;
-    let q_wake_cond: usize = a.add_node(
-        &Spec::query("QueryLogicalDisjunction", "beamos#wake_cond")
-            .linked(1, "ValueA", q_sphere, 0)
-            .linked(1, "ValueB", AI_NODE_DAMAGE, 0)
-            .out(1, "Result"),
-    )?;
-    let q_life: usize = a.add_node(
-        &Spec::query("QueryActorLife", "beamos#life")
-            .out(0, "Max")
-            .out(0, "Now")
-            .out(2, "RemainingPercent"),
-    )?;
-
-    let a_wake_latch: usize = a.add_node(
-        &Spec::node("ExecuteBlackboardSetBool", "beamos#latch")
-            .prop(0, "BlackboardType", i_bytes(1))
-            .prop(1, "ExecuteOnce", b_bytes(true))
-            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
-            .prop(3, "BlackboardKey", k_woken)
-            .constant(1, "Bool", b_bytes(true)),
-    )?;
-    let a_wake_idle: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", "beamos#wake_idle"))?;
-    let mut s_wake_spec: Spec<'_> = Spec::composite(7, "beamos#s_wake")
-        .prop(0, "CalculateTiming", i_bytes(0))
-        .prop(1, "ChildFrameSync", b_bytes(false))
-        .prop(1, "InputValue", b_bytes(false))
-        .prop(1, "IsNoSelectWhenChildBusy", b_bytes(false))
-        .linked(1, "Input", q_wake_cond, 0)
-        .kid(a_wake_latch, "True")
-        .kid(a_wake_idle, "False");
-    s_wake_spec.link_extra = 8;
-    let s_wake: usize = a.add_node(&s_wake_spec)?;
-
-    let a_sleep_die: usize = a.add_node(
-        &Spec::node("ExecuteBlackboardSetBool", "beamos#sleep_die")
-            .prop(0, "BlackboardType", i_bytes(0))
-            .prop(1, "ExecuteOnce", b_bytes(true))
-            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
-            .prop(3, "BlackboardKey", k_on_beam.clone())
-            .constant(1, "Bool", b_bytes(false)),
-    )?;
-    a.params[a_sleep_die].plugs = vec![Plug { a: AI_NODE_DIE as u32, b: 2, extra: Vec::new() }];
-    a.params[a_sleep_die].pl[3] = [1, 0];
-    for g in 4..10 {
-        a.params[a_sleep_die].pl[g] = [0, 1];
-    }
-
-    let a_alive_idle: usize = a.add_node(&Spec::node("ExecuteGenericDummyAction", "beamos#alive_idle"))?;
-    let s_dead: usize = a.add_node(
-        &Spec::node("SelectorMathLessOrEqualS32", "beamos#s_dead")
-            .prop(1, "NoChangeWhenChildIsBusy", b_bytes(false))
-            .prop(1, "SelectChildOnEnterOnly", b_bytes(false))
-            .linked(0, "S32", q_life, 1)
-            .constant(0, "S32Base", i_bytes(0))
-            .kid(a_sleep_die, "if_true")
-            .kid(a_alive_idle, "if_false"),
-    )?;
-    let link_s32: Plug = a.params[s_dead].plugs.remove(0);
-    a.params[s_dead].plugs.push(link_s32);
-    a.params[s_dead].pl[0] = [0, 0];
-    a.params[s_dead].pl[1] = [0, 0];
-    a.params[s_dead].pl[2] = [2, 0];
-    a.params[s_dead].pl[3] = [0, 2];
-    a.params[s_dead].pl[4] = [0, 2];
-    a.params[s_dead].pl[5] = [1, 2];
-
-    let a_sleep_as: usize = a.add_node(
-        &Spec::node("OneShotASPlay", "beamos#sleep_as")
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .prop(1, "IsIgnoreSameCommand", b_bytes(false))
-            .prop(2, "PlayRate", f_bytes(1.0))
-            .prop(3, "ASCommand", k_sleep_as)
-            .prop(3, "Partial", k_empty),
-    )?;
-    let a_pause_ik: usize = a.add_node(
-        &Spec::node("OneshotSetLookIKPauseEnable", "beamos#pause_ik")
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(1, "Bool", b_bytes(true)),
-    )?;
-    let a_unpause_ik: usize = a.add_node(
-        &Spec::node("OneshotSetLookIKPauseEnable", "beamos#unpause_ik")
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(1, "Bool", b_bytes(false)),
-    )?;
-    let a_beam_off: usize = a.add_node(
-        &Spec::node("ExecuteBlackboardSetBool", "beamos#beam_off")
-            .prop(0, "BlackboardType", i_bytes(0))
-            .prop(1, "ExecuteOnce", b_bytes(true))
-            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
-            .prop(3, "BlackboardKey", k_on_beam)
-            .constant(1, "Bool", b_bytes(false)),
-    )?;
-    let a_power_zero: usize = a.add_node(
-        &Spec::node("ExecuteBlackboardSetF32", "beamos#power_zero")
-            .prop(0, "BlackboardType", i_bytes(1))
-            .prop(1, "ExecuteOnce", b_bytes(true))
-            .prop(1, "IsIgnoreNotExistsError", b_bytes(false))
-            .prop(3, "BlackboardKey", k_power)
-            .constant(2, "F32", f_bytes(0.0)),
-    )?;
-    let a_beam_dev: usize = a.add_node(
-        &Spec::node("ExecuteBeamDevice", "beamos#beam_dev")
-            .constant(1, "IsOn", b_bytes(false))
-            .constant(2, "BeamPowerRate", f_bytes(0.0)),
-    )?;
-    let a_cct_move: usize = a.add_node(
-        &Spec::node("OneShotPhysicsCctChangeMoveState", "beamos#cct_move")
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(0, "NextMoveState", i_bytes(2)),
-    )?;
-    let a_rb_motion: usize = a.add_node(
-        &Spec::node("OneShotPhysicsChangeRigidBodyMotionTypeEntity", "beamos#rb_motion")
-            .prop(1, "ExecuteEveryFrame", b_bytes(false))
-            .constant(0, "MotionType", i_bytes(0))
-            .linked_ptr("RigidBodyEntity", "phive::RigidBodyEntity", AI_NODE_RIGID_BODY),
-    )?;
-    feed(&mut a, AI_NODE_RIGID_BODY, a_rb_motion, "MainBody")?;
-
-    let sleep_enter: usize = a.add_node(
-        &Spec::composite(3, "beamos#sleep_enter")
-            .prop(0, "EndPolicy", i_bytes(0))
-            .prop(0, "ResultPolicy", i_bytes(0))
-            .kid(a_sleep_as, "")
-            .kid(a_pause_ik, "")
-            .kid(a_beam_off, "")
-            .kid(a_power_zero, "")
-            .kid(a_cct_move, "")
-            .kid(a_rb_motion, ""),
-    )?;
-    let sleep_update: usize = a.add_node(
-        &Spec::composite(3, "beamos#sleep_update")
-            .prop(0, "EndPolicy", i_bytes(0))
-            .prop(0, "ResultPolicy", i_bytes(0))
-            .kid(a_beam_dev, "")
-            .kid(s_dead, "")
-            .kid(s_wake, ""),
-    )?;
-    let sleep_leave: usize = a.add_node(
-        &Spec::composite(3, "beamos#sleep_leave")
-            .prop(0, "EndPolicy", i_bytes(0))
-            .prop(0, "ResultPolicy", i_bytes(0))
-            .kid(a_unpause_ik, ""),
-    )?;
-    let sleep_fsm: usize = a.add_node(
-        &Spec::composite(500, "beamos#sleep_fsm")
-            .prop(0, "ChildStateSyncPolicy", i_bytes(0))
-            .kid(sleep_enter, "Enter")
-            .kid(sleep_update, "Update")
-            .kid(sleep_leave, "Leave"),
-    )?;
-    let mut gate_spec: Spec<'_> = Spec::composite(7, "beamos#gate")
-        .prop(0, "CalculateTiming", i_bytes(0))
-        .prop(1, "ChildFrameSync", b_bytes(false))
-        .prop(1, "InputValue", b_bytes(false))
-        .prop(1, "IsNoSelectWhenChildBusy", b_bytes(false))
-        .linked(1, "Input", q_sleeping, 0)
-        .kid(sleep_fsm, "True")
-        .kid(AI_NODE_ACTIVE, "False");
-    gate_spec.link_extra = 8;
-    let gate: usize = a.add_node(&gate_spec)?;
-
-    a.params[AI_NODE_STATE].plugs[AI_PLUG_UPDATE].a = gate as u32;
-    a.params[AI_NODE_STATE].plugs[AI_PLUG_LEAVE].a = gate as u32;
-
-    let bad: Vec<String> = audit(&a);
-    if !bad.is_empty() {
-        return Err(E::Msg(format!("temple beamos: {}", bad.join("; "))));
-    }
-    let out: Vec<u8> = a.write()?;
-    let back: Ainb = Ainb::parse(&out)?;
-    if back.write()? != out || back.params != a.params || back.ins != a.ins {
-        return Err(E::Format("temple beamos: the written AI graph does not read back"));
-    }
-    Ok(out)
-}
-
-pub fn build(base: &[Entry], ai_raw: &[u8]) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(CLASS)) {
-        return Err(E::Msg(format!("temple beamos: the {BASE} pack already holds files named {CLASS}")));
-    }
-    let mut out: Vec<Entry> = base.to_vec();
-    out.push(Entry { name: actor_file(CLASS), data: actor_param(&get(base, &actor_file(BASE))?.data)? });
-    out.push(Entry { name: sight_file(CLASS), data: sight(&get(base, &sight_file(BASE))?.data)? });
-    out.push(Entry { name: model_info_file(CLASS), data: model_info(&get(base, &model_info_file(BASE))?.data)? });
-    out.push(Entry { name: ai_info_file(CLASS), data: ai_info(&get(base, &ai_info_file(BASE))?.data)? });
-    out.push(Entry { name: bb_info_file(CLASS), data: bb_info(&get(base, &bb_info_file(BASE))?.data)? });
-    out.push(Entry { name: bb_table_file(CLASS), data: bb_table(&get(base, &bb_table_file(BASE))?.data)? });
-    out.push(Entry { name: AI_DST.to_string(), data: statue_ai(ai_raw)? });
-    Ok(out)
 }
 
 fn parent_path(data: &[u8]) -> Option<String> {
@@ -600,8 +198,12 @@ pub(crate) fn entry_size(rst: &Rst, near: &[(String, usize)], path: &str, data: 
     }
 }
 
+fn rows_heap(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize, extra: i32) -> Res<usize> {
+    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own.saturating_add(extra), base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
+}
+
 pub fn rows(info: &mut Byml, game: &mut Byml, base_len: usize, len: usize) -> Res<usize> {
-    pack::rows_by("temple beamos", info, game, BASE, CLASS, |own| heap(own, base_len, len), &[("FmdbName", Node::Str(FMDB.to_string()))])
+    rows_heap(info, game, base_len, len, 0)
 }
 
 pub fn tags(t: &mut Table) -> Res<()> {
@@ -616,7 +218,7 @@ pub fn tags(t: &mut Table) -> Res<()> {
     Ok(())
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
     let mut m: Made = Made::default();
     if rf.has(&pack_of(CLASS))? {
         return Err(E::Msg(format!("temple beamos: the game already ships {CLASS}")));
@@ -625,17 +227,15 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let braw: Vec<u8> = rf.zs.decompress(&bz)?;
     let base: Vec<Entry> = sarc::parse(&braw)?;
     let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-    let gz: Vec<u8> = match have(GLOBAL) {
-        Some(z) => z,
-        None => rf.read(GLOBAL)?,
-    };
-    let graw: Vec<u8> = rf.zs.decompress(&gz)?;
-    let gs: Vec<Entry> = sarc::parse(&graw)?;
-    let ai_raw: &[u8] = &get(&gs, AI_FILE)?.data;
-    let es: Vec<Entry> = build(&base, ai_raw)?;
-    let raw: Vec<u8> = sarc::write(&es)?;
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("temple beamos recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let mut ap: fa::Applied = fa::apply_with_cards(&base, &r, rf, have, layers.cards.as_ref()).map_err(|f| E::Msg(f.to_string()))?;
+    m.outs.extend(crate::difficulty::fx::bone_stage(rf, have, &ap.elink_adds)?);
+    apply_reskin_pack(&base, &mut ap.entries)?;
+    let raw: Vec<u8> = sarc::write(&ap.entries)?;
     let mut near: Vec<(String, usize)> = base.iter().map(|e| (e.name.clone(), e.data.len())).collect();
-    near.push((AI_FILE.to_string(), ai_raw.len()));
+    near.extend(ap.peers.iter().cloned());
+    let ai_len: usize = ap.peers.iter().find(|(p, _)| p == AI_FILE).map_or(0, |(_, l)| *l);
     let pairs: [(String, String, usize); 7] = [
         (actor_file(CLASS), actor_file(BASE), get(&base, &actor_file(BASE))?.data.len()),
         (sight_file(CLASS), sight_file(BASE), get(&base, &sight_file(BASE))?.data.len()),
@@ -643,11 +243,17 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
         (ai_info_file(CLASS), ai_info_file(BASE), get(&base, &ai_info_file(BASE))?.data.len()),
         (bb_info_file(CLASS), bb_info_file(BASE), get(&base, &bb_info_file(BASE))?.data.len()),
         (bb_table_file(CLASS), bb_table_file(BASE), get(&base, &bb_table_file(BASE))?.data.len()),
-        (AI_DST.to_string(), AI_FILE.to_string(), ai_raw.len()),
+        (AI_DST.to_string(), AI_FILE.to_string(), ai_len),
     ];
     for (dst, src, src_len) in &pairs {
-        let data: &[u8] = &get(&es, dst)?.data;
+        let data: &[u8] = &get(&ap.entries, dst)?.data;
         m.sizes.push((dst.clone(), entry_size(rst, &near, dst, data, src, *src_len)?));
+    }
+    for p in &ap.own {
+        if !m.sizes.iter().any(|(k, _)| k == p) {
+            let len: usize = get(&ap.entries, p)?.data.len();
+            m.sizes.push((p.clone(), file_size(rst, &near, p, len)?));
+        }
     }
     pack::packed(&mut m, CLASS, &raw, pid)?;
     let mz: Vec<u8> = pack::read_z(rf, have, MODEL_SRC)?;
@@ -678,29 +284,60 @@ pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) 
     let (graw_i, gid): (Vec<u8>, u32) = current(rf, have, GAME_ACTOR_INFO)?;
     let mut info: Byml = Byml::parse(&iraw)?;
     let mut game: Byml = Byml::parse(&graw_i)?;
-    rows(&mut info, &mut game, braw.len(), raw.len())?;
+    rows_heap(&mut info, &mut game, braw.len(), raw.len(), ap.heap_extra)?;
+    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
+    let mut t: Table = Table::parse(&traw)?;
+    tags(&mut t)?;
+    let projectiles: Vec<(String, Option<String>)> = fa::stage_extra_packs(
+        rf,
+        have,
+        rst,
+        &mut m.outs,
+        &mut m.sizes,
+        &mut m.grown,
+        &mut info,
+        &mut game,
+        &mut t,
+        ap.extra_packs,
+    )?;
     for (p, y, old, id) in [(ACTOR_INFO, &info, iraw.len(), iid), (GAME_ACTOR_INFO, &game, graw_i.len(), gid)] {
         let out: Vec<u8> = y.write()?;
         m.outs.push(Out { path: p.to_string(), z: zs::compress_raw(&out, Some(id))?, old, new: out.len() });
     }
-    let (traw, tid): (Vec<u8>, u32) = current(rf, have, TAG)?;
-    let mut t: Table = Table::parse(&traw)?;
-    tags(&mut t)?;
     let tout: Vec<u8> = t.write()?;
     m.outs.push(Out { path: TAG.to_string(), z: zs::compress_raw(&tout, Some(tid))?, old: traw.len(), new: tout.len() });
+    m.records.push(fa::StageRecord {
+        enemy: CLASS.to_string(),
+        base: BASE.to_string(),
+        in_place: false,
+        projectiles,
+        gamedata_flags: crate::difficulty::enhance_enemies::collect_gamedata_flags(&r.changes),
+    });
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>) -> Res<usize> {
-    pack::write_staged(rf, pk, rst, "temple beamos: no size table", stage)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    pack::write_staged_records(rf, pk, rst, "temple beamos: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::path::PathBuf as PB;
+    use crate::ainb::{audit, Ainb, Plug};
+    use crate::custom_enemies::leevers::GLOBAL;
     use crate::pickup_pack::rows;
     use crate::rsizetable;
+
+    const AI_NODE_RIGID_BODY: usize = 95;
+    const AI_NODE_STATE: usize = 15;
+    const AI_NODE_ACTIVE: usize = 3;
+    const AI_PLUG_UPDATE: usize = 1;
+    const AI_PLUG_LEAVE: usize = 2;
 
     fn root() -> Option<PB> {
         let p: PB = ootrr_game::test_romfs::path();
@@ -732,31 +369,32 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let b: Vec<Entry> = base(&mut rf);
-        let ai_raw: Vec<u8> = vanilla_ai(&mut rf);
-        let es: Vec<Entry> = build(&b, &ai_raw).unwrap();
-        assert_eq!(es.len(), b.len() + 7);
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &t).unwrap();
+        let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
+        assert_eq!(packed.len(), b.len() + 7);
         for e in &b {
-            assert_eq!(get(&es, &e.name).unwrap().data, e.data, "{}", e.name);
+            assert_eq!(get(&packed, &e.name).unwrap().data, e.data, "{}", e.name);
         }
         let was: Byml = Byml::parse(&get(&b, &sight_file(BASE)).unwrap().data).unwrap();
-        let now: Byml = Byml::parse(&get(&es, &sight_file(CLASS)).unwrap().data).unwrap();
+        let now: Byml = Byml::parse(&get(&packed, &sight_file(CLASS)).unwrap().data).unwrap();
         assert!(number(&was, "DiscoverHorizontalRange") < 9.5 && number(&now, "DiscoverHorizontalRange") > 9.5);
         assert_eq!(number(&now, "DiscoverHorizontalRange"), RANGE);
         assert_eq!(number(&now, "DiscoverAngle"), ANGLE);
-        let a: Byml = Byml::parse(&get(&es, &actor_file(CLASS)).unwrap().data).unwrap();
+        let a: Byml = Byml::parse(&get(&packed, &actor_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(a.root.get("Components").and_then(|c| c.get("PerceptionReceiverRef")).and_then(|v| v.as_str()), Some(format!("?{}", sight_file(CLASS)).as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get("ModelInfoRef")).and_then(|v| v.as_str()), Some(format!("?{}", model_info_file(CLASS)).as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get("AIInfoRef")).and_then(|v| v.as_str()), Some(format!("?{}", ai_info_file(CLASS)).as_str()));
         assert_eq!(a.root.get("Components").and_then(|c| c.get("BlackboardRef")).and_then(|v| v.as_str()), Some(format!("?{}", bb_info_file(CLASS)).as_str()));
-        let mi: Byml = Byml::parse(&get(&es, &model_info_file(CLASS)).unwrap().data).unwrap();
+        let mi: Byml = Byml::parse(&get(&packed, &model_info_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(mi.root.get("FmdbName").and_then(|v| v.as_str()), Some(FMDB));
         assert_eq!(mi.root.get("ModelProjectName").and_then(|v| v.as_str()), Some(BASE));
-        let aii: Byml = Byml::parse(&get(&es, &ai_info_file(CLASS)).unwrap().data).unwrap();
+        let aii: Byml = Byml::parse(&get(&packed, &ai_info_file(CLASS)).unwrap().data).unwrap();
         assert_eq!(aii.root.get("RootAIRef").and_then(|v| v.as_str()), Some(AI_ROOT_NEW));
-        let bbi: Byml = Byml::parse(&get(&es, &bb_info_file(CLASS)).unwrap().data).unwrap();
+        let bbi: Byml = Byml::parse(&get(&packed, &bb_info_file(CLASS)).unwrap().data).unwrap();
         let Node::Arr(tbls) = bbi.root.get("BlackboardParamTables").unwrap() else { panic!() };
-        assert_eq!(tbls.last().and_then(|v| v.as_str()), Some(work(&bb_table_file(CLASS)).as_str()));
-        let bbt: Byml = Byml::parse(&get(&es, &bb_table_file(CLASS)).unwrap().data).unwrap();
+        assert_eq!(tbls.last().and_then(|v| v.as_str()), Some(pack::work(&bb_table_file(CLASS)).as_str()));
+        let bbt: Byml = Byml::parse(&get(&packed, &bb_table_file(CLASS)).unwrap().data).unwrap();
         let Node::Arr(bools) = bbt.root.get("BlackboardParamBoolArray").unwrap() else { panic!() };
         let st: &Node = bools.iter().find(|n| n.get("BBKey").and_then(|v| v.as_str()) == Some(STATUE_KEY)).unwrap();
         let wk: &Node = bools.iter().find(|n| n.get("BBKey").and_then(|v| v.as_str()) == Some(WOKEN_KEY)).unwrap();
@@ -771,7 +409,19 @@ mod tests {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
         let ai_raw: Vec<u8> = vanilla_ai(&mut rf);
-        let out: Vec<u8> = statue_ai(&ai_raw).unwrap();
+        let out: Vec<u8> = fa::behaviors::patch_beamos_statue_ai(
+            &ai_raw,
+            "Enemy_C_BeamosLongRange.root",
+            STATUE_KEY,
+            WOKEN_KEY,
+            WAKE_CENTER,
+            WAKE_RADIUS,
+            "Sleep_St",
+            2,
+            0,
+            true,
+        )
+        .unwrap();
         let g: Ainb = Ainb::parse(&out).unwrap();
         assert!(audit(&g).is_empty(), "{:?}", audit(&g));
         assert_eq!(g.write().unwrap(), out);
@@ -835,12 +485,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sight_without_the_numbers_is_refused() {
-        let y: Byml = Byml { root: Node::Map(vec![("SightParam".to_string(), Node::Map(Vec::new()))]), version: 7, big: false };
-        assert!(sight(&y.write().unwrap()).is_err());
-    }
-
-    #[test]
     fn the_actor_rows_and_tags_follow_the_ordinary_beamos() {
         let Some(r) = root() else { return };
         let mut rf: Romfs = Romfs::open(&r).unwrap();
@@ -863,5 +507,32 @@ mod tests {
         let child: String = actor_file(CLASS);
         let parent: String = actor_file(BASE);
         assert!(size(&child) >= t.get(&parent).unwrap(), "{} against {}", size(&child), t.get(&parent).unwrap());
+    }
+
+    #[test]
+    fn feat_extra_card_private_files_get_size_table_entries() {
+        let Some(r) = root() else { return };
+        let mut rf: Romfs = Romfs::open(&r).unwrap();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let ov: Recipe = parse(concat!(
+            r#"{"format": 2, "enemy": "Enemy_C_BeamosLongRange", "base": "Enemy_Beamos", "changes": ["#,
+            r#"{"op": "behavior", "id": "beam", "card": "shooter_move", "values": {"range": 25.0}}"#,
+            r#"]}"#
+        ))
+        .unwrap();
+        let mut layers: Layers = Layers::default();
+        layers.multiplayer = true;
+        layers.overlays.insert(CLASS.to_string(), ov);
+        let m: Made = stage_with(&mut rf, &none, &t, &layers).unwrap();
+        let packed: Vec<Entry> = sarc::parse(&rf.zs.decompress(&m.outs.iter().find(|o| o.path == pack_of(CLASS)).unwrap().z).unwrap()).unwrap();
+        let extra_own: Vec<&str> = packed
+            .iter()
+            .filter(|e| e.name.contains(CLASS))
+            .map(|e| e.name.as_str())
+            .collect();
+        assert!(extra_own.len() > 7);
+        for p in extra_own {
+            assert!(m.sizes.iter().any(|(k, _)| k == p), "missing size entry for {p}");
+        }
     }
 }

@@ -72,11 +72,13 @@ pub fn of(d: &Data, name: &str) -> Option<Carrier> {
 }
 
 pub fn verdict(s: &Spot) -> Option<bool> {
+    let bar: bool = s.item == crate::enemy_health_bars::item::ITEM;
     let enemy: bool = crate::enemy_souls::is_item(s.item);
-    if enemy && !crate::gold_souls::active(s.p.enemy_souls, s.p.gold_souls, s.item) || !enemy && (!s.p.souls.on() || !crate::boss_souls::is_item(s.item)) {
+    if !bar && (enemy && !crate::gold_souls::active(s.p.enemy_souls, s.p.gold_souls, s.item) || !enemy && (!s.p.souls.on() || !crate::boss_souls::is_item(s.item))) {
         return None;
     }
-    if !enemy && !crate::boss_souls::active(s.p.souls, s.item) || of(s.d, s.name).is_none() {
+    let shuffled: bool = if bar { s.p.qol.enemy_health_bars.shuffled() } else { enemy || crate::boss_souls::active(s.p.souls, s.item) };
+    if !shuffled || of(s.d, s.name).is_none() {
         return Some(false);
     }
     if crate::shops::is_loc(s.name) && (!s.p.shops.on() || !s.p.shops.deals()) {

@@ -1,0 +1,73 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Amos",
+  "base": "Enemy_Amos",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "sky_combo",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "SkyCombo",
+        "chance": 45,
+        "steps": ["BasicAttack", "BasicAttack", "BasicAttack"],
+        "tune": ["CurvePlayFrame=30", "JumpBaseHeight=0.8"],
+        "gap": 0,
+        "recovery": 72,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "recoil_slam",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "RecoilSlam",
+        "chance": 30,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "back_hop": 0.7,
+        "tune": ["CurvePlayFrame=30", "JumpBaseHeight=0.8"],
+        "gap": 12,
+        "gap_as": "Wait",
+        "recovery": 60,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "quake_slam",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "QuakeSlam",
+        "chance": 25,
+        "donor_actor": "Enemy_Moblin_Club",
+        "donor_projectile": "Enemy_MoblinClub_ShockWave",
+        "slot": "ShockWave",
+        "bone": "Skl_Root",
+        "hop_step": "BasicAttack",
+        "hop_tune": ["CurvePlayFrame=42", "JumpBaseHeight=1.7"],
+        "fire_at": 42,
+        "speed": 12.0,
+        "recovery": 72,
+        "recover_as": "Wait",
+        "in_action_root": true
+      }
+    }
+  ]
+}

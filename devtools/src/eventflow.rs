@@ -6,6 +6,7 @@ use ootrr_core::byml::Node;
 use ootrr_core::error::{Error, Res};
 use ootrr_core::json::Json;
 
+use crate::human;
 use crate::library::Library;
 
 fn val_to_json(v: &Val) -> Json {
@@ -307,16 +308,20 @@ fn emit_tl_clip(
     merge_cont_params(&mut p, c.params.as_ref(), &["actor", "action", "start", "dur", "end", "flags"]);
     track_action_flag(c.params.as_ref(), &action_nm, &nid, g);
     let outs: Json = pin_list(clip_outs.get(&ci).map_or(&[], Vec::as_slice));
-    g.nodes.push(
-        Json::obj()
-            .with("id", nid.as_str().into())
-            .with("cls", cls.as_str().into())
-            .with("short", short.as_str().into())
-            .with("module", Json::Null)
-            .with("params", p)
-            .with("ins", exec_ins.clone())
-            .with("outs", outs),
-    );
+    let (label, desc): (String, String) = human::node_class(&cls);
+    let mut node: Json = Json::obj()
+        .with("id", nid.as_str().into())
+        .with("cls", cls.as_str().into())
+        .with("label", label.as_str().into())
+        .with("short", short.as_str().into())
+        .with("module", Json::Null)
+        .with("params", p)
+        .with("ins", exec_ins.clone())
+        .with("outs", outs);
+    if !desc.is_empty() {
+        node.put("desc", desc.as_str().into());
+    }
+    g.nodes.push(node);
     let pin: String = format!("clip {ci} @{start_s}");
     g.wires.push(
         Json::obj()
@@ -341,16 +346,20 @@ fn emit_tl_shot(ti: usize, si: usize, tl: &Timeline, tl_nid: &str, exec_ins: &Js
         .with("time", frame_num(s.time));
     merge_cont_params(&mut p, s.params.as_ref(), &["actor", "action", "time"]);
     track_action_flag(s.params.as_ref(), &action_nm, &nid, g);
-    g.nodes.push(
-        Json::obj()
-            .with("id", nid.as_str().into())
-            .with("cls", cls.as_str().into())
-            .with("short", short.as_str().into())
-            .with("module", Json::Null)
-            .with("params", p)
-            .with("ins", exec_ins.clone())
-            .with("outs", Json::Arr(Vec::new())),
-    );
+    let (label, desc): (String, String) = human::node_class(&cls);
+    let mut node: Json = Json::obj()
+        .with("id", nid.as_str().into())
+        .with("cls", cls.as_str().into())
+        .with("label", label.as_str().into())
+        .with("short", short.as_str().into())
+        .with("module", Json::Null)
+        .with("params", p)
+        .with("ins", exec_ins.clone())
+        .with("outs", Json::Arr(Vec::new()));
+    if !desc.is_empty() {
+        node.put("desc", desc.as_str().into());
+    }
+    g.nodes.push(node);
     let pin: String = format!("shot {si} @{time_s}");
     g.wires.push(
         Json::obj()
@@ -642,16 +651,20 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
         for (nid, cls, short, params) in ev_nodes {
             let ins: Json = pin_list(node_ins.get(&nid).map_or(&[], Vec::as_slice));
             let outs: Json = pin_list(node_outs.get(&nid).map_or(&[], Vec::as_slice));
-            g.nodes.push(
-                Json::obj()
-                    .with("id", nid.as_str().into())
-                    .with("cls", cls.as_str().into())
-                    .with("short", short.as_str().into())
-                    .with("module", Json::Null)
-                    .with("params", params)
-                    .with("ins", ins)
-                    .with("outs", outs),
-            );
+            let (label, desc): (String, String) = human::node_class(&cls);
+            let mut node: Json = Json::obj()
+                .with("id", nid.as_str().into())
+                .with("cls", cls.as_str().into())
+                .with("label", label.as_str().into())
+                .with("short", short.as_str().into())
+                .with("module", Json::Null)
+                .with("params", params)
+                .with("ins", ins)
+                .with("outs", outs);
+            if !desc.is_empty() {
+                node.put("desc", desc.as_str().into());
+            }
+            g.nodes.push(node);
         }
     }
     if !bf.tls.is_empty() {
@@ -661,11 +674,13 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
     }
 
     let mut gd: Json = Json::obj();
+    let mut flag_labels: Json = Json::obj();
     let flags: BS<&String> = g.gd_reads.keys().chain(g.gd_writes.keys()).collect();
     for fl in flags {
         let r: Vec<Json> = g.gd_reads.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
         let w: Vec<Json> = g.gd_writes.get(fl).map_or(&[][..], Vec::as_slice).iter().map(|s| s.as_str().into()).collect();
         gd.put(fl, Json::obj().with("reads", Json::Arr(r)).with("writes", Json::Arr(w)));
+        flag_labels.put(fl, human::flag_name(fl).into());
     }
 
     let key: String = format!("evflow:{stem}");
@@ -674,12 +689,14 @@ fn build_flow_record(bf: &Bf, stem: &str, focus_entry: Option<&str>, from_mod: b
         .with("type", "evflow".into())
         .with("file", stem.into())
         .with("title", stem.into())
+        .with("label", human::module_name(stem).into())
         .with("source", if from_mod { "mod" } else { "game" }.into())
         .with("entries", Json::Arr(entries_list))
         .with("nodes", Json::Arr(g.nodes))
         .with("frames", Json::Arr(Vec::new()))
         .with("wires", Json::Arr(g.wires))
         .with("gamedata", gd)
+        .with("flag_labels", flag_labels)
 }
 
 pub fn eventflow_graph(lib: &mut Library, raw_name: &str, mod_idx: Option<usize>) -> Res<Json> {

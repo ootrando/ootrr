@@ -85,6 +85,7 @@ pub struct Plan {
     pub open: crate::open_world::Opts,
     pub difficulty: crate::difficulty::Opts,
     pub npc: crate::npc_hints::Opts,
+    pub kaepora: bool,
     /// crate::story_skip: Saria's gift, the child Temple of Time and the first sword draw.
     /// Always on; the field stays so the parts can be told apart in the build.
     pub story: bool,
@@ -346,6 +347,9 @@ impl Plan {
         if self.gold_souls {
             out.push((crate::gold_souls::LOGIC, "true"));
         }
+        if self.qol.enemy_health_bars.shuffled() {
+            out.push((crate::enemy_health_bars::item::LOGIC, "true"));
+        }
         if self.grottos {
             out.push((crate::grotto_shuffle::LOGIC_KEY, "true"));
         }
@@ -444,7 +448,8 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let chu_drops: bool = toggle(s, crate::chu_drops::SETTING, &mut bad);
     let chest_sizes: bool = crate::chest_size::mode(s, &mut bad);
     let qol: crate::qol::Opts = crate::qol::read(s, &mut bad);
-    let npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
+    let mut npc: crate::npc_hints::Opts = crate::npc_hints::read(s, gates.zelda, &mut bad);
+    let kaepora: bool = crate::kaepora::read(s, &mut bad);
     let (treasure, tcg_keys): (bool, bool) = crate::slice::treasure::mode(s, &mut bad);
     let day_skulls: bool = toggle(s, crate::slice::skull_day::SETTING, &mut bad);
     let open: crate::open_world::Opts = crate::open_world::read(s, &mut bad);
@@ -497,6 +502,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     let child_wallet: bool = crate::child_wallet::read(s, &mut bad);
     let enemy_souls: bool = crate::enemy_souls::read(s, qol.navi, &mut bad);
     let enemy_souls_mode: crate::enemy_souls::Mode = crate::enemy_souls::read_mode(s, enemy_souls, &mut bad);
+    if difficulty.extra_darkness > 0 && enemy_souls_mode == crate::enemy_souls::Mode::Enemies {
+        npc.on.insert(crate::npc_hints::Kind::KakarikoSon);
+    }
     let starting_enemy_souls: usize = crate::enemy_souls::read_start(s, enemy_souls_mode, &mut bad);
     let gold_souls: bool = crate::gold_souls::read(s, &mut bad);
     let sot_swap: bool = toggle(s, crate::sot_swap::SETTING, &mut bad);
@@ -616,6 +624,9 @@ pub fn plan(s: &Settings) -> Res<Plan> {
     }
     notes.extend(qol.notes());
     notes.extend(crate::npc_hints::note(&npc));
+    if kaepora {
+        notes.push(crate::kaepora::note());
+    }
     notes.extend(kit.notes.iter().cloned());
     if treasure {
         notes.push(crate::slice::treasure::NOTE.to_string());
@@ -733,7 +744,7 @@ pub fn plan(s: &Settings) -> Res<Plan> {
         notes.push(crate::ageless::NOTE.to_string());
     }
     let own_strict: Vec<(&'static str, &'static str)> = if matches!(chests, Mode::Dungeons | Mode::All) { OWN_STRICT.to_vec() } else { Vec::new() };
-    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, new_year, spawn, skull_repeat, rings, ageless, age })
+    Ok(Plan { own_strict, chests, keys, rewards, hearts, world, songs, harp_colors, hints, fast, chest_sizes, intro, start, gates, excluded, notes, drops, skulls, remake, chus, bowl, bag, chu_drops, qol, treasure, tcg_keys, day_skulls, kit, open, npc, kaepora, shops, bridge, debug_names, silver, souls, lacs, rainbow, triforce, trials, door, nocturne, prelude, short, first_pickups, area_intros, full_wallet, story, endings, ocarinas, kokiri_sword, master_sword, child_wallet, enemy_souls, enemy_souls_mode, starting_enemy_souls, gold_souls, sot_swap, enhanced_camera, grottos, difficulty, trap_chests, arrows, places, no_logic, lockout_guard, blockages, winter, new_year, spawn, skull_repeat, rings, ageless, age })
 }
 
 #[cfg(test)]
@@ -792,7 +803,7 @@ mod tests {
         let off: Plan = plan(&Settings::default()).unwrap();
         assert!(!off.area_intros);
         assert!(!off.notes.iter().any(|n| n == crate::area_intros::NOTE));
-        assert!(!off.start_flags().iter().any(|(n, _)| n.starts_with(crate::area_intros::VISIT) || n.contains("Goto_")));
+        assert!(!off.start_flags().iter().any(|(n, _)| n.contains("Goto_")));
         let mut s: Settings = Settings::default();
         s.set(crate::area_intros::SETTING, Value::Bool(true)).unwrap();
         let on: Plan = plan(&s).unwrap();
@@ -1549,6 +1560,19 @@ mod tests {
             s.set(MODE_SETTING, Value::s(mode)).unwrap();
             let p: Plan = plan(&s).unwrap();
             assert!(p.notes.iter().any(|n| n == want) && !p.notes.iter().any(|n| n == gone), "souls {souls} {mode}: {:?}", p.notes);
+        }
+    }
+
+    #[test]
+    fn feat_the_kakariko_son_hints_only_with_extra_darkness_and_enemy_souls_by_enemy() {
+        use crate::enemy_souls::{MODE_ENEMIES, MODE_REGIONAL, MODE_SETTING};
+        for (dark, souls, mode, want) in [(1, true, MODE_ENEMIES, true), (10, true, MODE_ENEMIES, true), (0, true, MODE_ENEMIES, false), (10, false, MODE_ENEMIES, false), (10, true, MODE_REGIONAL, false)] {
+            let mut s: Settings = Settings::default();
+            s.set(crate::difficulty::EXTRA_DARKNESS, Value::Int(dark)).unwrap();
+            s.set(crate::enemy_souls::SETTING, Value::Bool(souls)).unwrap();
+            s.set(MODE_SETTING, Value::s(mode)).unwrap();
+            let p: Plan = plan(&s).unwrap();
+            assert_eq!(p.npc.has(crate::npc_hints::Kind::KakarikoSon), want, "darkness {dark}, souls {souls} {mode}");
         }
     }
 

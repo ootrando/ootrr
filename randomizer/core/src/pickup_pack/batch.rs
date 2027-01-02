@@ -51,10 +51,11 @@ fn source(cache: &mut HM<(String, bool), Vec<Entry>>, rf: &mut Romfs, base: Opti
 }
 
 fn resolve_layers(rf: &Romfs, game: &Byml, jobs: &[Job]) -> Res<Vec<Layers>> {
+    let mut lifts: lift::Lifts = lift::Lifts::new(rf, game)?;
     jobs.iter()
         .map(|j| {
             let posed: Layers = model::layers_in(rf, game, &j.layers)?;
-            Ok(lift::layers_in(game, &j.spec.item, &posed))
+            lifts.layers(&j.spec.item, &posed)
         })
         .collect()
 }
@@ -271,6 +272,56 @@ mod tests {
             base = d.unwrap().root.map(|r| r.join("romfs"));
         }
         base.unwrap()
+    }
+
+    #[test]
+    fn a_scaled_item_shows_at_its_scale_on_the_ground_and_as_a_kit() {
+        use crate::byml::Node;
+        use crate::pickup_pack::actor::MODEL_REF;
+        use crate::pickup_pack::closure::{chain, Pool};
+        use crate::slice::key_spots::Pick;
+        use crate::soul_model::{info_file, MODEL_SCALE};
+        let Some(root) = real() else { return };
+        let mut js: Vec<Job> = Vec::new();
+        for e in crate::pickup_pack::catalog::load().unwrap() {
+            let Some(p) = crate::slice::key_spots::pick(&e.item) else { continue };
+            let (spec, l): (Spec, Layers) = p.spec().unwrap();
+            if l.scale == 0 {
+                continue;
+            }
+            let kit: Pick = Pick { args: e.builds().iter().map(|b| b.0.to_vec()).find(|a| Pick { args: a.clone(), ..p.clone() }.kit_spec().is_ok()).unwrap(), ..p.clone() };
+            js.push(Job { spec, layers: Layers { spin: true, ..l }, kit: false });
+            for (spec, l) in [kit.hang_with().unwrap(), kit.kit_with().unwrap()] {
+                js.push(Job { spec, layers: Layers { spin: true, ..l }, kit: true });
+            }
+        }
+        assert_eq!(js.len(), 48);
+        let got: PB = std::env::temp_dir().join(format!("ootrr_batch_scale_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&got);
+        fs::create_dir_all(&got).unwrap();
+        let x: Extra = run(&root, Some(&got), &js).unwrap();
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let was: Byml = rf.read_byml(ACTOR_INFO).unwrap();
+        let old: Rst = rsizetable::load(&mut rf).unwrap();
+        let mut read = |p: &str| rf.zs.decompress(&fs::read(got.join(p)).unwrap()).unwrap();
+        let now: Byml = Byml::parse(&read(ACTOR_INFO)).unwrap();
+        let rst: Rst = Rst::parse(&read(TABLE_PATH)).unwrap();
+        for j in &js {
+            let name: &str = &j.spec.name;
+            let own: String = info_file(name);
+            assert!(old.get(&own).is_none(), "the game already has {own}");
+            let p: Pool = pool_of(&[x.packs[name].clone()]).unwrap();
+            assert_eq!(chain(&p, name).unwrap().comps[MODEL_REF], format!("?{own}"));
+            assert!(rst.get(&own).unwrap() as usize > p.get(&own).unwrap().len(), "{name}");
+            let from: &str = j.layers.model.as_deref().unwrap_or(&j.spec.item);
+            let mut want: Node = rows::find(&was, from).unwrap().clone();
+            model::scale_row(&mut want, j.layers.scale_factor().unwrap()).unwrap();
+            assert_eq!(p.byml(&own).unwrap().root.get(MODEL_SCALE), want.get(MODEL_SCALE), "{name}");
+            for key in [MODEL_SCALE, "ModelAabbMin", "ModelAabbMax"] {
+                assert_eq!(rows::find(&now, name).unwrap().get(key), want.get(key), "{name} {key}");
+            }
+        }
+        let _ = fs::remove_dir_all(&got);
     }
 
     #[test]

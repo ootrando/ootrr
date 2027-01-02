@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Moblin",
+  "base": "Enemy_Moblin",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint_rush",
+      "card": "feint",
+      "values": {
+        "command": "RushAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 38,
+        "hold": 78,
+        "mode": "sway"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_charge",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "RushAttack",
+        "variation": "Double",
+        "chance": 50,
+        "steps": ["RushAttack", "RushAttack"],
+        "rush_from": 90,
+        "rush_rate": 3.0,
+        "gap": 2,
+        "lead_frames": 24,
+        "lead_rate": 1.6,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

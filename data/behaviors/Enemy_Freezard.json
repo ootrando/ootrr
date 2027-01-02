@@ -1,0 +1,76 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Freezard",
+  "base": "Enemy_Freezard",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "spin_breath",
+      "card": "spin_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "SpinBreath",
+        "chance": 33,
+        "tell_verb": "PreLaunch",
+        "tell_frames": 150,
+        "attack_frames": 75,
+        "cooldown_frames": 150,
+        "tell_as": "Attack",
+        "tell_rate": 1.0,
+        "cooldown_as": "Wait",
+        "revolutions": 1.0,
+        "breath_length": 7.0,
+        "breath_grow_frames": 15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_breath",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleBreath",
+        "chance": 50,
+        "steps": ["BasicAttack", "BasicAttack"],
+        "gap": 30,
+        "gap_as": "Attack",
+        "recovery": 12,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "frost_bolt",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "PreLaunch",
+        "variation": "FrostBolt",
+        "chance": 40,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Effect_0",
+        "charge": 60,
+        "charge_as": "Attack",
+        "face_frames": 36,
+        "speed": 9.0,
+        "recovery": 60,
+        "recover_as": "Wait",
+        "element": "ice",
+        "damage": 2,
+        "elink_user": "Twinrova_Bullet_IceBullet"
+      }
+    }
+  ]
+}

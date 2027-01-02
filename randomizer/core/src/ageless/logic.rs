@@ -127,6 +127,35 @@ fn ageless_helpers_build_and_gate_every_item_individually() {
 }
 
 #[test]
+fn child_link_blocks_with_the_hylian_shield_in_kill_rules_without_the_ageless_setting() {
+    let d: Data = Data::load().unwrap();
+    let rules: [&str; 3] = [crate::enemy_rando::kill_gen::SHIELD, "can_kill_blue_bubble", "has_shield"];
+    let w: World = probe(&d, &[], &rules);
+    assert!(holds(&w, 0, Age::Child, &["Hylian Shield"]));
+    assert!(holds(&w, 1, Age::Child, &["Hylian Shield", "Kokiri Sword"]));
+    assert!(!holds(&w, 2, Age::Child, &["Hylian Shield"]));
+}
+
+#[test]
+fn the_mirror_shield_checks_of_the_spirit_temple_need_adult_link_when_strength_is_ageless() {
+    let d: Data = Data::load().unwrap();
+    let over: [(&str, &str); 4] = [(STRENGTH, "true"), (HOOKSHOT, "true"), (BOW, "true"), (crate::ageless::HAMMER, "true")];
+    let w: World = probe(&d, &[(STRENGTH, "true")], &["can_light_sun_switch"]);
+    assert!(!holds(&w, 0, Age::Child, &["Mirror Shield"]));
+    assert!(holds(&w, 0, Age::Adult, &["Mirror Shield"]));
+    assert!(!holds(&w, 0, Age::Adult, &[]));
+    for (name, age, want) in [("child", Age::Child, false), ("adult", Age::Adult, true)] {
+        with_age_locked(&d, &over, name, |w, s| {
+            assert!(s.loc_access(w.loc("Spirit Temple Hallway Left Invisible Chest").unwrap()), "{name}");
+            for n in ["Spirit Temple Mirror Shield Sun Switch Chest", "Spirit Temple Topmost Fake Sun Switch Chest"] {
+                assert_eq!(s.loc_access(w.loc(n).unwrap()), want, "{name} {n}");
+            }
+            assert_eq!(s.region_reached(w.region("Spirit Temple Before Boss").unwrap(), Some(age)), want, "{name}");
+        });
+    }
+}
+
+#[test]
 fn ageless_preserves_enemy_soul_requirements_in_kill_rules() {
     let d: Data = Data::load().unwrap();
     let rules: [&str; 5] = [
@@ -228,7 +257,8 @@ fn enabling_only_ageless_strength_leaves_unrelated_helpers_identical_to_default(
         assert!(!holds(&w_str, 0, Age::Child, &["Dins Fire", "Magic Meter"]));
         assert!(!holds(&w_str, 1, Age::Child, &["Bomb Bag"]));
         assert!(!holds(&w_str, 8, Age::Adult, &["Hylian Shield"]) || !ms);
-        assert!(holds(&w_str, 9, Age::Child, &["Mirror Shield"]));
+        assert!(!holds(&w_str, 9, Age::Child, &["Mirror Shield"]));
+        assert!(holds(&w_str, 9, Age::Adult, &["Mirror Shield"]));
         assert!(holds(&w_str, 10, Age::Adult, &["Fire Arrows"]));
     }
 }

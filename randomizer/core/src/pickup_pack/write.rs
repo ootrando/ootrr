@@ -114,6 +114,9 @@ pub(crate) fn add_rows(ys: &mut [Byml; 3], s: &Spec, l: &Layers, identity: &str)
     if let Some(m) = &l.model {
         crate::pickup_pack::model::row(&mut a, rows::need(&ys[0], m, ACTOR_INFO)?, l.pose.as_deref())?;
     }
+    if let Some(k) = l.scale_factor() {
+        crate::pickup_pack::model::scale_row(&mut a, k)?;
+    }
     if named {
         a.set(rows::ACTOR_NAME, Node::Str(s.name.clone()));
     }

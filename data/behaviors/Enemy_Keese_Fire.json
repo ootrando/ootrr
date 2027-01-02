@@ -1,0 +1,66 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Keese_Fire",
+  "base": "Enemy_Keese_Fire",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "double_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Double",
+        "chance": 30,
+        "steps": ["BasicAttack", "Walk:AfterAttack", "BasicAttack"],
+        "retreat_step": "Walk:AfterAttack",
+        "retreat_speed": 6.0,
+        "retreat_distance": 7.0,
+        "retreat_frames": 75,
+        "track": true,
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Walk"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_swoop",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Flank",
+        "chance": 43,
+        "steps": ["CircleMove:AfterAttack", "BasicAttack"],
+        "orbit_step": "CircleMove:AfterAttack",
+        "orbit_speed": 6.5,
+        "orbit_frames": 95,
+        "orbit_as": "Glide",
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Walk"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fire_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Spit",
+        "chance": 63,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Head",
+        "charge": 36,
+        "charge_as": "Walk",
+        "speed": 10.0,
+        "recovery": 48,
+        "recover_as": "Walk",
+        "require_bool": "IsFireKeese",
+        "require_value": true
+      }
+    }
+  ]
+}

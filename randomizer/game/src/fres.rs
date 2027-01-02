@@ -1,9 +1,12 @@
 pub mod bin;
+pub mod curve;
 pub mod dict;
 pub mod fill;
 pub mod half;
 pub mod merge;
 pub mod model;
+pub mod path;
 pub mod rlt;
+pub mod scene;
 pub mod solid;
 pub mod space;

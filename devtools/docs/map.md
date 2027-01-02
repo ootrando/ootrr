@@ -27,6 +27,19 @@ Map controls live in a single top ribbon directly under the main tabs so switchi
 - **Batch Multi-Select (`Shift+Click`):** `Shift+Click` multiple actors (e.g. a cluster of pots) to highlight them with gold rings. The ribbon reveals **`N selected` → `Batch Name in Logic →`**, which opens the **Logic** tab with those exact actors pre-selected for batch enumeration.
 - **Deep Links:** `http://127.0.0.1:47840/#map=<Map>&cam=orbit,<x>,<y>,<z>,<d>,<yaw>,<pitch>`.
 
+## Owl Flights
+
+**Owl Flights** on the ribbon opens a drawer with the game's four owl flights and your saved drafts. Choosing one opens its map and draws the owl's path (coloured by climb and dive, or by speed), Link's path, the camera's path and the camera's view. Play it, drag the frame slider, or tick **Cutscene Camera POV** to watch through the cutscene's camera.
+
+- **New path:** type one owl position a line (`x, y, z` or `x y z`), or click the ground and press **Add current map cursor / camera target**. **Preview Path** draws the flight on the open map, and **Save Draft** keeps it.
+- **Fixed lengths:** a new flight keeps the frames of the flight it is made from (1100 for an exit, 121 for the approach of a landing), so a long landing path is a fast one.
+- **Exit:** the first second is the game's own pick-up, turned towards waypoint 2. The path then blends in over two seconds, so waypoints close to the start are not met exactly.
+- **Landing:** the last waypoint is where the owl lets go. The rest of the scene is the game's own, turned and moved to fit. `drop_gap` is how much higher Link lands than he does in the game's own scene, measured from the ground.
+- **Distance, speed and gradient range** cover the part where the owl carries Link. After a drop the game's own owl leaves at 0.74 units a frame, so the 0.45 limit doesn't apply there.
+- **Terrain:** the owl, Link and the camera are checked against the map's collision. Invisible walls are passed. Contact is expected while Link is picked up and after he is dropped, so the owl's and Link's rows there are marked `grounded` and don't count.
+- **Deep link:** `#map=<Map>&flight=<id>`, for the game's flights and saved drafts.
+- **API:** `GET /api/flights`, `GET /api/flights/clearance?id=<id>`, `POST /api/flights/preview`, `POST /api/flights/save`. Drafts are kept in `owl-flight-drafts.json`, in the `data` folder of `--longshot-mod`, else in the `--data` folder.
+
 ## Live Game Tracking, Warp & Teleport
 
 When a game is running (and `--no-live` is not set), `/api/live` polls once per second via `randomizer/mem` to show Link's live position, heading arrow, and collected checks. When *Follow Link* is enabled, *Auto-cut elevation to Link* can be toggled independently so Link tracking can run with or without automatic floor slicing. `link` in its answer says whether the position can be trusted: `placed` (Link is drawn), `loading` (a map is loading) or `waiting` (the position hasn't changed on this map yet). After a map change the game keeps the old map's position until the load ends, so Link is drawn from the first new one. A page that first looks after the load has ended sees no change, so without the control pipe below Link appears once he moves.

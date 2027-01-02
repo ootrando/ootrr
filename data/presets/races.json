@@ -61,6 +61,7 @@
     "prelude_trigger": "classic",
     "faster_blocks": true,
     "skip_area_intros": true,
+    "owl_warps": true,
     "night_skulls_suns_song": true,
     "free_scarecrow": true,
     "skip_tower_escape": true,

@@ -690,6 +690,13 @@ pub fn set_picture_uv_u1(raw: &mut [u8], name: &str, expected: f32, next: f32) -
     Ok(())
 }
 
+pub(crate) fn set_pane_pos(raw: &mut [u8], name: &str, pos: (f32, f32)) -> Res<()> {
+    let d0: Dict = read_dict(raw, D0)?;
+    let o: usize = d0.obj(need(raw, &d0, name, "pane")?)?;
+    wr_f32(raw, o + 0x1c, pos.0)?;
+    wr_f32(raw, o + 0x20, pos.1)
+}
+
 pub fn append_null_pane(raw: &[u8], cfg: &NullPaneSpec) -> Res<Vec<u8>> {
     let mut p: Plan = Plan::new(raw)?;
     let d0: Dict = read_dict(raw, D0)?;

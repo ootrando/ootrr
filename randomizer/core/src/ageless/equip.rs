@@ -31,6 +31,7 @@ const F32_STRIDE: usize = 16;
 const SEQUENTIAL: u16 = 2;
 const BOOL_SELECTOR: u16 = 7;
 const HYLIAN_PACK: &str = "Pack/Actor/Weapon_Shield_Hylian.pack.zs";
+const DARK_LINK_SHIELD_PACK: &str = "Pack/Actor/Weapon_Shield_DarkLinkShield.pack.zs";
 const HYLIAN_PARAM: &str = "Component/ShieldParam/Weapon_Shield_Hylian.game__component__ShieldParam.bgyml";
 const BIGGORON_PACK: &str = "Pack/Actor/Weapon_Sword_Biggoron.pack.zs";
 const BIGGORON_PARAM: &str = "Component/WeaponParam/Weapon_Sword_Biggoron.game__component__WeaponParam.bgyml";
@@ -38,6 +39,10 @@ const GIANT_PACK: &str = "Pack/Actor/Weapon_Sword_Giant.pack.zs";
 const GIANT_PARAM: &str = "Component/WeaponParam/Weapon_Sword_Giant.game__component__WeaponParam.bgyml";
 const BROKEN_PACK: &str = "Pack/Actor/Weapon_Sword_BrokenGiant.pack.zs";
 const BROKEN_PARAM: &str = "Component/WeaponParam/Weapon_Sword_BrokenGiant.game__component__WeaponParam.bgyml";
+
+pub fn pack_path(actor: &str) -> String {
+    format!("Pack/Actor/{actor}.pack.zs")
+}
 
 pub fn strip_for_adult_param(raw: &[u8]) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
@@ -226,8 +231,9 @@ pub fn patch_arrow_pack(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts) -> Res<()> {
-    let jobs: [(bool, &str, &str); 4] = [
+    let jobs: [(bool, &str, &str); 5] = [
         (o.hylian_shield, HYLIAN_PACK, HYLIAN_PARAM),
+        (o.hylian_shield, DARK_LINK_SHIELD_PACK, HYLIAN_PARAM),
         (o.biggoron_sword, BIGGORON_PACK, BIGGORON_PARAM),
         (o.giants_knife, GIANT_PACK, GIANT_PARAM),
         (o.giants_knife, BROKEN_PACK, BROKEN_PARAM),
@@ -306,5 +312,35 @@ mod tests {
         let ay: Byml = Byml::parse(&sarc::get(&aes, ARROW_PARAM).unwrap().data).unwrap();
         assert_eq!(ay.root.get("IsPrepareVisibleOff"), Some(&Node::Bool(true)));
         assert_eq!(ay.root.get("IsSyncModelViewShooterPrepared"), Some(&Node::Bool(false)));
+    }
+
+    #[test]
+    fn dark_link_shield_pack_keeps_the_same_hylian_param_as_the_hylian_shield_pack() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-dark-shield-{}", std::process::id()));
+        let mut none: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut none, &work, &Opts::default()).unwrap();
+        assert!(none.is_empty());
+        let mut late: Vec<Out> = Vec::new();
+        stage(&mut rf, &mut late, &work, &Opts { hylian_shield: true, ..Opts::default() }).unwrap();
+        let mut paths: Vec<&str> = late.iter().map(|x| x.path.as_str()).collect();
+        paths.sort();
+        assert_eq!(paths, [DARK_LINK_SHIELD_PACK, HYLIAN_PACK]);
+        let mut params: Vec<Vec<u8>> = Vec::new();
+        for x in &late {
+            let was: Vec<Entry> = sarc::parse(&rf.read_zs(&x.path).unwrap()).unwrap();
+            let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
+            assert_eq!(now.len(), was.len(), "{}", x.path);
+            for e in was.iter().filter(|e| e.name != HYLIAN_PARAM) {
+                assert_eq!(sarc::get(&now, &e.name).unwrap().data, e.data, "{} {}", x.path, e.name);
+            }
+            let d: Vec<u8> = sarc::get(&now, HYLIAN_PARAM).unwrap().data.clone();
+            assert_ne!(d, sarc::get(&was, HYLIAN_PARAM).unwrap().data, "{}", x.path);
+            params.push(d);
+        }
+        assert_eq!(params[0], params[1]);
     }
 }

@@ -48,7 +48,7 @@ pub const PHYSICS_REF: &str = "PhysicsRef";
 pub const DYNAMIC: u32 = 3672686866;
 const SETS: &str = "Phive/ControllerSetParam/";
 const BODY: &str = "Body";
-const SET_PATH: &str = "ControllerSetPath";
+pub const SET_PATH: &str = "ControllerSetPath";
 const BODIES: &str = "RigidBodyEntityNamePathAry";
 const FILE_PATH: &str = "FilePath";
 const MOTION: &str = "MotionType";
@@ -124,7 +124,7 @@ pub(crate) fn inherited(p: &Pool, first: &str, k: &str) -> Res<Option<Node>> {
     Ok(None)
 }
 
-fn linked(p: &Pool, from: &str, k: &str) -> Res<Option<String>> {
+pub(crate) fn linked(p: &Pool, from: &str, k: &str) -> Res<Option<String>> {
     Ok(inherited(p, from, k)?.and_then(|v| v.as_str().and_then(norm)))
 }
 
@@ -170,13 +170,17 @@ pub fn token_like(p: &Pool, t: &Pool, name: &str) -> Res<bool> {
     Ok(HANG_REFS.iter().all(|k| c.comps.get(*k).is_some() && c.comps.get(*k) == tc.comps.get(*k)) && !falls(p, &c)? && auto(p, &c)?)
 }
 
-fn child(p: &Pool, s: &Spec, own: &Chain) -> Res<Made> {
+fn child(p: &Pool, s: &Spec, own: &Chain, l: &Layers) -> Res<Made> {
     let up: String = norm(need(own, &s.item, POUCH_REF)?).filter(|f| p.get(f).is_some()).ok_or_else(|| E::Msg(format!("{} keeps its pouch file outside its pack", s.item)))?;
     let version: u16 = p.byml(&actor_file(TOKEN))?.version;
     let path: String = pouch_file(&s.name);
     let base: Chain = chain(p, BASE)?;
     let mut comps: Node = Node::Map(Vec::new());
+    let mut extra: Vec<(String, Vec<u8>)> = Vec::new();
     comps.set(POUCH_REF, Node::Str(local(&path)));
+    if l.spin {
+        crate::pickup_pack::actor::add_spin(p, &s.name, version, &mut comps, &mut extra)?;
+    }
     let mut swap: Vec<&str> = Vec::new();
     if !near(own, &base) {
         swap.push(ATTENTION_REF);
@@ -203,7 +207,7 @@ fn child(p: &Pool, s: &Spec, own: &Chain) -> Res<Made> {
         actor: (actor_file(&s.name), Byml { root: actor, version, big: false }.write()?),
         pouch: (path, Byml { root: pouch, version, big: false }.write()?),
         identity: identity(p, s, own, &up)?,
-        extra: Vec::new(),
+        extra,
     })
 }
 
@@ -242,13 +246,16 @@ pub fn plan_with(packs: &[Vec<Entry>], s: &Spec, l: &Layers) -> Res<Plan> {
     let mut p: Pool = pool_of(packs)?;
     let own: Chain = chain(&p, &s.item)?;
     let from_pickup: bool = own.files.contains(&actor_file(BASE));
+    if from_pickup && l.scale != 0 {
+        return Err(E::Format("pickup kit: a shipped pickup keeps its own size, the scale is only for an item"));
+    }
     let tc: Chain = chain(&p, TOKEN)?;
     if s.item == TOKEN || REFS.iter().all(|k| own.comps.get(*k) == tc.comps.get(*k)) {
         return Err(E::Msg(format!("{} already carries the token kit", s.item)));
     }
     let peers: Vec<(String, usize)> = p.files.iter().map(|e| (e.0.clone(), e.1.len())).collect();
     let first: Made = if from_pickup {
-        child(&p, s, &own)?
+        child(&p, s, &own, l)?
     } else {
         // The kit's own files are checked once selected (below): a graph file of the item's own
         // pack, such as the dungeon map's AI, is never reached through the thin template.
@@ -538,14 +545,23 @@ pub fn shared_files(token: &[Entry]) -> Res<Vec<String>> {
 }
 
 pub fn sources(rf: &mut Romfs, item: &str, token: &[Entry]) -> Res<Vec<Vec<Entry>>> {
+    sources_with(rf, item, token, &Layers::default())
+}
+
+pub fn sources_with(rf: &mut Romfs, item: &str, token: &[Entry], l: &Layers) -> Res<Vec<Vec<Entry>>> {
     let own: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_of(item))?)?;
     let mut packs: Vec<Vec<Entry>> = Vec::new();
     if !shipped(&own) {
         for n in [BASE, DONOR] {
             packs.push(sarc::parse(&rf.read_zs(&pack_of(n))?)?);
         }
-    } else if !touch(&pool_of(&[own.clone()])?, item)? {
-        packs.push(sarc::parse(&rf.read_zs(&pack_of(BASE))?)?);
+    } else {
+        if !touch(&pool_of(&[own.clone()])?, item)? {
+            packs.push(sarc::parse(&rf.read_zs(&pack_of(BASE))?)?);
+        }
+        if l.spin && item != DONOR {
+            packs.push(sarc::parse(&rf.read_zs(&pack_of(DONOR))?)?);
+        }
     }
     packs.push(own);
     packs.push(token.to_vec());

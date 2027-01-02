@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::collections::HashMap as HM;
     use std::path::PathBuf as PB;
 
@@ -41,7 +41,7 @@ mod tests {
     }
 
     fn soul(item: &str) -> &'static Bs {
-        crate::enemy_souls::of_item(item).unwrap()
+        crate::boss_souls::of_item(item).unwrap()
     }
 
     fn plant(d: &Dt, s: &St, want: &[(String, String)]) -> Gn {
@@ -117,7 +117,7 @@ mod tests {
         out
     }
 
-    fn simulated(d: &Dt, m: &mut Sm, flows: &HM<String, Fw>, loc: &str, item: &str, c: Cr) -> usize {
+    pub fn simulated(d: &Dt, m: &mut Sm, flows: &HM<String, Fw>, loc: &str, item: &str, c: Cr) -> usize {
         let bs: &Bs = soul(item);
         let mut runs: usize = 0;
         match c {

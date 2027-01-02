@@ -262,22 +262,21 @@ fn tiered_shelf(d: &Data, loc: &str, item: &str) -> bool {
     crate::shops::is_loc(loc) && crate::shops::jobs::tiered_family(d, item).is_some()
 }
 
-fn views(d: &Data, seed: &SeedFile, chests: Vec<Slot>) -> Res<BM<String, String>> {
+fn views_in(w: &World, place: &Placement, targets: &[Slot]) -> Res<BM<String, String>> {
     let mut out: BM<String, String> = BM::new();
-    if chests.is_empty() {
+    if targets.is_empty() {
         return Ok(out);
     }
-    let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
-    let when: Vec<Option<usize>> = spheres(&w, &place);
-    let fams: BS<&'static str> = chests.iter().map(|s| s.family).collect();
+    let when: Vec<Option<usize>> = spheres(w, place);
+    let fams: BS<&'static str> = targets.iter().map(|s| s.family).collect();
     for f in fams {
         let t: &[&str] = tiers(f)?;
-        let Some(name) = chests.iter().find(|s| s.family == f).map(|s| s.item.as_str()) else { continue };
+        let Some(name) = targets.iter().find(|s| s.family == f).map(|s| s.item.as_str()) else { continue };
         let Some(it) = w.item(name) else { continue };
         let mut holders: Vec<(usize, &str)> = (0..w.locs.len()).filter(|l| place.get(*l) == Some(it)).map(|l| (when[l].unwrap_or(usize::MAX), w.locs[l].name.as_str())).collect();
         holders.sort();
-        let start: usize = held_at_start(&w, it);
-        for s in chests.iter().filter(|s| s.family == f) {
+        let start: usize = held_at_start(w, it);
+        for s in targets.iter().filter(|s| s.family == f) {
             let Some(k) = holders.iter().position(|h| h.1 == s.loc) else { continue };
             out.insert(s.loc.clone(), t[(start + k).min(t.len() - 1)].to_string());
         }
@@ -285,10 +284,15 @@ fn views(d: &Data, seed: &SeedFile, chests: Vec<Slot>) -> Res<BM<String, String>
     Ok(out)
 }
 
+fn views(d: &Data, seed: &SeedFile, chests: Vec<Slot>) -> Res<BM<String, String>> {
+    if chests.is_empty() {
+        return Ok(BM::new());
+    }
+    let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
+    views_in(&w, &place, &chests)
+}
+
 pub fn fixed_actors(d: &Data, seed: &SeedFile) -> Res<Verdict> {
-    // An Ice Trap gives nothing, so the spot counts as junk here (as it did when the seed was
-    // generated), not as the item it looks like: a look that opened a route would let the player
-    // reach a fixed spot sooner than the logic allows, and the build would refuse a good seed.
     let plain: SeedFile;
     let seed: &SeedFile = if seed.cold.is_empty() {
         seed
@@ -296,7 +300,6 @@ pub fn fixed_actors(d: &Data, seed: &SeedFile) -> Res<Verdict> {
         let mut s: SeedFile = seed.clone();
         for loc in seed.cold.keys() {
             s.placements.insert(loc.clone(), crate::frost::fake::RUPEE_ITEM.to_string());
-            // A shop deal's entry names the same item as its placement (shops::seed::layout).
             if let Some(e) = s.shops.get_mut(loc).filter(|e| e.deal) {
                 e.item = crate::frost::fake::RUPEE_ITEM.to_string();
             }
@@ -304,11 +307,20 @@ pub fn fixed_actors(d: &Data, seed: &SeedFile) -> Res<Verdict> {
         plain = s;
         &plain
     };
-    if !slots(d, &seed.placements).iter().any(|s| s.give == Give::Open) {
+    let all: Vec<Slot> = slots(d, &seed.placements);
+    if !all.iter().any(|s| s.give == Give::Open) {
         return Ok(Verdict::default());
     }
     let (w, place): (World, Placement) = crate::slice::starts::rebuild(d, seed)?;
-    judge(d, &w, &place, &seed.placements)
+    let mut v: Verdict = judge(d, &w, &place, &seed.placements)?;
+    let pickups: Vec<Slot> = all
+        .into_iter()
+        .filter(|s| s.give == Give::Open && crate::pickup_tiers::runtime(d, &s.loc) && !crate::slice::key_spots::TOP_ONLY.contains(&s.family))
+        .collect();
+    for (loc, actor) in views_in(&w, &place, &pickups)? {
+        v.assign.insert(loc, actor);
+    }
+    Ok(v)
 }
 
 #[cfg(test)]
@@ -775,6 +787,42 @@ mod tests {
         assert!(crate::slice::starts::rebuild(&d, &bad).is_err());
         let v: BM<String, String> = shelf_views(&d, &bad).unwrap();
         assert!(v.is_empty(), "{v:?}");
+    }
+
+    #[test]
+    fn runtime_pickup_spots_show_tiers_in_reach_order_with_chests() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[("shuffle_chests", "all"), ("shuffle_freestanding_items", "all")]);
+        let spot_a: &str = "KF Top of Sarias Recovery Heart 1";
+        let spot_b: &str = "KF Top of Sarias Recovery Heart 2";
+        let plando: Vec<String> = vec![
+            format!("{EARLY_CHEST}=Progressive Strength Upgrade"),
+            format!("{spot_a}=Progressive Strength Upgrade"),
+            format!("{spot_b}=Progressive Strength Upgrade"),
+        ];
+        let g: Generated = roll_with(&d, &s, "pickup views strength", &plando);
+        let (_, hs): (usize, Vec<(usize, String)>) = holders(&d, &g.seed_file, "Progressive Strength Upgrade");
+        assert_eq!(hs.len(), 3, "{hs:?}");
+        let v: Verdict = fixed_actors(&d, &g.seed_file).unwrap();
+        assert!(v.bad.is_empty(), "{:?}", v.bad);
+        let c: BM<String, String> = chest_views(&d, &g.seed_file).unwrap();
+        let ts: &[&str] = tiers("Strength").unwrap();
+        for (j, (_, loc)) in hs.iter().enumerate() {
+            let got: Option<&str> = v.assign.get(loc).or_else(|| c.get(loc)).map(|x| x.as_str());
+            assert_eq!(got, Some(ts[j]), "{loc} at place {j} of {hs:?}");
+        }
+        assert_ne!(v.assign.get(spot_b).map(|x| x.as_str()), Some("Item_Gauntlet_Goron"));
+    }
+
+    #[test]
+    fn top_only_pickup_spots_keep_their_top_tier() {
+        let d: Data = Data::load().unwrap();
+        let s: Settings = with(&[("shuffle_chests", "all"), ("shuffle_freestanding_items", "all")]);
+        let spot: &str = "KF Top of Sarias Recovery Heart 1";
+        let g: Generated = roll_with(&d, &s, "pickup views top only", &[format!("{spot}=Deku Stick Capacity")]);
+        let v: Verdict = fixed_actors(&d, &g.seed_file).unwrap();
+        assert!(v.bad.is_empty(), "{:?}", v.bad);
+        assert_eq!(v.assign.get(spot).map(|x| x.as_str()), Some("Item_StickBag_Large"));
     }
 }
 

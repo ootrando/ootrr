@@ -1,0 +1,32 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Volvagia",
+  "base": "Enemy_DungeonBoss_Volvagia",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "boss_roam",
+      "card": "boss_clone_roam",
+      "values": {
+        "battle_presentation": "Component/BattlePresentationParam/EnemyCommon.game__component__BattlePresentationParam.bgyml",
+        "death_procedures_class": "Enemy_C_Volvagia",
+        "blank_boss_events": true,
+        "arena_scale": 1.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flee_drop",
+      "card": "custom_death_flee_drop",
+      "values": {
+        "flee_as": "Dive",
+        "flee_frames": 60.0,
+        "hide_model": true,
+        "drop_actor": "Obj_Rupee_Purple",
+        "holder_key": "RupeePurple",
+        "drop_rise": 1.5,
+        "force_up_drop": true
+      }
+    }
+  ]
+}

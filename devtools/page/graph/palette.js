@@ -68,7 +68,11 @@
     return false;
   }
 
-  function logicName(g) { return String(g.logic || g.file || g.key).replace(/\.logic\.module$/, ''); }
+  function logicName(g) { return g.logic_label || String(g.logic || g.file || g.key).replace(/\.logic\.module$/, ''); }
+  function mapLabel(m, g) {
+    if (g && g.map_label) return g.map_label;
+    return (typeof window !== 'undefined' && window.HumanNames && window.HumanNames.map(m)) || m;
+  }
 
   function buildIndexEntries(src) {
     var out = [];
@@ -84,17 +88,20 @@
         var cat = g.category ? g.category + ' · ' : '';
         out.push({ grp: 'kind', key: g.key, label: g.title || g.kind, sub: (g.custom ? 'custom copy · ' : '') + cat + g.kind, primary: splitCamelCaseWords((g.title || '') + ' ' + g.kind), hay: buildSearchHaystack([g.title, g.kind, g.category]), custom: !!g.custom });
       } else if (t === 'ai') {
-        out.push({ grp: 'ai', key: g.key, label: g.title || g.file, sub: g.kind, primary: splitCamelCaseWords((g.title || g.file) + ' ' + g.kind), hay: buildSearchHaystack([g.title, g.file, g.kind]), custom: false });
+        var aiLbl = g.label || g.title || g.file;
+        out.push({ grp: 'ai', key: g.key, label: aiLbl, sub: g.kind_label || g.kind, primary: splitCamelCaseWords(aiLbl + ' ' + (g.title || g.file) + ' ' + (g.kind_label || '') + ' ' + g.kind), hay: buildSearchHaystack([aiLbl, g.title, g.file, g.kind_label, g.kind]), custom: false });
       } else if (t === 'seq') {
-        out.push({ grp: 'seq', key: g.key, label: g.title || g.file, sub: (g.folder || 'Sequence') + ' · ' + (g.file || ''), primary: splitCamelCaseWords((g.title || '') + ' ' + (g.file || '')), hay: buildSearchHaystack([g.title, g.file, g.folder]), custom: false });
+        var seqLbl = g.label || g.title || g.file;
+        out.push({ grp: 'seq', key: g.key, label: seqLbl, sub: (g.folder || 'Sequence') + ' · ' + (g.file || ''), primary: splitCamelCaseWords(seqLbl + ' ' + (g.title || '') + ' ' + (g.file || '')), hay: buildSearchHaystack([seqLbl, g.title, g.file, g.folder]), custom: false });
       } else if (t === 'evflow') {
-        out.push({ grp: 'evflow', key: g.key, label: g.title || g.file, sub: 'EventFlow · ' + (g.file || ''), primary: splitCamelCaseWords((g.title || '') + ' ' + (g.file || '')), hay: buildSearchHaystack([g.title, g.file]), custom: false });
+        var evLbl = g.label || g.title || g.file;
+        out.push({ grp: 'evflow', key: g.key, label: evLbl, sub: 'EventFlow · ' + (g.file || ''), primary: splitCamelCaseWords(evLbl + ' ' + (g.title || '') + ' ' + (g.file || '')), hay: buildSearchHaystack([evLbl, g.title, g.file]), custom: false });
       } else {
-        var en = Object.keys(g.enemies || {}), c = g.counts || {};
+        var en = Object.keys(g.enemies || {}), c = g.counts || {}, ml = mapLabel(g.map, g);
         out.push({
-          grp: 'map', key: g.key, label: logicName(g) + (g.room === null || g.room === undefined ? '' : '  · room ' + g.room),
-          sub: g.map + ' · ' + (c.nodes || 0) + ' nodes' + (g.gates && g.gates.length ? ' · gate' : '') + (en.length ? ' · ' + en.slice(0, 3).join(', ') : ''),
-          primary: splitCamelCaseWords(logicName(g) + ' ' + (g.gates || []).join(' ') + ' ' + en.join(' ')), hay: buildSearchHaystack([logicName(g), g.map, g.file, g.key].concat(g.gates || [], en)), custom: false, map: g.map
+          grp: 'map', key: g.key, label: logicName(g) + (g.room === null || g.room === undefined ? '' : '  · Room ' + g.room),
+          sub: ml + ' · ' + (c.nodes || 0) + ' nodes' + (g.gates && g.gates.length ? ' · gate' : '') + (en.length ? ' · ' + en.slice(0, 3).join(', ') : ''),
+          primary: splitCamelCaseWords(logicName(g) + ' ' + (g.logic || '') + ' ' + ml + ' ' + (g.gates || []).join(' ') + ' ' + en.join(' ')), hay: buildSearchHaystack([logicName(g), g.logic, ml, g.map, g.file, g.key].concat(g.gates || [], en)), custom: false, map: g.map
         });
         ['flags', 'events'].forEach(function (field) {
           if (!Array.isArray(g[field])) return;
@@ -106,8 +113,8 @@
       }
     });
     Object.keys(src.maps || {}).forEach(function (m) {
-      var n = src.maps[m] || {};
-      out.push({ grp: 'maps', key: m, label: m, sub: (n.groups || 0) + ' groups', primary: splitCamelCaseWords(m), hay: buildSearchHaystack([m]), custom: false });
+      var n = src.maps[m] || {}, ml = n.label || mapLabel(m);
+      out.push({ grp: 'maps', key: m, label: ml, sub: (n.groups || 0) + ' groups', primary: splitCamelCaseWords(ml + ' ' + m), hay: buildSearchHaystack([ml, m]), custom: false });
     });
     return out;
   }

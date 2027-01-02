@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "enemy": "Enemy_MiddleBoss_Lizalfos",
+  "base": "Enemy_MiddleBoss_Lizalfos",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "echo_cut",
+      "card": "attack_chain",
+      "values": { "move": "Lizalfos or Dinolfos: echo cut", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "warning_cry",
+      "card": "attack_chain",
+      "values": { "move": "Lizalfos or Dinolfos: warning cry", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

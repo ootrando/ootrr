@@ -1,12 +1,11 @@
 mod clips;
 mod names;
 mod read;
+pub(crate) mod schema;
 mod source;
 
 #[cfg(test)]
 mod game;
-#[cfg(test)]
-mod schema;
 
 use crate::error::Res;
 use crate::json::{self as jn, Json as J};
@@ -41,6 +40,7 @@ pub enum Unit {
     Percent,
     Ratio,
     Text,
+    None,
 }
 
 impl Unit {
@@ -56,6 +56,7 @@ impl Unit {
             "percent" => Some(Unit::Percent),
             "ratio" => Some(Unit::Ratio),
             "text" => Some(Unit::Text),
+            "none" => Some(Unit::None),
             _ => None,
         }
     }
@@ -77,6 +78,7 @@ pub enum Type {
     F32,
     S32,
     Str,
+    StrList,
     Bool,
 }
 
@@ -219,7 +221,17 @@ pub struct Cards {
     pub cards: Vec<Card>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergeOutcome {
+    pub added: Vec<String>,
+    pub duplicates: Vec<String>,
+}
+
 impl Cards {
+    pub fn catalogue_text() -> &'static str {
+        TEXT
+    }
+
     pub fn load() -> Res<Cards> {
         Cards::parse(TEXT)
     }
@@ -239,6 +251,39 @@ impl Cards {
             cards.push(card_of(k, x, &verbs)?);
         }
         Ok(Cards { note: text(&v, "note", FILE)?, verbs, cards })
+    }
+
+    pub fn merge_json(&mut self, extra_src: &str) -> Res<MergeOutcome> {
+        let v: J = jn::parse(extra_src)?;
+        keys(&v, &["format", "note", "verbs", "cards"], FILE)?;
+        if field(&v, "format", FILE)?.as_i64() != Some(FORMAT) {
+            return fail(FILE, format!("format must be {FORMAT}"));
+        }
+        let mut all_verbs: Vec<Verb> = self.verbs.clone();
+        let mut new_verbs: Vec<Verb> = Vec::new();
+        for (k, x) in opt_pairs(&v, "verbs", FILE)? {
+            let vb: Verb = verb_of(k, x)?;
+            if !all_verbs.iter().any(|old| old.number == vb.number) {
+                all_verbs.push(vb.clone());
+                new_verbs.push(vb);
+            }
+        }
+        let mut parsed: Vec<Card> = Vec::new();
+        for (k, x) in pairs(&v, "cards", FILE)? {
+            parsed.push(card_of(k, x, &all_verbs)?);
+        }
+        self.verbs.extend(new_verbs);
+        let mut added: Vec<String> = Vec::new();
+        let mut duplicates: Vec<String> = Vec::new();
+        for c in parsed {
+            if self.card(&c.id).is_some() {
+                duplicates.push(c.id);
+            } else {
+                added.push(c.id.clone());
+                self.cards.push(c);
+            }
+        }
+        Ok(MergeOutcome { added, duplicates })
     }
 
     pub fn card(&self, id: &str) -> Option<&Card> {
@@ -479,8 +524,8 @@ fn card_of(id: &str, v: &J, verbs: &[Verb]) -> Res<Card> {
         return fail(&at, format!("verb {n} is not in the verb table"));
     }
     let kind: Kind = kind_of(&text(v, "group", &at)?, &at)?;
-    if (verb.is_some()) != matches!(kind, Kind::Action | Kind::Wait) {
-        return fail(&at, "an action or wait card has a verb, the others have none");
+    if verb.is_some() && !matches!(kind, Kind::Action | Kind::Wait) {
+        return fail(&at, "only an action or wait card may have a verb");
     }
     let clips: Vec<String> = strings(v, "clips", &at)?;
     let note: &J = field(v, "clips_note", &at)?;
@@ -531,7 +576,7 @@ mod tests {
             assert!(errs.is_empty(), "{what}: {errs:?}");
         }
         let s: J = jn::parse(CARDS_SCHEMA).unwrap();
-        let broken: J = jn::parse(&TEXT.replacen("\"tested\": false", "\"tested_\": false", 1)).unwrap();
+        let broken: J = jn::parse(&TEXT.replacen("\"tested\": true", "\"tested_\": true", 1)).unwrap();
         assert!(validate(&broken, &s).len() >= 2);
         let worse: J = jn::parse(&TEXT.replacen("\"tried\": false", "\"tried\": \"maybe\"", 1)).unwrap();
         assert_eq!(validate(&worse, &s).len(), 1);
@@ -546,16 +591,29 @@ mod tests {
             ("run_to_link", "Run to Link"),
             ("walk_to_link", "Walk to Link"),
             ("stand_still", "Stand still"),
+            ("look_around", "Look around"),
             ("wait_frames", "Wait"),
             ("turn_while", "Turn while doing this"),
             ("in_front", "Is Link in front?"),
             ("close", "Is Link close?"),
+            ("near_home", "Near home?"),
             ("at_random", "At random"),
+            ("face_home", "Shockwave follows facing"),
+            ("is_brain_verb", "Is brain state?"),
+            ("is_action_attr", "Has action attribute?"),
+            ("wall_hit", "Hit a wall?"),
+            ("set_bb_bool", "Set blackboard bool"),
+            ("set_bb_f32", "Set blackboard number"),
+            ("play_anim", "Play animation"),
+            ("emit_fx", "Emit effect"),
+            ("wait_counter", "Wait (counter)"),
+            ("spawn_held_minion", "Spawn held minion"),
+            ("shoot_aimed_projectile", "Shoot aimed projectile"),
         ];
         assert_eq!(got, want);
         let hidden: Vec<(&str, &str)> = c.cards.iter().filter(|x| !x.offered).map(|x| (x.id.as_str(), x.name.as_str())).collect();
-        assert_eq!(hidden, [("face_home", "Shockwave follows his facing")]);
-        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 3);
+        assert!(hidden.is_empty(), "{hidden:?}");
+        assert_eq!(c.cards.iter().filter(|k| k.kind == Kind::Question).count(), 7);
         for q in c.cards.iter().filter(|x| x.kind == Kind::Question) {
             assert_eq!(q.exits.len(), 2, "{}", q.id);
             assert!(q.exits.iter().any(|e| e.yes) && q.exits.iter().any(|e| !e.yes), "{}", q.id);
@@ -566,7 +624,7 @@ mod tests {
     fn only_game_tested_cards_are_tested_and_a_field_is_tried_only_where_a_run_is_cited() {
         let c: Cards = cards();
         let untested: Vec<&str> = c.cards.iter().filter(|x| !x.tested).map(|x| x.id.as_str()).collect();
-        assert_eq!(untested, ["run_to_link", "walk_to_link"]);
+        assert!(untested.is_empty(), "{untested:?}");
         let mut tried: Vec<(String, String, Tried)> = Vec::new();
         let mut all: usize = 0;
         for x in &c.cards {
@@ -582,7 +640,10 @@ mod tests {
         let want: Vec<(String, String, Tried)> = vec![
             ("turn_to_link".to_string(), "speed".to_string(), Tried::NoEffect),
             ("turn_to_link".to_string(), "clip".to_string(), Tried::Yes),
+            ("turn_while".to_string(), "speed".to_string(), Tried::Yes),
             ("in_front".to_string(), "angle".to_string(), Tried::Yes),
+            ("close".to_string(), "distance".to_string(), Tried::Yes),
+            ("near_home".to_string(), "distance".to_string(), Tried::Yes),
         ];
         assert_eq!(tried, want);
         let speed: &Field = c.card("turn_to_link").unwrap().field("speed").unwrap();
@@ -650,7 +711,7 @@ mod tests {
         assert!(e.contains("field angle") && e.contains("cannot be shown"), "{e}");
         let e: String = refused("\"to\": \"call\", \"input\": \"TargetPos\"", "\"to\": \"nowhere\", \"input\": \"TargetPos\"");
         assert!(e.contains("nowhere"), "{e}");
-        let e: String = refused("\"tested\": false", "\"tested\": false, \"bogus\": 1");
+        let e: String = refused("\"tested\": true", "\"tested\": true, \"bogus\": 1");
         assert!(e.contains("unknown field bogus"), "{e}");
         let e: String = refused("\"in.s32:ActionVerb\": 112", "\"in.int:ActionVerb\": 112");
         assert!(e.contains("in.int:ActionVerb"), "{e}");
@@ -733,5 +794,72 @@ mod tests {
         assert!(has_clip(&club, "Wait") && has_clip(&club, "Attack") && has_clip(&club, "DictionaryPose"));
         assert!(!has_clip(&club, "Turn") && c.card("turn_to_link").unwrap().clips.is_empty());
         assert!(has_clip(&spear, "Run") && has_clip(&spear, "Walk") && clip_names(&spear).contains("Run_Lp"));
+    }
+
+    #[test]
+    fn feat_merge_extra_fight_cards_adds_new_and_reports_duplicates() {
+        let mut c: Cards = cards();
+        let before: usize = c.cards.len();
+        let extra: &str = r#"{
+            "format": 1,
+            "cards": {
+                "custom_wait_extra": {
+                    "name": "Custom Wait Extra",
+                    "group": "wait",
+                    "verb": null,
+                    "command": null,
+                    "clips": [],
+                    "clips_note": "No clip required.",
+                    "tested": false,
+                    "nodes": [
+                        {"id": "w", "class": "ExecuteGenericCounter", "props": {"BaseFrameTime": 15.0}}
+                    ],
+                    "links": [],
+                    "exits": [],
+                    "fields": {},
+                    "sources": [
+                        {
+                            "role": "wait",
+                            "pack": "Actor/Enemy_Moblin_Club",
+                            "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb",
+                            "class": "ExecuteGenericCounter",
+                            "guid": "00112233445566778899aabbccddeeff",
+                            "expect": {}
+                        }
+                    ]
+                },
+                "wait_frames": {
+                    "name": "Duplicate Wait",
+                    "group": "wait",
+                    "verb": null,
+                    "command": null,
+                    "clips": [],
+                    "clips_note": "Duplicate test.",
+                    "tested": false,
+                    "nodes": [
+                        {"id": "w", "class": "ExecuteGenericCounter", "props": {"BaseFrameTime": 10.0}}
+                    ],
+                    "links": [],
+                    "exits": [],
+                    "fields": {},
+                    "sources": [
+                        {
+                            "role": "wait",
+                            "pack": "Actor/Enemy_Moblin_Club",
+                            "graph": "AI/Enemy_Moblin_Club_LandBattle.actionseq.root.ainb",
+                            "class": "ExecuteGenericCounter",
+                            "guid": "00112233445566778899aabbccddeeff",
+                            "expect": {}
+                        }
+                    ]
+                }
+            }
+        }"#;
+        let out: MergeOutcome = c.merge_json(extra).unwrap();
+        assert_eq!(out.added, vec!["custom_wait_extra".to_string()]);
+        assert_eq!(out.duplicates, vec!["wait_frames".to_string()]);
+        assert_eq!(c.cards.len(), before + 1);
+        assert_eq!(c.card("custom_wait_extra").unwrap().name, "Custom Wait Extra");
+        assert_eq!(c.card("wait_frames").unwrap().name, "Wait");
     }
 }

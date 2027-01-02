@@ -1,5 +1,7 @@
 use std::fs;
-use std::path::{Path as P, PathBuf as PB};
+use std::path::Path as P;
+#[cfg(test)]
+use std::path::PathBuf as PB;
 use std::time::{SystemTime as ST, UNIX_EPOCH as EPOCH};
 
 use ootrr_core::json::{self, Json, Limits as JL};

@@ -1,0 +1,101 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_PoeBig",
+  "base": "Enemy_Poe_Big",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "discover_range": 45.0,
+        "vert_close_min": -30.0,
+        "vert_min": -30.0,
+        "intuition_range": 8.0,
+        "intuition_track_range": 8.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "home",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true,
+        "return_to_home": false,
+        "copy_enter_battle_verb": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room",
+      "card": "ignore_dungeon_room_check",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "stay",
+      "card": "poe_stay_in_fight",
+      "values": {
+        "sense_type": 0,
+        "track_target": false,
+        "not_found_verb": 12,
+        "wait_system_check_verbs": "12",
+        "strip_land_verbs": "16,39",
+        "land_graph": "",
+        "return_event_from_verb": -1,
+        "return_event_to_verb": 12
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "visible",
+      "card": "poe_visible_no_despawn",
+      "values": {
+        "is_sleep": false,
+        "is_appear": true,
+        "replace_as_cmds": "Sleep,Vanish",
+        "strip_action_nodes": "OneShotDeathRequestDeath,OneShotPoeBigRequestSetIsRespawnFlag,ExecutePoeBaseEnableInvincible.module,PoeBig.actgion.walkbackwards.module",
+        "redirect_walk_backwards": true,
+        "guard_calc_ext": "2299885945",
+        "strip_target_sublayer": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "die_drops",
+      "card": "poe_strip_death_drops",
+      "values": {
+        "graph": "AI/PoeBig.action.die.module.ainb",
+        "node_name": "OneShotDropReserveDropItemCreate"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "big_free_roam",
+      "card": "poe_big_free_roam",
+      "values": {
+        "strip_rail_move": true,
+        "strip_quest_nodes": true,
+        "strip_respawn_flag": true,
+        "getup_action_verb": 90,
+        "use_hyrule_scheduler": true,
+        "drop_ref": "Component/DropParam/Default.game__component__DropParam.bgyml",
+        "death_ref": "Component/DeathParam/Enemy_Poe_Hyrule.game__component__DeathParam.bgyml"
+      }
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Tailpasaran",
+  "base": "Enemy_Tailpasaran",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "land_mode",
+      "card": "tailpasaran_land_mode",
+      "values": {
+        "idle_as": "Move",
+        "enable_tail_physics": true,
+        "disable_ground_dive": true,
+        "vulnerable_while_idle": true,
+        "roam_while_idle": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_intuition": true,
+        "use_sight": false,
+        "intuition_range": 11.0,
+        "intuition_track_range": 18.0
+      }
+    }
+  ]
+}

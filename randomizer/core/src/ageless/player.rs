@@ -1,6 +1,7 @@
 use std::path::Path as P;
 
 use crate::ageless::anim::{ADULT_AGELESS_NAME, CHILD_AGELESS_02_NAME, CHILD_AGELESS_NAME};
+use crate::ageless::equip::pack_path;
 use crate::ageless::utility::{patch_sp_none_for_boomerang, SP_NONE_PATH};
 use crate::ageless::Opts;
 use crate::byml::{Byml, Node};
@@ -14,6 +15,9 @@ use crate::story_skip::stage_late_file;
 pub const CHILD_PACK: &str = "Pack/Actor/Player_Child.pack.zs";
 pub const ADULT_PACK: &str = "Pack/Actor/Player_Adult.pack.zs";
 pub const BASE_PACK: &str = "Pack/Actor/Player_Base.pack.zs";
+
+pub const CHILD_COPY: &str = "PouchPlayer_Child";
+pub const ADULT_COPIES: [&str; 2] = ["PouchPlayer_Adult", "Enemy_MiddleBoss_DarkLink"];
 
 const CHILD_HOLDER: &str = "Component/ActorHolderParam/Player_Child.game__component__ActorHolderParam.bgyml";
 const ADULT_HOLDER: &str = "Component/ActorHolderParam/Player_Adult.game__component__ActorHolderParam.bgyml";
@@ -110,6 +114,43 @@ fn patch_boomerang_sp_none(es: &mut [Entry]) -> Res<()> {
     Ok(())
 }
 
+fn patch_anims(es: &mut [Entry], path: &str, names: &[&str]) -> Res<()> {
+    edit_entry(es, path, |y| {
+        let list: &mut Vec<Node> = y
+            .root
+            .get_mut("AnimationResources")
+            .and_then(|v| v.as_arr_mut())
+            .ok_or(E::Format("ageless: player anim param lacks AnimationResources"))?;
+        append_anims(list, names);
+        Ok(())
+    })
+}
+
+fn patch_shared_child_entries(es: &mut [Entry], o: &Opts) -> Res<()> {
+    if o.child_needs_adult_anims() {
+        patch_anims(es, CHILD_ANIM, &CHILD_EXTRA_ANIMS)?;
+    }
+    if o.bow {
+        edit_entry(es, CHILD_EQUIP, |y| {
+            y.root.remove("ArrowActorName");
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+pub fn patch_child_copy(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
+    let mut es: Vec<Entry> = sarc::parse(raw)?;
+    patch_shared_child_entries(&mut es, o)?;
+    sarc::write(&es)
+}
+
+pub fn patch_adult_copy(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut es: Vec<Entry> = sarc::parse(raw)?;
+    patch_anims(&mut es, ADULT_ANIM, &ADULT_EXTRA_ANIMS)?;
+    sarc::write(&es)
+}
+
 pub fn patch_child_pack(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
     let mut es: Vec<Entry> = sarc::parse(raw)?;
     if o.hammer || o.hookshot || o.bow {
@@ -148,26 +189,10 @@ pub fn patch_child_pack(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
             Ok(())
         })?;
     }
-    if o.child_needs_adult_anims() {
-        edit_entry(&mut es, CHILD_ANIM, |y| {
-            let list: &mut Vec<Node> = y
-                .root
-                .get_mut("AnimationResources")
-                .and_then(|v| v.as_arr_mut())
-                .ok_or(E::Format("ageless: child anim lacks AnimationResources"))?;
-            append_anims(list, &CHILD_EXTRA_ANIMS);
-            Ok(())
-        })?;
-    }
+    patch_shared_child_entries(&mut es, o)?;
     if o.strength {
         edit_entry(&mut es, CHILD_LIFTER, |y| {
             y.root.set("LiftGrade", Node::U32(LIFT_HIGH));
-            Ok(())
-        })?;
-    }
-    if o.bow {
-        edit_entry(&mut es, CHILD_EQUIP, |y| {
-            y.root.remove("ArrowActorName");
             Ok(())
         })?;
     }
@@ -195,15 +220,7 @@ fn patch_shared_adult_entries(es: &mut [Entry], o: &Opts) -> Res<()> {
         })?;
     }
     if o.adult_needs_child_anims() {
-        edit_entry(es, ADULT_ANIM, |y| {
-            let list: &mut Vec<Node> = y
-                .root
-                .get_mut("AnimationResources")
-                .and_then(|v| v.as_arr_mut())
-                .ok_or(E::Format("ageless: adult anim lacks AnimationResources"))?;
-            append_anims(list, &ADULT_EXTRA_ANIMS);
-            Ok(())
-        })?;
+        patch_anims(es, ADULT_ANIM, &ADULT_EXTRA_ANIMS)?;
     }
     if o.boomerang {
         patch_boomerang_sp_none(es)?;
@@ -252,7 +269,7 @@ fn grow_heap(row: &mut Node, extra: i32) -> Res<()> {
 
 pub fn patch_actor_info(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
     let mut y: Byml = Byml::parse(raw)?;
-    let need_child: bool = o.child_needs_adult_anims() || o.hammer || o.hookshot || o.bow;
+    let need_child: bool = o.child_needs_adult_anims() || o.hammer || o.hookshot || o.bow || o.boomerang;
     let need_adult: bool = o.adult_needs_child_anims() || o.sticks || o.slingshot || o.boomerang;
     if !need_child && !need_adult {
         return Ok(raw.to_vec());
@@ -263,7 +280,9 @@ pub fn patch_actor_info(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
         let Some(name) = id(r).map(|x| x.to_string()) else {
             continue;
         };
-        if name == "Player_Child" && need_child {
+        let child_copy: bool = name == CHILD_COPY && o.child_needs_adult_anims();
+        let adult_copy: bool = ADULT_COPIES.contains(&name.as_str()) && o.adult_needs_child_anims();
+        if (name == "Player_Child" && need_child) || child_copy {
             if o.child_needs_adult_anims()
                 && let Some(list) = r.get_mut("AnimationResources").and_then(|v| v.as_arr_mut())
             {
@@ -271,7 +290,7 @@ pub fn patch_actor_info(raw: &[u8], o: &Opts) -> Res<Vec<u8>> {
             }
             grow_heap(r, CHILD_HEAP_EXTRA)?;
         }
-        if (name == "Player_Adult" || (has_base && name == "Player_Base")) && need_adult {
+        if ((name == "Player_Adult" || (has_base && name == "Player_Base")) && need_adult) || adult_copy {
             if o.adult_needs_child_anims()
                 && let Some(list) = r.get_mut("AnimationResources").and_then(|v| v.as_arr_mut())
             {
@@ -292,6 +311,14 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts) -> Res<()>
     if edit_adult {
         stage_late_file(rf, late, work, ADULT_PACK, |b| patch_adult_pack(b, o))?;
         stage_late_file(rf, late, work, BASE_PACK, |b| patch_base_pack(b, o))?;
+    }
+    if o.child_needs_adult_anims() {
+        stage_late_file(rf, late, work, &pack_path(CHILD_COPY), |b| patch_child_copy(b, o))?;
+    }
+    if o.adult_needs_child_anims() {
+        for actor in ADULT_COPIES {
+            stage_late_file(rf, late, work, &pack_path(actor), patch_adult_copy)?;
+        }
     }
     if edit_child || edit_adult {
         stage_late_file(rf, late, work, ACTOR_INFO, |b| patch_actor_info(b, o))?;
@@ -367,5 +394,65 @@ mod tests {
         };
         assert_eq!(heap_of(&out_ai, "Player_Child"), heap_of(&before_ai, "Player_Child") + CHILD_HEAP_EXTRA);
         assert_eq!(heap_of(&out_ai, "Player_Adult"), heap_of(&before_ai, "Player_Adult") + ADULT_HEAP_EXTRA);
+    }
+
+    fn staged(rf: &mut Romfs, late: &[Out], actor: &str) -> Option<Vec<Entry>> {
+        let x: &Out = late.iter().find(|x| x.path == pack_path(actor))?;
+        Some(sarc::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap())
+    }
+
+    #[test]
+    fn copies_of_player_files_match_the_player_packs_and_grow_with_them() {
+        let Some(root) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(P::new(&root)).unwrap();
+        let work: std::path::PathBuf = std::env::temp_dir().join(format!("ootrr-player-copies-{}", std::process::id()));
+        let before: Byml = Byml::parse(&rf.read_zs(ACTOR_INFO).unwrap()).unwrap();
+        let heap_of = |y: &Byml, name: &str| match find(y, name).unwrap().get(HEAP) {
+            Some(Node::I32(v)) => *v,
+            Some(Node::U32(v)) => *v as i32,
+            _ => panic!("no heap for {name}"),
+        };
+        let off: Opts = Opts::default();
+        for (o, child, adult) in [
+            (Opts::all(), true, true),
+            (Opts { bow: true, ..off }, true, false),
+            (Opts { hammer: true, ..off }, true, false),
+            (Opts { slingshot: true, ..off }, false, true),
+            (Opts { boomerang: true, ..off }, false, true),
+        ] {
+            let mut late: Vec<Out> = Vec::new();
+            stage(&mut rf, &mut late, &work, &o).unwrap();
+            let info: &Out = late.iter().find(|x| x.path == ACTOR_INFO).unwrap();
+            let after: Byml = Byml::parse(&rf.zs.decompress(&info.z).unwrap()).unwrap();
+            assert_eq!(heap_of(&after, "Player_Child") - heap_of(&before, "Player_Child"), if child || o.boomerang { CHILD_HEAP_EXTRA } else { 0 }, "{o:?}");
+            for (actor, main, on, extra, files, anims) in [
+                (CHILD_COPY, "Player_Child", child, CHILD_HEAP_EXTRA, &[CHILD_ANIM, CHILD_EQUIP][..], &CHILD_EXTRA_ANIMS[..]),
+                (ADULT_COPIES[0], "Player_Base", adult, ADULT_HEAP_EXTRA, &[ADULT_ANIM][..], &ADULT_EXTRA_ANIMS[..]),
+                (ADULT_COPIES[1], "Player_Base", adult, ADULT_HEAP_EXTRA, &[ADULT_ANIM][..], &ADULT_EXTRA_ANIMS[..]),
+            ] {
+                assert_eq!(heap_of(&after, actor) - heap_of(&before, actor), if on { extra } else { 0 }, "{actor} {o:?}");
+                let got: Option<Vec<Entry>> = staged(&mut rf, &late, actor);
+                assert_eq!(got.is_some(), on, "{actor} {o:?}");
+                let Some(es) = got else {
+                    continue;
+                };
+                let list: &[Node] = find(&after, actor).unwrap().get("AnimationResources").unwrap().as_arr().unwrap();
+                for n in anims {
+                    assert!(list.iter().any(|x| x.get("ModelProjectName") == Some(&s(n))), "{actor} {n}");
+                }
+                let primary: Vec<Entry> = staged(&mut rf, &late, main).unwrap();
+                let was: Vec<Entry> = sarc::parse(&rf.read_zs(&pack_path(actor)).unwrap()).unwrap();
+                assert_eq!(es.len(), was.len(), "{actor}");
+                for f in files {
+                    assert_eq!(sarc::get(&es, f).unwrap().data, sarc::get(&primary, f).unwrap().data, "{actor} {f}");
+                }
+                assert_ne!(sarc::get(&es, files[0]).unwrap().data, sarc::get(&was, files[0]).unwrap().data, "{actor}");
+                for e in was.iter().filter(|e| !files.contains(&e.name.as_str())) {
+                    assert_eq!(sarc::get(&es, &e.name).unwrap().data, e.data, "{actor} {}", e.name);
+                }
+            }
+        }
     }
 }

@@ -94,7 +94,7 @@ pub fn buildable(d: &Data, w: &World, p: &Plan, it: ItemId, l: LocId) -> bool {
         return false;
     }
     if crate::shops::is_loc(name) && p.shops.on() {
-        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item);
+        return crate::shops::rules::class(d, item).is_some_and(|c| c.on(&p.shops, p.songs == Songs::Anywhere)) || crate::boss_souls::active(p.souls, item) || p.silver && crate::slice::silver::is_item(item) || crate::enemy_souls::is_item(item) && crate::gold_souls::active(p.enemy_souls, p.gold_souls, item) || crate::enemy_health_bars::item::active(p.qol.enemy_health_bars, item);
     }
     if let Some(ok) = crate::slice::skulls::accepts(d, w, it, l).filter(|_| p.skulls != crate::slice::skulls::Mode::Off) {
         return ok;
@@ -560,6 +560,10 @@ pub fn pooled(d: &Data, s: &Settings, w: &World, p: &mut Plan, vanilla: &Placeme
         let n: Vec<String> = crate::enemy_souls::pool::add(d, w, p, free, &mut base, seed)?;
         p.notes.extend(n);
     }
+    if p.qol.enemy_health_bars.shuffled() {
+        let n: Vec<String> = crate::enemy_health_bars::item::add(d, w, p, free, &mut base)?;
+        p.notes.extend(n);
+    }
     if p.rewards.trade {
         let n: Vec<String> = crate::open_world::trade_shuffle::pool(d, w, free, &mut base)?;
         p.notes.extend(n);
@@ -975,6 +979,9 @@ fn generate_by(d: &Data, s: &Settings, seed: &str, o: &GenOpts, find: &Unmet) ->
             }
         }
         t.push_str(&ep::spoiler(&foes));
+        if p.difficulty.extra_darkness > 0 {
+            t.push_str(&crate::difficulty::darkness::spoiler(seed, p.difficulty.extra_darkness)?);
+        }
         if let Some(g) = &grottos {
             t.insert_str(0, &crate::grotto_shuffle::spoiler(g));
         }
@@ -1871,11 +1878,7 @@ pub(crate) mod tests {
         let fire: Vec<(String, String)> = crate::open_world::rolling_goron::new_game().enums;
         assert!(off_state.steps == owl && off_state.enums == fire && off_state.bgm);
         assert_eq!(off_state.items, vec![crate::open_world::zelda::OWL_ITEM.to_string()]);
-        let seen: usize = off_state.flags.iter().filter(|(n, _)| n.starts_with(crate::start_state::VISIT)).count();
-        // Hyrule Field's visit is one of the always-on field intro flags; the other 14 come from
-        // the played first-visit scenes.
-        assert_eq!(seen, 15);
-        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len() + seen - 1);
+        assert_eq!(off_state.flags.len(), crate::start_state::FIRST_VISIT.len() + crate::story_skip::TEMPLE_FLAGS.len() + crate::story_skip::OWL_FLAGS.len() + crate::key_log::start_ops().flags.len() + crate::open_world::zelda::new_game(true).flags.len() + crate::open_world::rolling_goron::new_game().flags.len() + crate::open_world::gc_signs::new_game().flags.len());
         // Zelda's Letter is in the pool and may go anywhere: a skipped check hands out what the
         // seed put there, an unshuffled one its vanilla item.
         let mut bare: SeedFile = g.seed_file.clone();

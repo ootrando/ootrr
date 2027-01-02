@@ -16,6 +16,31 @@ const LW_PRESETS = [
   ["Crate", ["can_break_crate"]],
   ["Tree", ["can_bonk"]]
 ];
+const LW_ATOM_LABELS = {
+  is_child: "Child",
+  is_adult: "Adult",
+  can_get_night_gs: "Night GS",
+  can_use_projectile: "Any projectile",
+  can_blast_or_smash: "Can blast or smash",
+  has_fire_source: "Fire source",
+  can_break_crate: "Can break crate",
+  can_bonk: "Can bonk tree",
+  can_plant_bean: "Can plant Magic Bean",
+  can_plant_bugs: "Can plant Bugs",
+  Progressive_Strength_Upgrade: "Strength Upgrade",
+  has_bottle: "Has Bottle",
+  armed_any: "Any weapon"
+};
+
+function lwHumanAtom(atom) {
+  const s = String(atom || "").trim();
+  if (!s) return "";
+  if (LW_ATOM_LABELS[s]) return LW_ATOM_LABELS[s];
+  const m = /^(can_use|can_play|has)\(([^)]+)\)$/.exec(s);
+  if (m) return m[2].replace(/_/g, " ").replace(/\bDins\b/g, "Din's").replace(/\bZeldas\b/g, "Zelda's");
+  return s.replace(/_/g, " ");
+}
+
 const LW_KIND_LABEL = { gs_pool: "GS pool spot", location: "location", remake: "remake check" };
 const LW_CUSTOM = "__custom__";
 const LW = { open: false, min: false, want: null, pending: null, t: null, why: "", busy: false, loading: false, seq: 0,
@@ -271,7 +296,7 @@ function lwPicker(i) {
   }
   const sel = el("select", { className: "lw-pick", title: "Add a condition to this row (any one of the row is enough)" });
   sel.append(el("option", { value: "", textContent: (LW.rows[i] || []).length ? "+ or..." : "+ condition..." }));
-  for (const [cat, list] of LW_PILLS) sel.append(el("optgroup", { label: cat }, ...list.map(p => el("option", { value: p, textContent: p }))));
+  for (const [cat, list] of LW_PILLS) sel.append(el("optgroup", { label: cat }, ...list.map(p => el("option", { value: p, textContent: lwHumanAtom(p), title: p }))));
   sel.append(el("option", { value: LW_CUSTOM, textContent: "Other (type it)..." }));
   sel.addEventListener("change", () => {
     if (sel.value === LW_CUSTOM) { LW.custom = i; lwShow(); }
@@ -294,7 +319,7 @@ function lwRowsBox() {
       if (k > 0) line.append(el("span", { className: "lw-or", textContent: "or" }));
       const x = el("button", { className: "lw-x", textContent: "×", title: "Remove this condition" });
       x.addEventListener("click", () => { const rows = LW.rows.map(r => r.slice()); rows[i].splice(k, 1); lwSetRows(rows); });
-      line.append(el("span", { className: "lw-pill", title: atom }, el("span", { textContent: atom }), x));
+      line.append(el("span", { className: "lw-pill", title: atom }, el("span", { textContent: lwHumanAtom(atom) }), x));
     });
     line.append(lwPicker(i));
     const rm = el("button", { className: "lw-rm", textContent: "×", title: "Remove this AND row" });

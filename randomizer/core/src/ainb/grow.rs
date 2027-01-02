@@ -59,6 +59,14 @@ impl Ainb {
         self.set_prop_4(F32, i, name, v.to_le_bytes(), "ainb: the element has no such f32 property")
     }
 
+    pub fn pin_prop_f32(&mut self, i: usize, name: &str, v: f32) -> Res<()> {
+        let g: usize = self.find_prop(F32, i, name).ok_or(Error::Format("ainb: the element has no such f32 property"))?;
+        let e: &mut [u8] = self.props[F32].get_mut(g * PSZ[F32]..(g + 1) * PSZ[F32]).ok_or(Error::Format("ainb: property out of range"))?;
+        e[4..8].copy_from_slice(&[0; 4]);
+        e[8..12].copy_from_slice(&v.to_le_bytes());
+        Ok(())
+    }
+
     pub fn set_prop_str(&mut self, i: usize, name: &str, v: &str) -> Res<()> {
         let off: u32 = self.pool.add(v);
         self.set_prop_4(STR, i, name, off.to_le_bytes(), "ainb: the element has no such str property")
@@ -120,6 +128,10 @@ impl Ainb {
     }
 
     fn force_val(&mut self, i: usize, kind: usize, name: &str, val: [u8; 4]) -> Res<bool> {
+        self.force_val_flag(i, kind, name, val, CONST)
+    }
+
+    fn force_val_flag(&mut self, i: usize, kind: usize, name: &str, val: [u8; 4], fl: u32) -> Res<bool> {
         let (g, x): (usize, super::Input) = self.input_at(i, kind, name)?;
         let mut cut: bool = false;
         if x.src != -1 {
@@ -142,7 +154,7 @@ impl Ainb {
         let rec: &mut [u8] = self.ins[kind].get_mut(o..o + INSZ[kind]).ok_or(Error::Format("ainb: input out of range"))?;
         rec[4..6].copy_from_slice(&(-1i16).to_le_bytes());
         rec[6..8].copy_from_slice(&0i16.to_le_bytes());
-        rec[8..12].copy_from_slice(&CONST.to_le_bytes());
+        rec[8..12].copy_from_slice(&fl.to_le_bytes());
         self.set_in_val(kind, g, &val)?;
         Ok(cut)
     }
@@ -164,27 +176,44 @@ impl Ainb {
         self.force_val(i, STR, name, off.to_le_bytes())
     }
 
+    pub fn force_str_const(&mut self, i: usize, name: &str, v: &str) -> Res<bool> {
+        let off: u32 = self.pool.add(v);
+        self.force_val_flag(i, STR, name, off.to_le_bytes(), super::build::CONST)
+    }
+
+    pub fn force_s32_key(&mut self, i: usize, name: &str, key: u32) -> Res<bool> {
+        self.force_val_flag(i, S32, name, [0; 4], LINKED | key)
+    }
+
     pub fn link_bool(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
-        let g: usize = self.find_in(i, BOOL, name).ok_or(Error::Format("ainb: the element has no such input"))?;
-        let x: super::Input = self.input(BOOL, g).ok_or(Error::Format("ainb: input out of range"))?;
+        self.link_input(BOOL, i, name, src, out)
+    }
+
+    pub fn link_str(&mut self, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
+        self.link_input(STR, i, name, src, out)
+    }
+
+    pub fn link_input(&mut self, k: usize, i: usize, name: &str, src: i16, out: i16) -> Res<()> {
+        let g: usize = self.find_in(i, k, name).ok_or(Error::Format("ainb: the element has no such input"))?;
+        let x: super::Input = self.input(k, g).ok_or(Error::Format("ainb: input out of range"))?;
         if x.src != -1 {
             return Err(Error::Format("ainb: input is already linked"));
         }
         if src >= 0 {
             let out_u: u32 = u32::try_from(out).map_err(|_| Error::Format("ainb: output index out of range"))?;
             let p: &super::Param = self.params.get(src as usize).ok_or(Error::Format("ainb: output element out of range"))?;
-            if out_u >= p.ioe[BOOL][3] {
+            if out_u >= p.ioe[k][3] {
                 return Err(Error::Format("ainb: output index out of range"));
             }
-            let out_off: usize = (p.ioe[BOOL][2] + out_u) as usize * OUTSZ[BOOL];
-            let out_rec: &mut [u8] = self.outs[BOOL].get_mut(out_off..out_off + OUTSZ[BOOL]).ok_or(Error::Format("ainb: output out of range"))?;
+            let out_off: usize = (p.ioe[k][2] + out_u) as usize * OUTSZ[k];
+            let out_rec: &mut [u8] = self.outs[k].get_mut(out_off..out_off + OUTSZ[k]).ok_or(Error::Format("ainb: output out of range"))?;
             let word: u32 = u32::from_le_bytes([out_rec[0], out_rec[1], out_rec[2], out_rec[3]]) | LINKED;
             out_rec.copy_from_slice(&word.to_le_bytes());
         }
         let b: u32 = self.pool.add(name);
         self.params[i].add_plug(0, 0, super::Plug { a: src as u32, b, extra: vec![0; 8] })?;
-        let o: usize = g * INSZ[BOOL];
-        let rec: &mut [u8] = self.ins[BOOL].get_mut(o..o + INSZ[BOOL]).ok_or(Error::Format("ainb: input out of range"))?;
+        let o: usize = g * INSZ[k];
+        let rec: &mut [u8] = self.ins[k].get_mut(o..o + INSZ[k]).ok_or(Error::Format("ainb: input out of range"))?;
         rec[4..6].copy_from_slice(&src.to_le_bytes());
         rec[6..8].copy_from_slice(&out.to_le_bytes());
         rec[8..12].copy_from_slice(&0u32.to_le_bytes());

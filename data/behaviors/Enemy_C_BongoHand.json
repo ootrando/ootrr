@@ -1,0 +1,78 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BongoHand",
+  "base": "Enemy_DungeonBoss_BongoBongo_RightHand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "UseIntuition",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/DiscoverAngle",
+      "to": 180.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "IntuitionParam/Range",
+      "to": 15.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "IntuitionParam/TrackRange",
+      "to": 20.0
+    },
+    {
+      "op": "behavior",
+      "id": "vitals",
+      "card": "vulnerable_enemy_vitals",
+      "values": {
+        "max_life": 1,
+        "vulnerable": true,
+        "patch_boss_damage": true,
+        "life_base": "Enemy_DungeonBoss_BongoBongo_RightHand",
+        "death_ref": "?Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml",
+        "logic_ref": "Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn",
+        "game_data_ref": "?Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ambush",
+      "card": "phantom_hand_ambush",
+      "values": {
+        "guard_distance_m": 7.5,
+        "hand_scale": 0.3,
+        "windup_frames": 35.0,
+        "sweep_half_frames": 35.0,
+        "sweep_speed_mps": 7.0,
+        "follow_frames": 25.0,
+        "cooldown_frames": 90.0,
+        "poll_frames": 3.0,
+        "sweep_left_dir": 4,
+        "sweep_right_dir": 5,
+        "sweep_attack_type": 3,
+        "sweep_damage_rate": 1.0,
+        "idle_as": "Wait",
+        "windup_as": "ChopSt",
+        "strike_as": "Chop",
+        "follow_as": "ChopEd",
+        "appear_fx_1": "PunchWind",
+        "appear_fx_2": "Hand_Trail",
+        "strike_fx": "ChopAttack",
+        "vanish_fx": "ShockWave_R"
+      }
+    }
+  ]
+}

@@ -163,6 +163,34 @@ mod tests {
     }
 
     #[test]
+    fn every_twin_class_and_its_respawning_copy_has_an_empty_drop_table_named_none() {
+        let Some(mut rf) = real() else { return };
+        let list = |y: &Byml, k: &str| -> Vec<String> { y.root.get(k).and_then(|v| v.as_arr()).unwrap_or(&[]).iter().filter_map(|v| v.as_str()).filter_map(norm).collect() };
+        let mut packs: usize = 0;
+        for name in KINDS.iter().flat_map(|k| [k.from.to_string(), format!("{}{}", k.from, crate::pot_slice::data::RESPAWN)]) {
+            if !rf.has(&pack_of(&name)).unwrap() {
+                assert!(name.ends_with(crate::pot_slice::data::RESPAWN), "{name}");
+                continue;
+            }
+            packs += 1;
+            let pool: Pool = pool_of(&[sarc::parse(&rf.read_zs(&pack_of(&name)).unwrap()).unwrap()]).unwrap();
+            let mut param: Byml = pool.byml(&norm(&chain(&pool, &name).unwrap().comps["DropRef"]).unwrap()).unwrap();
+            while param.root.get("DropTableResourceList").is_none() {
+                param = pool.byml(&norm(param.root.get("$parent").and_then(|v| v.as_str()).unwrap()).unwrap()).unwrap();
+            }
+            let tables: Vec<Byml> = list(&param, "DropTableResourceList").iter().map(|t| pool.byml(t).unwrap()).collect();
+            let none: Vec<&Byml> = tables.iter().filter(|t| t.root.get("DropTableName").and_then(|v| v.as_str()) == Some(crate::enemy_insanity::give::NO_DROP)).collect();
+            assert_eq!(none.len(), 1, "{name}");
+            let subs: Vec<String> = list(none[0], "SubTableList");
+            assert!(!subs.is_empty(), "{name}");
+            for s in subs {
+                assert_eq!(pool.byml(&s).unwrap().root.get("Items").and_then(|v| v.as_arr()).map(|v| v.len()), Some(0), "{name} {s}");
+            }
+        }
+        assert_eq!(packs, 18);
+    }
+
+    #[test]
     fn each_twin_is_the_game_s_actor_with_another_model_project_that_always_respawns() {
         let Some(mut rf) = real() else { return };
         let ds: Vec<Entry> = deaths(&mut rf).unwrap();

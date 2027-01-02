@@ -7,7 +7,7 @@ use crate::pickup_pack::actor::{identity, pouch_file, AUTO_GET, FIRST_CHECK, POU
 use crate::pickup_pack::closure::{actor_file, chain, dangling_with, local, norm, select, work, Chain, Pool, COMPONENTS, PARENT};
 use crate::pickup_pack::rows::{self, ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO};
 use crate::pickup_pack::write::start;
-use crate::pickup_pack::{pack_of, Spec, Style};
+use crate::pickup_pack::{model as looks, pack_of, Layers, Spec, Style};
 use crate::romfs::Romfs;
 use crate::sarc::{self, Entry};
 use crate::shelf::{BASE, PREFIX, TEMPLATE};
@@ -24,6 +24,12 @@ pub struct Shelf {
     pub who: String,
     /// A song shelf with harp colours on: the coloured harp's model project for its actor row.
     pub project: Option<String>,
+    pub scale: Option<f32>,
+}
+
+fn scale_of(item: &str) -> Option<f32> {
+    let (_, l): (Spec, Layers) = crate::slice::key_spots::pick(item)?.spec().ok()?;
+    l.scale_factor().filter(|_| l.model.is_none())
 }
 
 pub const IDENTITY: [(&str, &str); 1] = [("Item_Gauntlet_Goron", "Armor_Child_Gauntlet_Goron")];
@@ -125,10 +131,13 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
         Some(_) => comps.set("AnimationRef", s(&local(&crate::boss_souls::tbox::anim_file(name)))),
         None => comps.set("AnimationRef", s(anim_ref)),
     };
-    match &tinted {
-        Some((info, _)) => comps.set("ModelInfoRef", s(info)),
-        None => comps.set("ModelInfoRef", s(need(&look, look_name, "ModelInfoRef")?)),
+    let info: &str = match &tinted {
+        Some((info, _)) => info,
+        None => need(&look, look_name, "ModelInfoRef")?,
     };
+    let scale: Option<f32> = scale_of(item);
+    let own_info: Option<(String, String, Vec<u8>)> = scale.map(|k| looks::scaled_info(&p, info, name, k)).transpose()?;
+    comps.set("ModelInfoRef", s(own_info.as_ref().map_or(info, |o| o.0.as_str())));
     comps.set("PouchContentRef", s(&local(&pouch_file(name))));
     comps.set("GameParameterTableRef", s(&local(&table_file(name))));
     let mut tc: Node = Node::Map(Vec::new());
@@ -141,10 +150,11 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
     pp.set("BuyingPrice", Node::I32(price));
     pp.set("SellingPrice", Node::I32(1));
     let tv: u16 = p.byml(&base_table)?.version;
-    let extra: Vec<(String, Vec<u8>)> = vec![
+    let mut extra: Vec<(String, Vec<u8>)> = vec![
         (table_file(name), Byml { root: t, version: tv, big: false }.write()?),
         (price_file(name), Byml { root: pp, version: tv, big: false }.write()?),
     ];
+    extra.extend(own_info.map(|(_, f, b)| (f, b)));
     let mut actor: Node = Node::Map(Vec::new());
     actor.set(PARENT, s(&work(&actor_file(BASE))));
     actor.set(COMPONENTS, comps);
@@ -176,7 +186,7 @@ pub fn make(rf: &mut Romfs, base: Option<&PB>, item: &str, model: Option<&str>, 
         }
     }
     let es: Vec<Entry> = files.iter().map(|f| Entry { name: f.clone(), data: p.get(f).unwrap_or(&[]).to_vec() }).collect();
-    Ok(Shelf { name: name.to_string(), item: item.to_string(), look: look_name.to_string(), price, pack: sarc::write(&es)?, fresh, peers, who, project: tinted.map(|t| t.1) })
+    Ok(Shelf { name: name.to_string(), item: item.to_string(), look: look_name.to_string(), price, pack: sarc::write(&es)?, fresh, peers, who, project: tinted.map(|t| t.1), scale })
 }
 
 pub fn heap(t: &Byml, item: &str) -> Res<i32> {
@@ -198,6 +208,9 @@ pub fn add_rows(tables: &mut [Byml; 3], sh: &Shelf) -> Res<()> {
     }
     if let Some(project) = &sh.project {
         a.set("ModelProjectName", Node::Str(project.clone()));
+    }
+    if let Some(k) = sh.scale {
+        looks::scale_row(&mut a, k)?;
     }
     if sh.look != sh.item {
         if let Some(n) = rows::find(&tables[0], &sh.item).and_then(|r| r.get("ActorName")).cloned() {
@@ -308,6 +321,36 @@ mod tests {
         assert_eq!(shelf_identity("Armor_Adult_Gauntlet_Silver"), "Armor_Adult_Gauntlet_Silver");
         assert_eq!(price_file("Shop_OOTRR_Item_Boomerang_20"), "GameParameter/PriceParam/Shop_OOTRR_Item_Boomerang_20.game__pouchcontent__PriceParam.bgyml");
         assert!(table_file("X").ends_with("X.engine__actor__GameParameterTable.bgyml"));
+    }
+
+    #[test]
+    fn a_scaled_item_stands_on_a_shelf_at_its_scale_and_the_light_medallion_at_its_own() {
+        let Some(root) = real() else {
+            return;
+        };
+        let mut rf: Romfs = Romfs::open(&root).unwrap();
+        let mut ts: [Byml; 3] = [ACTOR_INFO, GAME_ACTOR_INFO, POUCH_INFO].map(|t| rf.read_byml(t).unwrap());
+        for (item, k) in [("Item_Bottle_Letter", Some(0.4_f32)), ("Item_Hammer", Some(0.55)), ("Item_Medal_Light", None), ("Item_Boomerang", None)] {
+            let name: String = crate::shelf::shelf_name(item, 10);
+            let sh: Shelf = make(&mut rf, None, item, None, &name, 10).unwrap();
+            assert_eq!(sh.scale, k, "{item}");
+            let own: String = crate::soul_model::info_file(&name);
+            assert_eq!(sh.fresh.iter().any(|f| f.0 == own), k.is_some(), "{item}");
+            let mut p: Pool = Pool::default();
+            p.add_pack(&sarc::parse(&sh.pack).unwrap()).unwrap();
+            let f: String = norm(&chain(&p, &name).unwrap().comps["ModelInfoRef"]).unwrap();
+            assert_eq!(f == own, k.is_some(), "{item} {f}");
+            add_rows(&mut ts, &sh).unwrap();
+            let (was, now): (&Node, &Node) = (rows::find(&ts[0], item).unwrap(), rows::find(&ts[0], &name).unwrap());
+            let mut want: Node = was.clone();
+            if let Some(k) = k {
+                looks::scale_row(&mut want, k).unwrap();
+                assert_eq!(p.byml(&f).unwrap().root.get(crate::soul_model::MODEL_SCALE), want.get(crate::soul_model::MODEL_SCALE), "{item}");
+            }
+            for key in [crate::soul_model::MODEL_SCALE, "ModelAabbMin", "ModelAabbMax"] {
+                assert_eq!(now.get(key), want.get(key), "{item} {key}");
+            }
+        }
     }
 
     #[test]

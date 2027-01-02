@@ -51,6 +51,8 @@ pub const SOUL_BARRIERS: &[SoulBarrier] = &[
     SoulBarrier { base: BARRIER, name: SOUL_BARRIER, base_pack: BARRIER_PACK, soul_pack: SOUL_PACK },
     SoulBarrier { base: "Obj_EnemyCounter_A_06", name: "Obj_EnemyCounter_Soul_06", base_pack: "Pack/Actor/Obj_EnemyCounter_A_06.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_06.pack.zs" },
     SoulBarrier { base: "Obj_EnemyCounter_A_01", name: "Obj_EnemyCounter_Soul_01", base_pack: "Pack/Actor/Obj_EnemyCounter_A_01.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_01.pack.zs" },
+    SoulBarrier { base: "Obj_EnemyCounter_A_05", name: "Obj_EnemyCounter_Soul_05", base_pack: "Pack/Actor/Obj_EnemyCounter_A_05.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_05.pack.zs" },
+    SoulBarrier { base: "Obj_EnemyCounter_A_09", name: "Obj_EnemyCounter_Soul_09", base_pack: "Pack/Actor/Obj_EnemyCounter_A_09.pack.zs", soul_pack: "Pack/Actor/Obj_EnemyCounter_Soul_09.pack.zs" },
 ];
 
 pub fn soul_barrier_of(base: &str) -> Option<&'static SoulBarrier> {

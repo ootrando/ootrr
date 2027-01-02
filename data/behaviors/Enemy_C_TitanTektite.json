@@ -1,0 +1,82 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_TitanTektite",
+  "base": "Enemy_Tektite_Red",
+  "changes": [
+    {
+      "op": "data",
+      "file": "LifeParameters",
+      "path": "MaxLife",
+      "to": 50
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "SightParam/TrackHorizontalRange",
+      "to": 45.0
+    },
+    {
+      "op": "behavior",
+      "id": "growth",
+      "card": "hp_tier_growth",
+      "values": {
+        "spawn_hp_delta": -40,
+        "grow_heal": 10,
+        "tier_1": 10,
+        "tier_2": 20,
+        "tier_3": 30,
+        "tier_4": 40,
+        "scale_1": 0.7,
+        "scale_2": 1.2,
+        "scale_3": 2.0,
+        "scale_4": 3.2,
+        "scale_5": 4.5,
+        "dmg_rate_1": 1.0,
+        "dmg_rate_2": 1.0,
+        "dmg_rate_3": 1.5,
+        "dmg_rate_4": 1.5,
+        "dmg_rate_5": 2.0,
+        "bulge_half_frames": 24.0,
+        "bulge_up_overshoot": 1.3,
+        "bulge_down_undershoot": 0.9,
+        "grow_cooldown_frames": 180.0,
+        "grow_windup_frames": 30.0,
+        "grow_windup_as": "Finding",
+        "grow_true_prob": 0.65,
+        "grow_false_prob": 0.35,
+        "target_node_idx": 11,
+        "target_node_out": 2
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "discover_grow",
+      "card": "discover_intro_heal",
+      "values": {
+        "seq_node_idx": 1,
+        "hp_threshold": 10,
+        "heal_amount": 10
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "jump_scale",
+      "card": "hp_tier_jump_scaling",
+      "values": {
+        "tier_1": 10,
+        "tier_2": 20,
+        "tier_3": 30,
+        "tier_4": 40,
+        "jump_1": 2.4,
+        "jump_2": 2.9,
+        "jump_3": 3.8,
+        "jump_4": 4.6,
+        "jump_5": 5.5,
+        "jump_speed_node": 2,
+        "jump_height_node": 37,
+        "jump_atk_speed_node": 1,
+        "jump_atk_height_node": 55
+      }
+    }
+  ]
+}

@@ -371,6 +371,12 @@ pub const LEFT_OUT: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "a mod item with no actor: it only sets its saved flag where it is found, enemy_health_bars::item's own tests cover every carrier family",
+        &[
+            "Health Sight",
+        ],
+    ),
+    (
         "a mod item with no actor: a soul only sets its saved flag where it is found, boss_souls::seeds credits every carrier family",
         &[
             "Queen Gohma Soul",

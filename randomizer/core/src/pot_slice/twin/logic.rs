@@ -6,6 +6,7 @@
 use crate::ainb::build::{Spec, QUERY};
 use crate::ainb::{audit, Ainb};
 use crate::error::{Error as E, Res};
+use crate::gerudo_card::{bool_node, multi_node, AND, MULTI, TRUE_OUT};
 
 pub const GRAPH: &str = crate::difficulty::gates::GRAPH;
 pub const BASE: &str = "Gimmick_GoldTwin";
@@ -16,6 +17,8 @@ pub const FLAG: &str = "GameDataNameBool";
 pub const DRIVE: &str = "IsDrive";
 pub const DEAD: &str = "Dead";
 pub const CREATE: &str = "Logic_Create";
+pub const INVERT: &str = "OperateInvertBool";
+const ONCE: &str = "UpdateOnce";
 /// How many twins share one logic group.
 pub const CHUNK: usize = 16;
 const INT: usize = 0;
@@ -43,14 +46,14 @@ pub fn unused(a: &Ainb, id: &str) -> Res<()> {
     Ok(())
 }
 
-fn actor(a: &mut Ainb, id: &str, after: Option<usize>) -> Res<usize> {
+fn actor(a: &mut Ainb, id: &str, after: Option<(usize, i16)>) -> Res<usize> {
     unused(a, id)?;
     let zero: Vec<u8> = 0u32.to_le_bytes().to_vec();
     let name: Vec<u8> = a.pool.add(id).to_le_bytes().to_vec();
     let seed: String = format!("{} {id}", super::SEED);
     let mut s: Spec = Spec::node(ACTOR, &seed).prop(STR, NAME, name);
     s = match after {
-        Some(at) => s.linked(BOOL, CREATE, at, 0),
+        Some((at, plug)) => s.linked(BOOL, CREATE, at, plug),
         None => s.idle(BOOL, CREATE, 1u32.to_le_bytes().to_vec()),
     };
     s = s.idle(BOOL, "Logic_Delete", zero.clone()).idle(BOOL, "RespawnTrigger", zero).out(BOOL, DEAD).spare(BOOL, "Logic_Alive");
@@ -60,7 +63,7 @@ fn actor(a: &mut Ainb, id: &str, after: Option<usize>) -> Res<usize> {
 
 /// Adds the pickup that the node `twin` reveals and the setter of the flag that follows it.
 pub fn reveal(a: &mut Ainb, twin: usize, m: &Member) -> Res<()> {
-    let taken: usize = actor(a, &m.pick, Some(twin))?;
+    let taken: usize = actor(a, &m.pick, Some((twin, 0)))?;
     let flag: Vec<u8> = a.pool.add(&m.flag).to_le_bytes().to_vec();
     let seed: String = format!("{} {} set", super::SEED, m.id);
     let mut t: Spec = Spec::node(SET, &seed).idle(INT, "GameDataArrayIndex", (-1i32).to_le_bytes().to_vec()).linked(BOOL, DRIVE, taken, 0).constant(STR, FLAG, flag);
@@ -69,21 +72,30 @@ pub fn reveal(a: &mut Ainb, twin: usize, m: &Member) -> Res<()> {
     Ok(())
 }
 
-pub fn wire(a: &mut Ainb, ms: &[Member]) -> Res<()> {
-    for m in ms {
-        let twin: usize = actor(a, &m.id, None)?;
-        reveal(a, twin, m)?;
+pub fn vanilla_gate(a: &mut Ainb, flag: &str, seed: &str, extra: Option<(usize, u16)>) -> Res<usize> {
+    let read: usize = bool_node(a, flag, &format!("{seed} read"))?;
+    let once: String = format!("{seed} once");
+    let mut s: Spec = Spec::node(AND, &once).linked(BOOL, MULTI, read, 0).constant(BOOL, ONCE, 1u32.to_le_bytes().to_vec()).spare(BOOL, "False").out(BOOL, "True");
+    s.role = QUERY;
+    let snap: usize = a.add_node(&s)?;
+    match extra {
+        Some(x) => multi_node(a, AND, &format!("{seed} both"), &[(snap, TRUE_OUT as u16), x]),
+        None => Ok(snap),
     }
-    let bad: Vec<String> = audit(a);
+}
+
+pub fn build_twins(template: &[u8], ms: &[(Member, String)]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(template)?;
+    for (m, orig) in ms {
+        let twin: usize = actor(&mut a, &m.id, None)?;
+        reveal(&mut a, twin, m)?;
+        let gate: usize = vanilla_gate(&mut a, &m.flag, &format!("{} {orig} gate", super::SEED), None)?;
+        actor(&mut a, orig, Some((gate, TRUE_OUT)))?;
+    }
+    let bad: Vec<String> = audit(&a);
     if !bad.is_empty() {
         return Err(E::Msg(format!("gold twins: the logic graph no longer checks out: {}", bad.join(", "))));
     }
-    Ok(())
-}
-
-pub fn build(template: &[u8], ms: &[Member]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(template)?;
-    wire(&mut a, ms)?;
     let out: Vec<u8> = a.write()?;
     let back: Ainb = Ainb::parse(&out)?;
     if back.write()? != out {
@@ -113,6 +125,36 @@ pub fn wired(a: &Ainb) -> Vec<Member> {
 }
 
 #[cfg(test)]
+pub fn gated_orig(a: &Ainb, orig: &str) -> Option<(String, Option<(u16, u16)>)> {
+    use crate::ainb::build::CONST;
+    use crate::ainb::Input;
+    use crate::gerudo_card::{multi_of, qpos, queries, GET_BOOL};
+    let into = |i: usize, name: &str| -> Option<Input> { a.input(BOOL, a.find_in(i, BOOL, name)?) };
+    let at: usize = (0..a.els.len()).find(|&i| a.prop_str(i, NAME) == Some(orig))?;
+    let create: Input = into(at, CREATE)?;
+    let top: usize = usize::try_from(create.src).ok()?;
+    if create.plug != TRUE_OUT || a.el_name(top) != AND || !queries(a, at).contains(&qpos(a, top).ok()?) {
+        return None;
+    }
+    let (snap, extra): (usize, Option<(u16, u16)>) = if into(top, MULTI)?.src <= -100 {
+        let both: Vec<(u16, u16)> = multi_of(a, top);
+        if both.len() != 2 || both[0].1 != TRUE_OUT as u16 || into(top, ONCE)?.val != [0, 0, 0, 0] {
+            return None;
+        }
+        (both[0].0 as usize, Some(both[1]))
+    } else {
+        (top, None)
+    };
+    let (once, read): (Input, Input) = (into(snap, ONCE)?, into(snap, MULTI)?);
+    let from: usize = usize::try_from(read.src).ok()?;
+    let held: bool = a.el_name(snap) == AND && (once.src, once.flags) == (-1, CONST) && once.val == [1, 0, 0, 0];
+    if !held || read.plug != 0 || a.el_name(from) != GET_BOOL {
+        return None;
+    }
+    a.in_str(from, FLAG).map(|f| (f.to_string(), extra))
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::romfs::Romfs;
@@ -137,26 +179,46 @@ mod tests {
     fn each_twin_drives_the_setter_of_its_own_flag() {
         let Some(rf) = real() else { return };
         let was: Vec<u8> = rf.read(GRAPH).unwrap();
-        let ms: Vec<Member> = (0..CHUNK).map(|i| Member { id: format!("Obj_Pot_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}") }).collect();
-        let out: Vec<u8> = build(&was, &ms).unwrap();
+        let ms: Vec<(Member, String)> = (0..CHUNK)
+            .map(|i| (Member { id: format!("Obj_Pot_A_01_Gold_{i:04x}"), pick: format!("Obj_Rupee_Red_{i:04x}"), flag: format!("RandoBrk.{i:016x}") }, format!("Obj_Pot_A_01_{i:04x}")))
+            .collect();
+        let out: Vec<u8> = build_twins(&was, &ms).unwrap();
         let (a, b): (Ainb, Ainb) = (Ainb::parse(&was).unwrap(), Ainb::parse(&out).unwrap());
-        assert_eq!(b.els.len(), a.els.len() + 3 * ms.len());
-        assert_eq!(wired(&b), ms);
+        assert_eq!(b.els.len(), a.els.len() + 6 * ms.len());
+        assert_eq!(wired(&b), ms.iter().map(|m| m.0.clone()).collect::<Vec<_>>());
         assert!(wired(&a).is_empty());
         for i in a.els.len()..b.els.len() {
             assert_eq!(b.role(i), QUERY);
         }
-        // A pickup exists only once its twin is dead, and a twin always.
-        for m in &ms {
+        for (m, orig) in &ms {
             let at = |id: &str| (0..b.els.len()).find(|&i| b.prop_str(i, NAME) == Some(id)).unwrap();
             assert_eq!(source(&b, at(&m.id), CREATE), None);
             assert_eq!(source(&b, at(&m.pick), CREATE), Some(at(&m.id)));
+            assert_eq!(gated_orig(&b, orig), Some((m.flag.clone(), None)));
         }
-        assert!(build(&out, &ms[..1]).is_err(), "a twin may be wired once");
-        // The game wires its own setters the same way: an idle index, a linked drive, a constant name.
+        assert!(build_twins(&out, &ms[..1]).is_err(), "a twin may be wired once");
         let game: Ainb = Ainb::parse(&rf.read("Logic/HidingHole_Level_Hole_03_Prefab_026b.logic.module.ainb").unwrap()).unwrap();
         let g: usize = game.find_els(SET)[0];
         assert_eq!(game.role(g), QUERY);
         assert_eq!(game.in_str(g, FLAG), Some("HidingHole_AFK_ON"));
+    }
+
+    #[test]
+    fn bug_vanilla_breakable_waits_for_the_next_visit_as_the_crate_of_jabu_jabu_does() {
+        let Some(rf) = real() else { return };
+        let game: Ainb = Ainb::parse(&rf.read("Logic/InsideJabuJabuBelly_Level_Room_17_Prefab_25e3.logic.module.ainb").unwrap()).unwrap();
+        assert_eq!(gated_orig(&game, "Obj_BrokenBox_A_03_1fbd"), Some(("Insidejabujabu_Room1_Cleared".to_string(), None)));
+        assert_eq!(gated_orig(&game, "Obj_BrokenBox_A_03_4ad6"), None);
+        let shape = |a: &Ainb, id: &str| -> Vec<(String, i16, u32, Vec<u8>)> {
+            let i: usize = (0..a.els.len()).find(|&i| a.prop_str(i, NAME) == Some(id)).unwrap();
+            let gate: usize = a.input(BOOL, a.find_in(i, BOOL, CREATE).unwrap()).unwrap().src as usize;
+            let mut out: Vec<(String, i16, u32, Vec<u8>)> = a.slots(gate)[1].iter().map(|s| (s.name.to_string(), s.src.min(0), s.flags, s.val.clone())).collect();
+            out.extend(a.slots(gate)[2].iter().map(|s| (s.name.to_string(), 0, s.flags, Vec::new())));
+            out
+        };
+        let m: Member = Member { id: "Obj_Pot_A_01_Gold_0001".to_string(), pick: "Obj_Rupee_Red_0001".to_string(), flag: "RandoBrk.1".to_string() };
+        let ours: Ainb = Ainb::parse(&build_twins(&rf.read(GRAPH).unwrap(), &[(m, "Obj_Pot_A_01_0001".to_string())]).unwrap()).unwrap();
+        let tree: Ainb = Ainb::parse(&rf.read("Logic/HyruleField_Child_Prefab_f06d.logic.module.ainb").unwrap()).unwrap();
+        assert_eq!(shape(&ours, "Obj_Pot_A_01_0001"), shape(&tree, "Obj_Tree_A_01_d5c6"));
     }
 }

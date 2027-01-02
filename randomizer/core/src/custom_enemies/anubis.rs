@@ -1,16 +1,11 @@
-use super::floormaster_mini::stem;
-use crate::custom_enemies::readback as rb;
-use crate::ainb::build::Spec;
-use crate::ainb::{retitle, Ainb};
-use crate::byml::{Byml, Node as Nd};
 use crate::custom_enemies::anchors::{Link, Rig};
 use crate::custom_enemies::pack::{self as pk, Made};
-use crate::difficulty::hook;
 use crate::error::{Error as E, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const BASE: &str = "Enemy_Anubis";
@@ -20,210 +15,40 @@ pub const CENTER: &str = "Center";
 pub const WAYPOINT: &str = "WayPoint";
 pub const HOME_LINK: &str = "HomePos";
 
+const RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Anubis.json");
+
 pub const RIG: Rig = Rig {
     kind: KIND,
     salt: "anubis-anchors",
     actor: Some(WAYPOINT),
     anchors: &[(Some(CENTER), [0.0, 0.0]), (Some(WAYPOINT), [0.0, 0.0])],
-    links: &[Link { gyaml: "Reference", name: "Reference", to: 0 }, Link { gyaml: "Reference", name: "Reference", to: 1 }, Link { gyaml: "Reference", name: HOME_LINK, to: 0 }],
+    links: &[Link { gyaml: "Reference", name: "Reference", to: 0 }, Link { gyaml: "Reference", name: "Reference", to: 1 }, Link { gyaml: HOME_LINK, name: HOME_LINK, to: 0 }],
 };
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     (g == CLASS).then_some(BASE)
 }
 
-const BRAIN: &str = "AI/Enemy_Anubis.root.ainb";
-const BRAIN_NEW: &str = "AI/Enemy_C_Anubis.root.ainb";
-const AI_INFO: &str = "AI/AIInfo/Enemy_Anubis.engine__actor__AIInfo.bgyml";
-const AI_INFO_NEW: &str = "AI/AIInfo/Enemy_C_Anubis.engine__actor__AIInfo.bgyml";
-const AI_INFO_REF: &str = "AIInfoRef";
-const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
-const LOGIC_BOOL: &str = "QueryLogicGetBool";
-const FORCE_POS: &str = "ExecuteActorForceSetPos";
-const OR_QUERY: &str = "QueryLogicalDisjunction";
-const DUMMY: &str = "ExecuteGenericDummyAction";
-const SYMMETRY_PLUG: &str = "PointSymmetryMoving";
-const LINKED_MASK: u32 = 0x3fff_ffff;
-const HOME_VALID_PLUG: i16 = 1;
-const BOOL_INSZ: usize = 16;
-const PTR_OUTSZ: usize = 8;
-
-fn find_ref_by_links(a: &Ainb, link_name: &str, dst: &str) -> Vec<usize> {
-    a.find_els(REF_QUERY)
-        .into_iter()
-        .filter(|i: &usize| a.in_str(*i, "LinkName") == Some(link_name) && a.in_str(*i, "LinkDstInstanceName") == Some(dst))
-        .collect()
-}
-
-fn find_unique(a: &Ainb, name: &str) -> Res<usize> {
-    let hits: Vec<usize> = a.find_els(name);
-    match hits.as_slice() {
-        [one] => Ok(*one),
-        _ => Err(E::Msg(format!("enemy fix anubis: {BRAIN} lacks unique {name}"))),
-    }
-}
-
-fn rd32(b: &[u8], o: usize) -> Res<u32> {
-    let s: &[u8] = b.get(o..o + 4).ok_or(E::Format("enemy fix anubis: truncated ainb u32"))?;
-    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
-}
-
-fn ptr_outs(a: &Ainb, el: usize) -> Res<Vec<(String, String)>> {
-    let p: &crate::ainb::Param = a.params.get(el).ok_or(E::Format("enemy fix anubis: missing ref node params"))?;
-    let start: usize = p.ioe[5][2] as usize;
-    let count: usize = p.ioe[5][3] as usize;
-    let mut out: Vec<(String, String)> = Vec::with_capacity(count);
-    for idx in start..start + count {
-        let base: usize = idx * PTR_OUTSZ;
-        let nm: u32 = rd32(&a.outs[5], base)? & LINKED_MASK;
-        let cl: u32 = rd32(&a.outs[5], base + 4)? & LINKED_MASK;
-        out.push((a.s(nm).to_string(), a.s(cl).to_string()));
-    }
-    Ok(out)
-}
-
-fn relink_bool_inputs(a: &mut Ainb, old_src: usize, new_src: usize, new_plug: i16) -> Res<()> {
-    let old_qp: u16 = a.query_pos(old_src).ok_or(E::Format("enemy fix anubis: source is not a query"))? as u16;
-    let new_qp: u16 = a.query_pos(new_src).ok_or(E::Format("enemy fix anubis: disjunction is not a query"))? as u16;
-    let mut touched: usize = 0;
-    for reader in 0..new_src {
-        let mut reader_hit: bool = false;
-        for g in a.input_ids(reader, 1) {
-            if a.input(1, g).is_some_and(|x| x.src == old_src as i16) {
-                let off: usize = g * BOOL_INSZ;
-                let slot: &mut [u8] = a.ins[1].get_mut(off + 4..off + 8).ok_or(E::Format("enemy fix anubis: input out of range"))?;
-                slot[0..2].copy_from_slice(&(new_src as i16).to_le_bytes());
-                slot[2..4].copy_from_slice(&new_plug.to_le_bytes());
-                reader_hit = true;
-            }
-        }
-        if !reader_hit {
-            continue;
-        }
-        touched += 1;
-        let n0: usize = a.params[reader].pl[0][0] as usize;
-        for pl in a.params[reader].plugs.iter_mut().take(n0) {
-            if pl.a == old_src as u32 {
-                pl.a = new_src as u32;
-            }
-        }
-        let el: &[u8] = &a.els[reader];
-        let qb: usize = u16::from_le_bytes([el[0x24], el[0x25]]) as usize;
-        let qc: usize = u16::from_le_bytes([el[0x26], el[0x27]]) as usize;
-        for qi in qb..qb + qc {
-            let qo: usize = qi * 4;
-            let qslice: &mut [u8] = a.qids.get_mut(qo..qo + 2).ok_or(E::Format("enemy fix anubis: qids out of range"))?;
-            if u16::from_le_bytes([qslice[0], qslice[1]]) == old_qp {
-                qslice.copy_from_slice(&new_qp.to_le_bytes());
-            }
-        }
-    }
-    if touched != 1 {
-        return Err(E::Format("enemy fix anubis: expected single reader per symmetry query"));
-    }
-    Ok(())
-}
-
-fn splice_or(a: &mut Ainb, sym: usize, home: usize, seed: &str) -> Res<()> {
-    let spec: Spec = Spec::query(OR_QUERY, seed)
-        .linked(1, "ValueA", sym, 0)
-        .linked(1, "ValueB", home, HOME_VALID_PLUG)
-        .out(1, "Result");
-    let or_id: usize = a.add_node(&spec)?;
-    relink_bool_inputs(a, sym, or_id, 0)
-}
-
-pub fn patch_brain(raw: &[u8]) -> Res<(Vec<u8>, bool)> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    if !find_ref_by_links(&a, HOME_LINK, CENTER).is_empty() {
-        return Ok((raw.to_vec(), false));
-    }
-    let center: usize = match find_ref_by_links(&a, "Reference", CENTER).as_slice() {
-        [one] => *one,
-        _ => return Err(E::Format("enemy fix anubis: brain lacks unique Reference(Center)")),
-    };
-    let syms: Vec<usize> = a.find_els(LOGIC_BOOL).into_iter().filter(|i: &usize| a.in_str(*i, "PlugName") == Some(SYMMETRY_PLUG)).collect();
-    if syms.len() != 2 {
-        return Err(E::Format("enemy fix anubis: expected two PointSymmetryMoving queries"));
-    }
-    let force_pos: usize = find_unique(&a, FORCE_POS)?;
-    let (par, slot): (usize, usize) = a.parent_of(force_pos)?;
-    let ptrs: Vec<(String, String)> = ptr_outs(&a, center)?;
-    let dst_s: Vec<u8> = a.pool.add(CENTER).to_le_bytes().to_vec();
-    let link_s: Vec<u8> = a.pool.add(HOME_LINK).to_le_bytes().to_vec();
-    let mut home_spec: Spec = Spec::query(REF_QUERY, "anubis er home anchor")
-        .constant(3, "LinkDstInstanceName", dst_s)
-        .constant(3, "LinkName", link_s)
-        .spare(0, "TransceiverID")
-        .spare(1, "IsValid")
-        .out(1, "IsValidPreActor")
-        .spare(1, "PreActorIsDisableDisplay")
-        .spare(4, "LastAngularVelocity")
-        .spare(4, "LastLinearVelocity")
-        .spare(4, "Position")
-        .spare(4, "PreActorPos")
-        .spare(4, "PreActorRot")
-        .spare(4, "Rotation");
-    for (nm, cl) in &ptrs {
-        home_spec = home_spec.spare_ptr(nm, cl);
-    }
-    let home: usize = a.add_node(&home_spec)?;
-    for (idx, sym) in syms.into_iter().enumerate() {
-        splice_or(&mut a, sym, home, &format!("anubis er sym or {idx}"))?;
-    }
-    let noop: usize = a.add_node(&Spec::node(DUMMY, "anubis er skip warp noop"))?;
-    let mut gate_spec: Spec = Spec::composite(hook::SWITCH, "anubis er skip warp")
-        .prop(0, "CalculateTiming", vec![0; 4])
-        .prop(1, "ChildFrameSync", hook::flag(false))
-        .prop(1, "InputValue", hook::flag(false))
-        .prop(1, "IsNoSelectWhenChildBusy", hook::flag(false))
-        .linked(1, "Input", home, HOME_VALID_PLUG)
-        .kid(noop, "True")
-        .kid(force_pos, "False");
-    gate_spec.link_extra = 8;
-    let gate: usize = a.add_node(&gate_spec)?;
-    a.params[par].plugs[slot].a = gate as u32;
-    retitle(&mut a, stem(BRAIN_NEW));
-    rb::sound(&a, format_args!("enemy fix anubis: "), "; ")?;
-    Ok((rb::graph(&a, rb::Keep::Links, E::Format("enemy fix anubis: patched brain does not read back"))?, true))
-}
-
-fn patch_ai_info(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: Byml = Byml::parse(raw)?;
-    let old_ai: String = format!("Work/AI/Root/{}.ain", stem(BRAIN));
-    if y.root.get("RootAIRef").and_then(Nd::as_str) != Some(old_ai.as_str()) {
-        return Err(E::Msg(format!("enemy fix anubis: AIInfo RootAIRef does not match {old_ai}")));
-    }
-    y.root.set("RootAIRef", Nd::Str(format!("Work/AI/Root/{}.ain", stem(BRAIN_NEW))));
-    y.write()
-}
-
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("enemy fix anubis: the {from} pack already holds files named {class}")));
-    }
-    let mut es: Vec<Entry> = base.to_vec();
-    let brain_e: &Entry = crate::sarc::get(base, BRAIN).ok_or(E::Format("enemy fix anubis: pack missing brain"))?;
-    let ai_e: &Entry = crate::sarc::get(base, AI_INFO).ok_or(E::Format("enemy fix anubis: pack missing AIInfo"))?;
-    let (next, _): (Vec<u8>, bool) = patch_brain(&brain_e.data)?;
-    es.push(Entry { name: BRAIN_NEW.to_string(), data: next });
-    es.push(Entry { name: AI_INFO_NEW.to_string(), data: patch_ai_info(&ai_e.data)? });
-    es.push(Entry { name: pk::actor_file(class), data: pk::actor_param_with(from, &[(AI_INFO_REF, format!("?{AI_INFO_NEW}"))])? });
-    Ok(es)
-}
-
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     pk::placed_of(rf, outs, &[CLASS])
 }
 
-pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
-    let mut m: Made = pk::stage_with(rf, have, rst, &[CLASS], base_of, build)?;
-    pk::size_new(rf, have, rst, &mut m, BASE, CLASS, &[BRAIN_NEW, AI_INFO_NEW])?;
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, layers: &Layers) -> Res<Made> {
+    let r: Recipe = parse(RECIPE).map_err(|e| E::Msg(format!("anubis recipe: {e}")))?;
+    let r: Recipe = layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))?;
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_layers(rf, have, rst, &r, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    pk::write_with(rf, pack, rst, classes, base_of, build)
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst) -> Res<Made> {
+    stage_with(rf, have, rst, &Layers::default())
+}
+
+pub fn write(rf: &mut Romfs, pack: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    if !classes.contains(&CLASS) {
+        return Ok((0, Vec::new()));
+    }
+    pk::write_staged_records(rf, pack, rst, "enemy fix anubis: no size table", |rf, have, t| stage_with(rf, have, t, layers))
 }
 
 #[cfg(test)]
@@ -231,15 +56,27 @@ mod tests {
     use std::path::PathBuf as PB;
 
     use super::*;
+    use crate::ainb::{audit, Ainb};
+    use crate::byml::{Byml, Node as Nd};
     use crate::custom_enemies::anchors::ANCHOR;
     use crate::difficulty::extras::{gyaml as gy, EXT};
-    use crate::placement::hash_of as hof;
-    use crate::ainb::audit;
     use crate::enemy_rando::data::{self as ed, Age, Placement, Scope, Source as Src};
     use crate::enemy_rando::plan::{Add, Pick};
-    use crate::enemy_rando::swap_plando::Entry as En;
+    use crate::enemy_rando::swap_plando::{parse as pe, Entry as En};
     use crate::enemy_rando::write as ew;
-    use crate::enemy_rando::swap_plando::parse as pe;
+    use crate::placement::hash_of as hof;
+    use crate::sarc::Entry;
+
+    const BRAIN_NEW: &str = "AI/Enemy_C_Anubis.root.ainb";
+    const AI_INFO_NEW: &str = "AI/AIInfo/Enemy_C_Anubis.engine__actor__AIInfo.bgyml";
+    const REF_QUERY: &str = "QueryActorGetReferenceLinkDstActorInfo";
+
+    fn find_ref_by_links(a: &Ainb, link_name: &str, dst: &str) -> Vec<usize> {
+        a.find_els(REF_QUERY)
+            .into_iter()
+            .filter(|i: &usize| a.in_str(*i, "LinkName") == Some(link_name) && a.in_str(*i, "LinkDstInstanceName") == Some(dst))
+            .collect()
+    }
 
     fn none(_p: &str) -> Option<Vec<u8>> {
         None

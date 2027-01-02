@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "enemy": "Enemy_DungeonBoss_Twinrova",
+  "base": "Enemy_DungeonBoss_Twinrova",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "fire_ice",
+      "card": "attack_chain",
+      "values": { "move": "Twinrova: fire into ice", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "taunt_ice",
+      "card": "attack_chain",
+      "values": { "move": "Twinrova: taunt before ice feint", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

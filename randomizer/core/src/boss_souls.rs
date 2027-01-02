@@ -1,3 +1,4 @@
+use crate::enemy_health_bars::item::BAR;
 use crate::settings::Settings;
 
 pub mod carrier;
@@ -122,7 +123,7 @@ pub struct Boss {
     pub gates: &'static [(&'static str, Gate)],
     pub dict: &'static str,
     pub poses: &'static str,
-    pub below: f32,
+    pub rot: Option<[f32; 3]>,
 }
 
 pub const BOSSES: [Boss; 9] = [
@@ -139,7 +140,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Delete_Gohma", Gate::Lacks), ("Request_Trap", Gate::Need), ("Delete_EventRequestActor_Trap", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_Gohma_Dictionary",
         poses: POSES,
-        below: 0.206,
+        rot: None,
     },
     Boss {
         tag: "Dodongo",
@@ -154,7 +155,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Generate_Boss", Gate::Need), ("Delete_EventRequestActor", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_Dodongo_Dictionary",
         poses: POSES,
-        below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Barinade",
@@ -169,7 +170,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Create_Barinade", Gate::Need), ("Lock_Door", Gate::Need)],
         dict: "Enemy_DungeonBoss_Barinade_Dictionary",
         poses: "Enemy_DungeonBoss_Barinade_Animation",
-        below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Phantom",
@@ -184,7 +185,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Create_Phantom", Gate::Need), ("Create_Trap", Gate::Need), ("Delete_EventRequestActor", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_PhantomGanon_Dictionary",
         poses: POSES,
-        below: 0.219,
+        rot: None,
     },
     Boss {
         tag: "Volvagia",
@@ -199,7 +200,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Create_Boss", Gate::Need), ("Delete_EventRequestActor", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_Volvagia_Dictionary",
         poses: POSES,
-        below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Morpha",
@@ -214,7 +215,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Create_Morpha", Gate::Need), ("CloseShutter", Gate::Need), ("Delete_EventRequestActor", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_Morpha_Dictionary",
         poses: POSES,
-        below: 0.0,
+        rot: None,
     },
     Boss {
         tag: "Bongo",
@@ -229,7 +230,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Cerate_Boss", Gate::Need), ("Delete_EventRequestActor", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_BongoBongo_Dictionary",
         poses: POSES,
-        below: 0.122,
+        rot: None,
     },
     Boss {
         tag: "Twinrova",
@@ -244,7 +245,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Cerate_Boss_00", Gate::Need), ("Cerate_Boss_01", Gate::Need), ("Delete_EventRequestActor_BossAppear", Gate::Lacks)],
         dict: "Enemy_DungeonBoss_Twinrova_Dictionary",
         poses: POSES,
-        below: 0.407,
+        rot: None,
     },
     Boss {
         tag: "Ganon",
@@ -259,7 +260,7 @@ pub const BOSSES: [Boss; 9] = [
         gates: &[("Create_Ganondorf", Gate::Need), ("LockDoor_DownStairs", Gate::Need)],
         dict: "Enemy_DungeonBoss_Ganondorf_Dictionary",
         poses: POSES,
-        below: 0.242,
+        rot: None,
     },
 ];
 
@@ -298,7 +299,11 @@ pub fn said(b: &Boss, door: Option<&crate::boss_shuffle::Pairing>) -> String {
 }
 
 pub fn all() -> impl Iterator<Item = &'static Boss> {
-    BOSSES.iter().chain(crate::enemy_souls::souls::all())
+    BOSSES.iter().chain(crate::enemy_souls::souls::all()).chain(std::iter::once(&BAR))
+}
+
+pub fn is_flag(flag: &str) -> bool {
+    flag == BAR.flag || flag.starts_with("Ootrr_BossSoul_") || flag.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)
 }
 
 pub fn of_item(item: &str) -> Option<&'static Boss> {
@@ -310,8 +315,16 @@ pub fn of_tag(tag: &str) -> Option<&'static Boss> {
 }
 
 impl Boss {
+    pub fn is_bar(&self) -> bool {
+        self.tag == BAR.tag
+    }
+
     pub fn shown(&self) -> String {
-        format!("{} Soul", self.name)
+        if self.is_bar() { self.item.to_string() } else { format!("{} Soul", self.name) }
+    }
+
+    pub fn look(&self) -> &'static str {
+        if self.is_bar() { crate::enemy_health_bars::HEART_BASE } else { crate::soul_model::TOKEN }
     }
 }
 

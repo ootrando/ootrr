@@ -1,0 +1,40 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_MimicGossipStone",
+  "base": "Obj_GossipStone_A_01",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "vitals",
+      "card": "vulnerable_enemy_vitals",
+      "values": {
+        "max_life": 1,
+        "vulnerable": true,
+        "patch_boss_damage": false,
+        "life_base": "GossipStone",
+        "death_ref": "?Component/DeathParam/EnemyCommon.game__component__DeathParam.bgyml",
+        "logic_ref": "Work/Logic/NodeDefinition/Node/ActorLogicSimpleActor.aidefn",
+        "game_data_ref": "?Component/ActorGameDataSetting/BancResetNoItemWarp.game__component__ActorGameDataSetting.bgyml"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "missile",
+      "card": "homing_missile_mimic",
+      "values": {
+        "arm_distance_m": 7.5,
+        "flash_frames": 35.0,
+        "strobe_period_frames": 6.0,
+        "climb_frames": 45.0,
+        "climb_speed_mps": 7.0,
+        "dive_speed_mps": 10.0,
+        "impact_distance_m": 2.2,
+        "max_dive_frames": 90.0,
+        "fuse_frames": 1.0,
+        "poll_frames": 3.0,
+        "ignition_as": "Launch_Ignition",
+        "bomb_donor": "Enemy_BabyDodongo"
+      }
+    }
+  ]
+}

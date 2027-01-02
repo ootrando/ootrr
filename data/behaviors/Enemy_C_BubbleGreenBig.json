@@ -1,0 +1,71 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BubbleGreenBig",
+  "base": "Enemy_Bubble_Green_Big",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "omni_perception",
+      "values": {
+        "discover_angle": 180.0,
+        "discover_range": 12.0,
+        "sub_discover_range": 18.0,
+        "track_range": 20.0,
+        "vert_close_min": -15.0,
+        "vert_min": -20.0,
+        "intuition_range": 4.0,
+        "use_intuition": true,
+        "ignore_forbid_area": true,
+        "default_filter": "PerceptionFilterEnemy"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ground_ray",
+      "card": "ground_ray_length",
+      "values": {
+        "length": 30.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flight",
+      "card": "bubble_flight",
+      "values": {
+        "float_height": 1.0,
+        "wander_approach_dist": 12.0,
+        "escape_time": 60.0,
+        "with_move_circle": true,
+        "floating_chase_speed": 2.75,
+        "move_circle_radius": 3.5,
+        "move_rot_angle": 80.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roam",
+      "card": "idle_wander_roam",
+      "values": {
+        "idle_brain_verb": 696969026,
+        "direction_angle_attack": false,
+        "enable_out_room_home_pos": true,
+        "return_home_too_far_dist": 28.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "free_flight_ai",
+      "card": "bubble_free_flight_ai",
+      "values": {
+        "chance_time": 60.0,
+        "success_forbid_frames": 0.0,
+        "failure_forbid_frames": 0.0,
+        "walk_cmd": "Walk",
+        "run_cmd": "Run",
+        "swap_physics_cct": true,
+        "add_volume_stats": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Stalfos",
+  "base": "Enemy_Stalfos",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "feint_basic",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack:Chance",
+        "variation": "Feint",
+        "chance": 40,
+        "at": 12,
+        "hold": 30,
+        "hold_long": 54,
+        "mode": "sway",
+        "react_as": "GuardShock",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_combo_finish",
+      "card": "feint",
+      "values": {
+        "command": "ConsecutiveAttack:Chance",
+        "variation": "LateFinish",
+        "chance": 45,
+        "at": 110,
+        "hold": 48,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15,
+        "react_as": "GuardShock",
+        "react_frames": 36,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_jump",
+      "card": "feint",
+      "values": {
+        "command": "JumpAttack:Chance",
+        "variation": "Coil",
+        "chance": 45,
+        "at": 12,
+        "hold": 42,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fade_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack:Chance",
+        "variation": "FadeLeap",
+        "chance": 30,
+        "steps": ["BackStep", "JumpAttack:Chance"],
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "leap_follow",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack:Chance",
+        "variation": "LeapFollow",
+        "chance": 35,
+        "steps": ["BasicAttack:Chance", "JumpAttack:Chance"],
+        "gap": 4,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "shield_bash",
+      "card": "shield_bash",
+      "values": {
+        "trigger": "BasicAttack:Chance",
+        "variation": "ShieldBash",
+        "chance": 55,
+        "as_command": "GuardShock",
+        "windup": 10,
+        "active": 26,
+        "recovery": 30,
+        "recover_as": "Wait",
+        "radius": 1.6,
+        "reach": 4.2,
+        "lifetime": 0.35,
+        "speed": 14.0,
+        "damage": 4,
+        "impulse": 1000.0
+      }
+    }
+  ]
+}

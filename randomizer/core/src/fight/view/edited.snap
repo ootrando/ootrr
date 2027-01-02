@@ -1,26 +1,34 @@
 fight "Fight" start Start->n5
-  n6 [action] "Stand still" (ExecuteBSASetActionVerb) exits: done->endL fields:
-  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields:
-  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n6, no->n8 fields: angle=20.0°
-  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields:
+  n6 [action] "Stand still" (ExecuteBSASetActionVerb) exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=2 NT, ActionVerb=40 NT, ActionVerbVariation="" NT
+  n8 [action] "Look around" (ExecuteBSASetActionVerb) rm exits: done->n6 fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=73 NT, ActionVerbVariation="" NT
+  n5 [question] "Is Link in front?" (SelectorRangeAntiChattering) exits: yes->n6, no->n8 fields: angle=20.0°, KeepTimeInOutMax=0 NT, KeepTimeInOutMin=0 NT, KeepTimeOutInMax=0 NT, KeepTimeOutInMin=0 NT, NoChangeWhenChildIsBusy=true NT, SelectChildOnEnterOnly=false NT, AntiChatteringRatioIn2Out=0.05 NT, AntiChatteringRatioOut2In=0.05 NT, WeaponRangeCalcMethod=0 NT, WeaponRangeType=1 NT, ConsiderWeaponRange=true NT, Distance=null NT RO
+  n0 [action] "Swing the club" (ExecuteBSAInvokeActionVerbWithArgs) open exits: done->endL fields: ActionSlot=0 NT, ResultPolicy=0 NT, ActionVerb=112 NT, TargetSlot=0 NT, NotUseMoveControlSequence=false NT, UseNavMeshCharacterAvoidance=false NT, UsePathfinding=false NT, UsePerceptionAvoidance=false NT, DesiredDistanceFromTarget=-1 NT, ActionVerbVariation="" NT, AttackPos=[
+  999999,
+  999999,
+  999999
+] NT RO, DesiredVelocity=[
+  999999,
+  999999,
+  999999
+] NT RO, TargetPos=null NT RO
   folded "ExecuteBlackboardSetF32" x1 NO NAME
   folded "QueryCalcTargetAngleSubs" x1 NO NAME
   folded "One after another" x1
   folded "At the same time" x1
 swing "Swing the club" start The swing begins->pickL
-  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields:
-  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, done->afterL fields:
-  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT
-  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields:
-  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields:
-  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
-  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=60frames NT, extra_random=0frames NT
-  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
-  folded "Guard: Link is down" x4
-  folded "Guard: the game forbids attacking" x2
-  folded "Hit box of the club" x5
-  folded "Swing again and again" x3
-  folded "Set-up of the swing" x7
+  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields: NoChangeWhenChildIsBusy=false NT, SelectChildOnEnterOnly=false NT, F32=null NT RO, F32Base=null NT
+  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, done->afterL fields: EndPolicy=0 NT, ResultPolicy=0 NT
+  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT, BusyUntilFinish=true NT, IsIgnoreSameCommand=false NT
+  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields: CalculateTiming=0 NT, ChildFrameSync=false NT, InputValue=false NT, IsNoSelectWhenChildBusy=false NT, Input=null NT RO
+  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields: EndPolicy=0 NT, ResultPolicy=1 NT
+  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields: CalculateTiming=0 NT, ChildFrameSync=false NT, InputValue=false NT, IsNoSelectWhenChildBusy=false NT, Input=null NT RO
+  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=60frames NT, extra_random=0frames NT, ResultBeforeFinish=0 NT, ResultOnFinish=2 NT
+  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT, BusyUntilFinish=false NT, IsIgnoreSameCommand=false NT
+  folded "Guard: Link is downed" x4
+  folded "Guard: attack forbidden" x2
+  folded "Club hitbox" x5
+  folded "Repeat swing" x3
+  folded "Swing setup" x7
   folded "QueryAIScheduleGetVectorDegree180" x1 NO NAME
   folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
   folded "QueryActorGetHomeRotation" x1 NO NAME
@@ -42,19 +50,19 @@ swing "Swing the club" start The swing begins->pickL
 In the fight: “Is Link in front?”, angle set to 20°.
 In the fight: “Is Link in front?”, “yes” now leads to “Stand still”.
 In the swing: “Wait”, frames set to 60 frames.
-Notices Link: sees to each side set to 360° (was 90°).
-Hookshot stuns him=true (was true) changed=false
-Light stuns him=true (was true) changed=false
-Fire stops him=false (was false) changed=false
-Ice stops him=false (was false) changed=false
-Life=1 (was 1) changed=false
-Sees Link from=28.0 (was 28.0) changed=false
-Sees to each side=360 (was 90.0) changed=true
-Sees up to=4.0 (was 4.0) changed=false
-Sees down to=4.0 (was 4.0) changed=false
-Walls block his view=true (was true) changed=false
-Senses Link without seeing him=4.0 (was 4.0) changed=false
-Loses sight of Link at=28.5 (was 28.5) changed=false
-Or above him by=4.0 (was 4.0) changed=false
-Or below him by=4.0 (was 4.0) changed=false
-Gives up after=30 (was 30) changed=false
+Notices Link: sight angle set to 360° (was 90°).
+Stunned by Hookshot=true (was true) changed=false
+Stunned by Deku Nut / Light=true (was true) changed=false
+Stunned by Fire=false (was false) changed=false
+Stunned by Ice=false (was false) changed=false
+Max HP=1 (was 1) changed=false
+Sight distance=28.0 (was 28.0) changed=false
+Sight angle=360 (was 90.0) changed=true
+Sight range (up)=4.0 (was 4.0) changed=false
+Sight range (down)=4.0 (was 4.0) changed=false
+Walls block sight=true (was true) changed=false
+Proximity sense range=4.0 (was 4.0) changed=false
+Lose-sight distance=28.5 (was 28.5) changed=false
+Lose-sight range (up)=4.0 (was 4.0) changed=false
+Lose-sight range (down)=4.0 (was 4.0) changed=false
+Give-up delay=30 (was 30) changed=false

@@ -1,0 +1,74 @@
+{
+  "format": 2,
+  "enemy": "Enemy_MiddleBoss_GerudoThief_04",
+  "base": "Enemy_MiddleBoss_GerudoThief_04",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "duelist_stance",
+      "card": "land_battle_stance",
+      "values": {
+        "unlock_step": "Step3",
+        "guard_run_by_aiming": true,
+        "attack_permission_limit": 1
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_scimitar",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 35,
+        "at": 10,
+        "hold": 28,
+        "hold_long": 58,
+        "mode": "sway",
+        "react_as": "QuickGuard",
+        "react_frames": 36,
+        "react_on": "swing_or_hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "coil_leap",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "CoilLeap",
+        "chance": 25,
+        "steps": ["BackStep", "JumpAttack"],
+        "gap": 3,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "blade_wave",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "BladeWave",
+        "chance": 25,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Weapon_L",
+        "lead_step": "BackFlip",
+        "charge": 40,
+        "charge_as": "DoubleAttack_v2",
+        "face_frames": 26,
+        "speed": 13.0,
+        "follow": 30,
+        "recovery": 48,
+        "recover_as": "Wait",
+        "element": "fire",
+        "damage": 4,
+        "elink_user": "Twinrova_Bullet_FireBullet"
+      }
+    }
+  ]
+}

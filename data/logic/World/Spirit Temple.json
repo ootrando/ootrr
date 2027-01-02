@@ -285,7 +285,7 @@
         },
         "exits": {
             "Spirit Temple Before Boss": "
-                Bombs and Mirror_Shield and Hookshot"
+                Bombs and can_use(Mirror_Shield) and Hookshot"
         }
     },
     {

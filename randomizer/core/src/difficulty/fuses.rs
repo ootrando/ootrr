@@ -32,15 +32,15 @@ pub const FLOOR: f32 = 60.0;
 pub const WARN_FRAMES: f32 = 60.0;
 pub const BOMB_FRAMES: f32 = 240.0;
 pub const BOMB_WARN_FRAME: f32 = BOMB_FRAMES - WARN_FRAMES;
-pub const CHU_FLOOR: f32 = 210.0;
-pub const CHU_FRAMES: f32 = 315.0;
+pub const CHU_FLOOR: f32 = 300.0;
+pub const CHU_FRAMES: f32 = 450.0;
 pub const CHU_PLAY_RATE: f32 = CHU_FLOOR / CHU_FRAMES;
 pub const CHU_WARN_FRAME: f32 = CHU_FLOOR - WARN_FRAMES * CHU_PLAY_RATE;
 pub const STICK_FLOOR: f32 = 600.0;
 pub const STICK_FRAMES: f32 = 1440.0;
 pub const HEAP_EXTRA: i32 = 0x1000;
 pub const LABEL: &str = "random fuses";
-pub const NOTE: &str = "Each bomb, bomb flower, Bombchu and Deku Stick you light gets its own random fuse. Bombs and bomb flowers blow up after 1 to 4 seconds instead of 4, Bombchus after 3.5 to 5.25 seconds (never shorter than normal, so the Bombchu Bowling alley stays playable), and lit Deku Sticks burn for 10 to 24 seconds before going out. Bombs, bomb flowers and Bombchus jump to their rapid-pulse warning about a second before exploding.";
+pub const NOTE: &str = "Each bomb, bomb flower, Bombchu and Deku Stick you light gets its own random fuse. Bombs and bomb flowers blow up after 1 to 4 seconds instead of 4, Bombchus after 5 to 7.5 seconds (never shorter than normal, so the Bombchu Bowling alley stays playable), and lit Deku Sticks burn for 10 to 24 seconds before going out. Bombs, bomb flowers and Bombchus jump to their rapid-pulse warning about a second before exploding.";
 
 pub fn packs() -> [(&'static str, &'static str); 3] {
     [(BOMB_PACK, BOMB_GRAPH), (CHU_PACK, CHU_GRAPH), (STICK_PACK, STICK_GRAPH)]
@@ -248,7 +248,7 @@ mod tests {
     use super::*;
     use crate::ainb::show::show;
 
-    const VANILLA_CHU_FRAMES: f32 = 210.0;
+    const VANILLA_CHU_FRAMES: f32 = 300.0;
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from)?;
@@ -265,11 +265,13 @@ mod tests {
         assert_eq!(FLOOR, FPS);
         assert!(BOMB_FRAMES > FLOOR && CHU_FRAMES > CHU_FLOOR && STICK_FRAMES > STICK_FLOOR);
         assert!(STICK_FLOOR >= 10.0 * FPS);
-        assert_eq!(CHU_FLOOR / FPS, 3.5);
+        assert_eq!(CHU_FLOOR / FPS, 5.0);
         assert_eq!(CHU_FLOOR, VANILLA_CHU_FRAMES);
         assert!(CHU_FRAMES <= VANILLA_CHU_FRAMES * 1.5);
         assert_eq!(BOMB_FRAMES / FPS, 4.0);
-        assert_eq!(CHU_FRAMES / FPS, 5.25);
+        assert_eq!(CHU_FRAMES / FPS, 7.5);
+        assert_eq!(CHU_WARN_FRAME, 260.0);
+        assert!(((CHU_FLOOR - CHU_WARN_FRAME) / CHU_PLAY_RATE - WARN_FRAMES).abs() < 1e-4);
         assert_eq!(STICK_FRAMES / FPS, 24.0);
     }
 
@@ -317,6 +319,7 @@ mod tests {
         assert_eq!(chu_a.el_type(r), PARALLEL);
         assert_eq!(chu_a.find_els(CHU_ROOT).len(), 1);
         assert_eq!(chu_a.find_els(SET_FRAME).len(), 1);
+        assert!(show(&chu_a).contains(&format!("in f32 SetFrame = {CHU_WARN_FRAME}")));
         for i in chu_a.find_els(AS_PLAY).into_iter().filter(|&i| chu_a.prop_str(i, "ASCommand") == Some(BLINK_CMD)) {
             assert!((chu_a.prop_f32(i, "PlayRate").unwrap() - CHU_PLAY_RATE).abs() < 1e-5);
         }

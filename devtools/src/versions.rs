@@ -475,7 +475,6 @@ mod tests {
             return;
         };
         let r: BM<String, (Vec<String>, Vec<String>, Vec<String>)> = rows(&j);
-        let pots = |n: &str, k: usize| (1..=k).map(|i| format!("{n} {i}")).collect::<Vec<String>>();
         for n in ["Kak Outside Impa's House Adult Grass 1".to_string()] {
             let (has, not, other): &(Vec<String>, Vec<String>, Vec<String>) = r.get(&n).unwrap_or_else(|| panic!("{n}"));
             assert_eq!((has.len(), not.len(), other.len()), (1, 1, 0), "{n}");

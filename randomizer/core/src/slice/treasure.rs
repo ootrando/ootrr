@@ -27,11 +27,14 @@ pub const EVENT: &str = "MiniGame_ChoiceTreasure_OpenClearTreasureBox";
 pub const FLOW: &str = "MiniGame_SequentialChoiceTreasure";
 pub const ENTRY: &str = "MiniGame_SequentialChoiceTreasure_OpenClearTreasureBox";
 
-const VIEWS: [(&str, &str); 4] = [
+const VIEWS: [(&str, &str); 7] = [
     ("Obj_Heart_Piece", "Obj_Heart_Piece_MiniGame"),
     ("TBox_Rupee_Green", "Obj_OrnamentalRupee_Green_MiniGame"),
     ("TBox_Rupee_Blue", "Obj_OrnamentalRupee_Blue_MiniGame"),
     ("TBox_Rupee_Red", "Obj_OrnamentalRupee_Red_MiniGame"),
+    ("TBox_ArrowBundle_Medium", "Obj_ArrowBundle_Medium"),
+    ("TBox_ArrowBundle_Large", "Obj_ArrowBundle_Large"),
+    ("TBox_DekuSeedBundle", "Obj_DekuSeed"),
 ];
 
 pub const OFF: &str = "off";
@@ -272,8 +275,9 @@ mod tests {
     fn a_chest_view_shows_the_world_pickup_of_an_item_with_no_minigame_model() {
         assert_eq!(view_for("TBox_Rupee_Purple", "Rupees (50)"), "Obj_Rupee_Purple");
         assert_eq!(view_for("TBox_Rupee_Gold", "Rupees (200)"), "Obj_Rupee_Gold");
-        assert_eq!(view_for("TBox_DekuSeed", "Deku Seeds (30)"), "Obj_DekuSeed");
-        assert_eq!(view_for("TBox_Bomb", "Bombs (20)"), "Obj_Bomb");
+        assert_eq!(view_for("TBox_DekuSeedBundle", "Deku Seeds (30)"), "Obj_DekuSeed");
+        assert_eq!(view_for("TBox_ArrowBundle_Large", "Arrows (10)"), "Obj_ArrowBundle_Large");
+        assert_eq!(view_for("Item_BombBundle_Small", "Bombs (20)"), "Item_BombBundle_Small");
         assert_eq!(view_for("TBox_Rupee_Red", "Rupees (20)"), "Obj_OrnamentalRupee_Red_MiniGame");
         assert_eq!(view_for("Obj_Heart_Piece", "Piece of Heart"), "Obj_Heart_Piece_MiniGame");
         assert_eq!(view_for("Item_Hammer", "Megaton Hammer"), "Item_Hammer");
@@ -310,7 +314,7 @@ mod tests {
         assert_eq!(view_of("TBox_Rupee_Blue"), "Obj_OrnamentalRupee_Blue_MiniGame");
         assert_eq!(view_of("Item_Hammer"), "Item_Hammer");
         assert_eq!(view_of("Obj_Heart_Container"), "Obj_Heart_Piece_MiniGame");
-        assert_eq!(view_of("TBox_ArrowBundle_Large"), "Obj_Heart_Piece_MiniGame");
+        assert_eq!(view_of("TBox_ArrowBundle_Large"), "Obj_ArrowBundle_Large");
     }
 
     #[test]

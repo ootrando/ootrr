@@ -1,0 +1,39 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Anubis",
+  "base": "Enemy_Anubis",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "volley",
+      "card": "anubis_volley",
+      "values": {
+        "proactive_base_frames": 240.0,
+        "proactive_random_frames": 120.0,
+        "feint_chance": 40,
+        "at": 1,
+        "hold": 45,
+        "slow_rate": 0.05,
+        "double_chance": 50,
+        "double_gap": 24,
+        "recovery_frames": 42.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "rites",
+      "card": "anubis_rites",
+      "values": {
+        "mirror_chance": 30,
+        "mirror_min_dist": 2.5,
+        "mirror_charge_frames": 48.0,
+        "mirror_recovery_frames": 60.0,
+        "eye_chance": 25,
+        "eye_charge_frames": 40.0,
+        "eye_sweep_frames": 72.0,
+        "eye_recovery_frames": 50.0
+      }
+    }
+  ]
+}

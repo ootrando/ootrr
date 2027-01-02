@@ -20,7 +20,9 @@
       "pack": "Obj_Hammer",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.55"
       ],
       "status": "built",
       "identity": "Item_Hammer",
@@ -32,7 +34,9 @@
       "pack": "Obj_GlassTruth",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "1.4"
       ],
       "status": "built",
       "identity": "Armor_GlassTruth",
@@ -44,7 +48,9 @@
       "pack": "Obj_Range_Bow",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.8"
       ],
       "status": "built",
       "identity": "Weapon_Range_Bow",
@@ -54,7 +60,9 @@
           "args": [
             "--heap",
             "199928",
-            "--ammo"
+            "--ammo",
+            "--scale",
+            "0.8"
           ],
           "status": "built",
           "notes": "Pickup side ammo layer of ENGINE, as in wave2\\engine\\mods\\e3_ammo_bow_slingshot. azk decided to try this side first. The plain build stays the fallback until the layer is seen working in game."
@@ -269,7 +277,9 @@
       "pack": "Obj_Sword_Biggoron",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.5"
       ],
       "status": "built",
       "identity": "Weapon_Sword_Biggoron",
@@ -405,7 +415,9 @@
       "pack": "Obj_AgonyStone",
       "args": [
         "--host",
-        "hookshot"
+        "hookshot",
+        "--scale",
+        "1.75"
       ],
       "status": "built",
       "identity": "Item_AgonyStone",
@@ -738,7 +750,9 @@
         "--name",
         "Obj_Bottle_LetterLand",
         "--tag",
-        "LetterBottle"
+        "LetterBottle",
+        "--scale",
+        "0.4"
       ],
       "status": "built",
       "identity": "Item_Bottle_Letter",
@@ -748,7 +762,9 @@
         {
           "args": [
             "--name",
-            "Obj_Bottle_LetterLand"
+            "Obj_Bottle_LetterLand",
+            "--scale",
+            "0.4"
           ],
           "status": "built",
           "notes": "Control build with no Tag row, as in wave2\\engine\\mods\\e2_letter_land_no_tag. Get_StoneOfWater_GetRutoLetter stays false."
@@ -952,7 +968,9 @@
       "pack": "Obj_Sword_Giant",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.5"
       ],
       "status": "built",
       "identity": "Weapon_Sword_Giant",
@@ -1044,6 +1062,18 @@
     },
     {
       "group": "F",
+      "item": "TBox_DekuSeedBundle",
+      "pack": "Obj_TBox_DekuSeedBundle",
+      "args": [
+        "--heap",
+        "199928"
+      ],
+      "status": "built",
+      "identity": "TBox_DekuSeedBundle",
+      "notes": "Default touch template. Not yet tried in game."
+    },
+    {
+      "group": "F",
       "item": "Tbox_MagicJar_Large",
       "pack": "Obj_Tbox_MagicJar_Large",
       "args": [
@@ -1096,7 +1126,9 @@
       "pack": "Obj_Medal_Light",
       "args": [
         "--model-from",
-        "Item_Medal_Light"
+        "Item_Medal_Light",
+        "--scale",
+        "1.667"
       ],
       "status": "built",
       "identity": "Item_Medal_Light",
@@ -1192,7 +1224,9 @@
       "pack": "Obj_Mask_Keaton",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Keaton",
@@ -1204,7 +1238,9 @@
       "pack": "Obj_Mask_Skull",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Skull",
@@ -1216,7 +1252,9 @@
       "pack": "Obj_Mask_Spooky",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Spooky",
@@ -1228,7 +1266,9 @@
       "pack": "Obj_Mask_Bunny",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Bunny",
@@ -1240,7 +1280,9 @@
       "pack": "Obj_Mask_Truth",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Truth",
@@ -1252,7 +1294,9 @@
       "pack": "Obj_Mask_Goron",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Goron",
@@ -1264,7 +1308,9 @@
       "pack": "Obj_Mask_Zora",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Zora",
@@ -1276,7 +1322,9 @@
       "pack": "Obj_Mask_Gerudo",
       "args": [
         "--heap",
-        "199928"
+        "199928",
+        "--scale",
+        "0.714"
       ],
       "status": "built",
       "identity": "Armor_Child_Mask_Gerudo",

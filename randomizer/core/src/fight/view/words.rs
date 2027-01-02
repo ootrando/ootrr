@@ -37,11 +37,21 @@ fn level(g: &Graph) -> &'static str {
     }
 }
 
-fn where_in(g: &Graph) -> &'static str {
+fn where_in(g: &Graph) -> String {
     match g {
-        Graph::Fight(_) => "In the fight",
-        Graph::Action(_) => "In the swing",
-        _ => "In another graph",
+        Graph::Fight(n) if n == "LandBattle" => "In the fight".to_string(),
+        Graph::Fight(n) => format!("In action sequence {n}"),
+        Graph::Action(n) if n == "BasicAttack" => "In the swing".to_string(),
+        Graph::Action(n) => format!("In action {n}"),
+        Graph::ActionRoot => "In the action root".to_string(),
+        Graph::Reaction(n) => format!("In reaction {n}"),
+        Graph::Brain(None) => "In the brain".to_string(),
+        Graph::Brain(Some(n)) => format!("In brain {n}"),
+        Graph::Utility => "In utility".to_string(),
+        Graph::Interrupt(n) => format!("In interrupt {n}"),
+        Graph::Idle => "In idle".to_string(),
+        Graph::Root => "In the AI root".to_string(),
+        Graph::File(p) => format!("In {p}"),
     }
 }
 
@@ -142,6 +152,12 @@ pub fn words(r: &Recipe, tt: &[Tt], cards: &Cards, fs: &Files) -> Vec<String> {
                 }
             }
             Change::Code { routine, .. } => format!("Runs the routine {routine} (not built yet)."),
+            Change::Blackboard { graph, key, to } => format!("{}: blackboard {key} set to {}.", where_in(graph), shown(to, 1.0)),
+            Change::ActionRoot { row, prop, to } => format!("Action root {row}: {prop} set to {}.", shown(to, 1.0)),
+            Change::Behavior { card, .. } => {
+                let name: &str = crate::fight::apply::behaviors::find(card).map_or(card.as_str(), |d| d.name);
+                format!("Applies behavior card \u{201c}{name}\u{201d}.")
+            }
         };
         out.push(line);
     }

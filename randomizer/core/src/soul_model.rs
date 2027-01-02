@@ -8,6 +8,7 @@ use crate::pickup_pack::rows::{self, ACTOR_INFO};
 use crate::romfs::Romfs;
 use crate::rsizetable::{Rst, TABLE_PATH};
 use crate::sarc;
+use crate::shelf::stand;
 use crate::zs;
 
 pub const TOKEN: &str = "Obj_Token_Gold";
@@ -21,6 +22,7 @@ pub const TOKEN_AS: &str = "?AS/Obj_Token_Gold.root.asb";
 pub const AS_REF: &str = "ASRef";
 pub const ROOT_BONE: &str = "Root";
 pub const COMMON_ANIM: &str = "Item_Common_Animation";
+pub const CARRIER_ANIMS: [&str; 2] = ["Obj_Token_Gold_Animation", "Obj_Rupee_Animation"];
 pub const ANIM_REF: &str = "AnimationRef";
 pub const ANIM_LIST: &str = "AnimationResources";
 pub const HEART_BOTTOM: f32 = 0.06;
@@ -31,14 +33,27 @@ pub const FSKA_AT: usize = 0x58;
 pub const FSKA_SIZE: usize = 0x50;
 pub const BONE_ANIM: usize = 0x38;
 pub const BASE_ALL: u32 = 0x38;
+pub const ROTATE_ZERO: u32 = 1 << 26;
 pub const TRANSLATE_ZERO: u32 = 1 << 27;
-pub const FIGURE_SIZE: f32 = 0.6;
+pub const FIGURE_SIZE: f32 = 0.38;
 pub const MODEL_SCALE: &str = "DebugModelScale";
 pub const SKL_ROOT: &str = "Skl_Root";
 pub const VARIATIONS: &str = "ModelVariationAnims";
 pub const POSE_BITS: u32 = 0x0F00_0000;
 pub const HEAPS: [&str; 2] = ["InstanceHeapSize", "PreActorRenderInfoHeapSize"];
 pub const FMAB_ROW: &str = "ModelVariationFmabName";
+pub const DICT_END: &str = "_Dictionary";
+pub const BORROWED: [(&str, &str); 9] = [
+    ("Enemy_Bubble_Blue_Dictionary", "Enemy_Bubble"),
+    ("Enemy_DungeonBoss_Ganondorf_Dictionary", "Npc_Gerudo_GEU_Ganondorf_Adult"),
+    ("Enemy_DungeonBoss_PhantomGanon_Dictionary", "Npc_DungeonBoss_PhantomGanon"),
+    ("Enemy_IronKnuckle_Black_Dictionary", "Enemy_IronKnuckle_Silver"),
+    ("Enemy_MiddleBoss_DarkLink_Dictionary", "Player_Adult_Dark"),
+    ("Enemy_MiddleBoss_FlareDancer_Dictionary", "Enemy_MiddleBoss_FlareDancer_Core"),
+    ("Enemy_MiddleBoss_GerudoThief_Dictionary", "Npc_Gerudo_GEN_011"),
+    ("Enemy_MiddleBoss_Lizalfos_Dictionary", "Enemy_Lizalfos"),
+    ("Enemy_Wallmaster_Dictionary", "Enemy_Floormaster"),
+];
 
 pub fn figure_anim(tag: &str) -> String {
     format!("Obj_SoulFig_{tag}")
@@ -62,6 +77,16 @@ pub fn tag_of(pack: &str) -> Option<&'static str> {
     of_tag(boss).map(|b| b.tag)
 }
 
+pub fn model_file(project: &str, fmdb: &str) -> String {
+    format!("Model/{project}.{fmdb}.bfres.zs")
+}
+
+fn model_of(b: &Boss) -> String {
+    let own: &str = b.dict.strip_suffix(DICT_END).unwrap_or(b.dict);
+    let name: &str = BORROWED.iter().find(|x| x.0 == b.dict).map_or(own, |x| x.1);
+    model_file(name, name)
+}
+
 pub fn pose_file(project: &str) -> String {
     format!("Model/{project}.anim.bfres.zs")
 }
@@ -78,7 +103,7 @@ pub fn actor_file(name: &str) -> String {
     format!("Actor/{name}.engine__actor__ActorParam.bgyml")
 }
 
-fn rd(b: &[u8], at: usize) -> Res<u64> {
+pub(crate) fn rd(b: &[u8], at: usize) -> Res<u64> {
     let s: &[u8] = b.get(at..at + 8).ok_or(E::Format("soul model: the model file ends inside a field"))?;
     Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
 }
@@ -88,17 +113,17 @@ fn text_at(b: &[u8], at: usize) -> Res<&[u8]> {
     b.get(at + 2..at + 2 + len).ok_or(E::Format("soul model: a name leaves the animation file"))
 }
 
-fn f32_at(b: &[u8], at: usize) -> Res<f32> {
+pub(crate) fn f32_at(b: &[u8], at: usize) -> Res<f32> {
     let s: &[u8] = b.get(at..at + 4).ok_or(E::Format("soul model: a value leaves the animation file"))?;
     Ok(f32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
-fn put_f32(b: &mut [u8], at: usize, v: f32) -> Res<()> {
+pub(crate) fn put_f32(b: &mut [u8], at: usize, v: f32) -> Res<()> {
     b.get_mut(at..at + 4).ok_or(E::Format("soul model: a value leaves the animation file"))?.copy_from_slice(&v.to_le_bytes());
     Ok(())
 }
 
-fn u32_at(b: &[u8], at: usize) -> Res<u32> {
+pub(crate) fn u32_at(b: &[u8], at: usize) -> Res<u32> {
     b.get(at..at + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]])).ok_or(E::Format("soul model: a bone animation leaves the file"))
 }
 
@@ -162,8 +187,13 @@ fn put(es: &mut Vec<sarc::Entry>, path: &str, root: Node, version: u16) -> Res<(
 }
 
 pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
+    let pairs: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), n.as_str())).collect();
+    dress_pairs(rf, base, &pairs)
+}
+
+pub fn dress_pairs(rf: &mut Romfs, base: &P, pairs: &[(&str, &str)]) -> Res<Vec<String>> {
     let mut done: Vec<String> = Vec::new();
-    let todo: Vec<(&String, &'static Boss)> = names.iter().filter_map(|n| tag_of(n).and_then(of_tag).map(|b| (n, b))).collect();
+    let todo: Vec<(&str, &'static Boss)> = pairs.iter().filter_map(|&(pack, src)| tag_of(src).and_then(of_tag).map(|b| (pack, b))).collect();
     if todo.is_empty() {
         return Ok(done);
     }
@@ -186,7 +216,7 @@ pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
         rst.set_size(&pk, crate::pickup_pack::sizes::pack_size(out.len())?)?;
         std::fs::write(&pp, zs::compress_raw(&out, zs::dict_of(&z))?)?;
         table = dress_figure_row(&table, n, b.tag, p, &TOKEN_WEAR)?;
-        done.push(n.clone());
+        done.push(n.to_string());
     }
     std::fs::write(&ap, zs::compress_raw(&table, zs::dict_of(&az))?)?;
     std::fs::write(&tp, rst.to_zs()?)?;
@@ -194,7 +224,7 @@ pub fn dress(rf: &mut Romfs, base: &P, names: &[String]) -> Res<Vec<String>> {
 }
 
 pub fn figure_pose(rf: &mut Romfs, base: &P, rst: &mut Rst, table: &[u8], b: &Boss) -> Res<Pose> {
-    let p: Pose = read_pose(&rf.zs.decompress(&rf.read(&dict_pack(b.dict))?)?, table, b)?;
+    let p: Pose = read_pose(rf, table, b)?;
     let path: String = pose_file(&figure_anim(b.tag));
     let out: PB = base.join(&path);
     if out.is_file() {
@@ -207,8 +237,9 @@ pub fn figure_pose(rf: &mut Romfs, base: &P, rst: &mut Rst, table: &[u8], b: &Bo
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d)?;
     }
+    let poses_raw: Vec<u8> = rf.zs.decompress(&pz)?;
     for (to, lift, which) in [(path, 0.0, SHELF_LIFTED.as_slice()), (pose_file(&ground_anim(b.tag)), p.ground_lift()?, LIFTED.as_slice())] {
-        let raw: Vec<u8> = figure_anim_file(&rf.zs.decompress(&cz)?, &rf.zs.decompress(&pz)?, &p, lift, which)?;
+        let raw: Vec<u8> = figure_anim_file(&rf.zs.decompress(&cz)?, &poses_raw, &p, lift, which)?;
         rst.set_size(&to, size)?;
         std::fs::write(base.join(&to), zs::compress_raw(&raw, zs::dict_of(&cz))?)?;
     }
@@ -218,7 +249,13 @@ pub fn figure_pose(rf: &mut Romfs, base: &P, rst: &mut Rst, table: &[u8], b: &Bo
         let src: String = pose_file(b.poses);
         let size: u32 = rst.get(&src).ok_or_else(|| E::Msg(format!("soul model: the size table has no entry for {src}")))?;
         rst.set_size(&copy, size)?;
-        std::fs::write(&cp, zs::compress_raw(&unroot(&rf.zs.decompress(&pz)?)?, zs::dict_of(&pz))?)?;
+        let mut raw: Vec<u8> = unroot(&poses_raw)?;
+        orient_pose(&mut raw, &poses_raw, &p)?;
+        std::fs::write(&cp, zs::compress_raw(&raw, zs::dict_of(&pz))?)?;
+    } else if p.rot.is_some_and(|r| r != [0.0; 3]) {
+        let mut raw: Vec<u8> = rf.zs.decompress(&std::fs::read(&cp)?)?;
+        orient_pose(&mut raw, &poses_raw, &p)?;
+        std::fs::write(&cp, zs::compress_raw(&raw, zs::dict_of(&pz))?)?;
     }
     Ok(p)
 }
@@ -251,8 +288,8 @@ pub fn unroot(raw: &[u8]) -> Res<Vec<u8>> {
 
 pub fn sources() -> Vec<String> {
     let mut v: Vec<String> = vec![pose_file(COMMON_ANIM), pose_file(POSES)];
-    v.extend(crate::boss_souls::all().map(|b| dict_pack(b.dict)));
-    for b in crate::boss_souls::all() {
+    v.extend(crate::boss_souls::all().filter(|b| !b.is_bar()).flat_map(|b| [dict_pack(b.dict), model_of(b)]));
+    for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
         let p: String = pose_file(b.poses);
         if !v.contains(&p) {
             v.push(p);
@@ -271,7 +308,7 @@ pub struct Pose {
     pub max: [f32; 3],
     pub heaps: [u32; 2],
     pub pose: String,
-    pub below: f32,
+    pub rot: Option<[f32; 3]>,
 }
 
 impl Pose {
@@ -284,7 +321,7 @@ impl Pose {
     }
 
     pub fn ground_lift(&self) -> Res<f32> {
-        Ok(HEART_BOTTOM - SPIN_Y - self.min[1] * self.scale()? + self.below)
+        Ok(HEART_BOTTOM - SPIN_Y - self.min[1] * self.scale()?)
     }
 }
 
@@ -296,6 +333,7 @@ fn unpacked(path: &str) -> String {
     }
 }
 
+#[cfg(test)]
 fn xyz(n: Option<&Node>) -> Option<[f32; 3]> {
     let f = |k: &str| -> Option<f32> {
         match n?.get(k)? {
@@ -318,8 +356,8 @@ fn projects(n: Option<&Node>) -> Vec<String> {
     n.and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|e| e.get(PROJECT_ROW).and_then(Node::as_str)).map(str::to_string).collect()
 }
 
-pub fn read_pose(pack: &[u8], table: &[u8], b: &Boss) -> Res<Pose> {
-    let es: Vec<sarc::Entry> = sarc::parse(pack)?;
+pub fn read_pose(rf: &mut Romfs, table: &[u8], b: &Boss) -> Res<Pose> {
+    let es: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&dict_pack(b.dict))?)?;
     let own_entry: &sarc::Entry = sarc::get(&es, &info_file(b.dict))
         .or_else(|| {
             let p: String = sarc::get(&es, &actor_file(b.dict))
@@ -373,8 +411,9 @@ pub fn read_pose(pack: &[u8], table: &[u8], b: &Boss) -> Res<Pose> {
     if row.get(PROJECT_ROW).and_then(Node::as_str) != Some(project.as_str()) {
         return Err(E::Msg(format!("soul model: the actor row of {} names another model", b.dict)));
     }
-    let min: [f32; 3] = xyz(row.get("ModelAabbMin")).ok_or_else(|| E::Msg(format!("soul model: {} has no size", b.dict)))?;
-    let max: [f32; 3] = xyz(row.get("ModelAabbMax")).ok_or_else(|| E::Msg(format!("soul model: {} has no size", b.dict)))?;
+    let model: Vec<u8> = rf.read_zs(&model_file(&project, &fmdb))?;
+    let hall: Vec<u8> = unroot(&rf.read_zs(&pose_file(b.poses))?)?;
+    let (min, max): stand::Span = stand::bounds(&model, &[hall], None, &[pose.as_str()], b.rot)?.ok_or_else(|| E::Msg(format!("soul model: the posed model of {} cannot be measured", b.dict)))?;
     let heaps: [u32; 2] = [heap(row.get(HEAPS[0])).unwrap_or(0), heap(row.get(HEAPS[1])).unwrap_or(0)];
     let mut anims: Vec<String> = projects(row.get(ANIM_LIST));
     if !anims.iter().any(|a| a == b.poses) {
@@ -385,7 +424,7 @@ pub fn read_pose(pack: &[u8], table: &[u8], b: &Boss) -> Res<Pose> {
             *a = pose_copy(b);
         }
     }
-    Ok(Pose { project, fmdb, variations, anims, min, max, heaps, pose, below: b.below })
+    Ok(Pose { project, fmdb, variations, anims, min, max, heaps, pose, rot: b.rot })
 }
 
 fn bone_base(b: &[u8], fska: &str, bone: &str) -> Res<(usize, usize)> {
@@ -410,14 +449,40 @@ fn bone_base(b: &[u8], fska: &str, bone: &str) -> Res<(usize, usize)> {
     Err(E::Msg(format!("soul model: no animation {fska}")))
 }
 
-pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which: &[&str]) -> Res<Vec<u8>> {
-    let mut b: Vec<u8> = anim(common, p.scale()?, lift, which)?;
+fn rotated_skl_root(poses: &[u8], p: &Pose) -> Res<(Vec<u8>, u32)> {
     let (from, from_flags): (usize, usize) = bone_base(poses, &p.pose, SKL_ROOT)?;
     let pf: u32 = u32_at(poses, from_flags)?;
     if pf & BASE_ALL != BASE_ALL {
         return Err(E::Msg(format!("soul model: the {SKL_ROOT} pose of {} has no full base", p.pose)));
     }
-    let vals: Vec<u8> = poses.get(from..from + 40).map(|s| s.to_vec()).ok_or(E::Format("soul model: the pose leaves the file"))?;
+    let mut vals: Vec<u8> = poses.get(from..from + 40).map(|s| s.to_vec()).ok_or(E::Format("soul model: the pose leaves the file"))?;
+    let mut pose_bits: u32 = pf & POSE_BITS;
+    if let Some(rot) = p.rot.filter(|r| *r != [0.0; 3]) {
+        for i in 0..3 {
+            let at: usize = 12 + 4 * i;
+            let cur: f32 = f32_at(&vals, at)?;
+            put_f32(&mut vals, at, cur + rot[i])?;
+        }
+        pose_bits &= !ROTATE_ZERO;
+    }
+    Ok((vals, pose_bits))
+}
+
+pub fn orient_pose(dest: &mut [u8], poses: &[u8], p: &Pose) -> Res<()> {
+    if !p.rot.is_some_and(|r| r != [0.0; 3]) {
+        return Ok(());
+    }
+    let (vals, pose_bits): (Vec<u8>, u32) = rotated_skl_root(poses, p)?;
+    let (to, to_flags): (usize, usize) = bone_base(dest, &p.pose, SKL_ROOT)?;
+    let f: u32 = u32_at(dest, to_flags)?;
+    dest[to..to + 40].copy_from_slice(&vals);
+    dest[to_flags..to_flags + 4].copy_from_slice(&((f & !POSE_BITS) | pose_bits).to_le_bytes());
+    Ok(())
+}
+
+pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which: &[&str]) -> Res<Vec<u8>> {
+    let mut b: Vec<u8> = anim(common, p.scale()?, lift, which)?;
+    let (vals, pose_bits): (Vec<u8>, u32) = rotated_skl_root(poses, p)?;
     let names: Vec<String> = root_bases(common)?.into_iter().map(|(n, _, _)| n).collect();
     for n in names {
         let (to, to_flags): (usize, usize) = bone_base(&b, &n, SKL_ROOT)?;
@@ -426,7 +491,7 @@ pub fn figure_anim_file(common: &[u8], poses: &[u8], p: &Pose, lift: f32, which:
             return Err(E::Msg(format!("soul model: the {SKL_ROOT} track of {n} moves, the game files differ")));
         }
         b[to..to + 40].copy_from_slice(&vals);
-        b[to_flags..to_flags + 4].copy_from_slice(&((f & !POSE_BITS) | (pf & POSE_BITS)).to_le_bytes());
+        b[to_flags..to_flags + 4].copy_from_slice(&((f & !POSE_BITS) | pose_bits).to_le_bytes());
     }
     Ok(b)
 }
@@ -435,7 +500,8 @@ fn cube(v: f32) -> Node {
     Node::Map(["X", "Y", "Z"].iter().map(|k| (k.to_string(), Node::F32(v))).collect())
 }
 
-fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
+pub(crate) fn swap_anims(list: &mut Vec<Node>, own: &str, extra: &[String]) -> Res<()> {
+    list.retain(|e| !e.get(PROJECT_ROW).and_then(Node::as_str).is_some_and(|s| CARRIER_ANIMS.contains(&s)));
     let mut hit: bool = false;
     for e in list.iter_mut() {
         if e.get(PROJECT_ROW).and_then(Node::as_str) == Some(COMMON_ANIM) {
@@ -598,9 +664,8 @@ mod tests {
     }
 
     fn pose_of(rf: &mut Romfs, b: &Boss) -> Pose {
-        let pack: Vec<u8> = rf.zs.decompress(&rf.read(&dict_pack(b.dict)).unwrap()).unwrap();
         let table: Vec<u8> = rf.zs.decompress(&rf.read(ACTOR_INFO).unwrap()).unwrap();
-        read_pose(&pack, &table, b).unwrap()
+        read_pose(rf, &table, b).unwrap()
     }
 
     #[test]
@@ -619,7 +684,7 @@ mod tests {
         let Some(mut rf) = real() else { return };
         for b in &BOSSES {
             let p: Pose = pose_of(&mut rf, b);
-            assert!(rf.read(&format!("Model/{}.{}.bfres.zs", p.project, p.fmdb)).is_ok(), "{} model", b.tag);
+            assert!(rf.read(&model_file(&p.project, &p.fmdb)).is_ok(), "{} model", b.tag);
             assert!(p.anims.iter().any(|a| *a == pose_copy(b)) && !p.anims.iter().any(|a| a == b.poses), "{} {:?}", b.tag, p.anims);
             let k: f32 = p.scale().unwrap();
             let big: f32 = (0..3).map(|i| (p.max[i] - p.min[i]) * k).fold(0.0, f32::max);
@@ -629,7 +694,6 @@ mod tests {
         }
         let g: Pose = pose_of(&mut rf, &BOSSES[0]);
         assert_eq!((g.project.as_str(), g.fmdb.as_str(), g.pose.as_str()), ("Enemy_DungeonBoss_Gohma", "Enemy_DungeonBoss_Gohma", "Enemy_DungeonBoss_Gohma_EnemyDictionary"));
-        assert!((g.scale().unwrap() - 0.075).abs() < 0.002, "{}", g.scale().unwrap());
     }
 
     #[test]
@@ -780,7 +844,7 @@ mod tests {
     }
 
     #[test]
-    fn a_ground_figure_has_its_lowest_point_where_a_heart_piece_has_it() {
+    fn the_heart_bottom_is_where_a_turning_heart_piece_has_its_lowest_point() {
         let Some(mut rf) = real() else { return };
         let t: Byml = rf.read_byml(ACTOR_INFO).unwrap();
         let heart: [f32; 3] = xyz(rows::find(&t, "Obj_Heart_Piece").unwrap().get("ModelAabbMin")).unwrap();
@@ -789,18 +853,63 @@ mod tests {
         let y: f32 = f32_at(&common, spin + 32).unwrap();
         assert!((y - SPIN_Y).abs() < 1e-4, "{y}");
         assert!((y + heart[1] - HEART_BOTTOM).abs() < 0.005, "{}", y + heart[1]);
-        let measured: [(&str, f32); 5] = [("Gohma", -0.146), ("Phantom", -0.159), ("Bongo", -0.062), ("Twinrova", -0.347), ("Ganon", -0.182)];
-        for b in &BOSSES {
+    }
+
+    const CUBE: f32 = 0.40;
+    const SUNK: [&str; 15] = ["EAnubis", "EFloorMst", "EIronKnck", "ELizalfos", "EFlareDnc", "EDinolfos", "EWallMst", "RShadow", "RMarket", "RGTG", "RGanonC", "RGrave", "ETailpas", "EStalfos", "RDMT"];
+
+    #[test]
+    fn every_soul_fits_the_standard_cube_and_none_sinks_below_its_base() {
+        let Some(mut rf) = real() else { return };
+        let listed: Vec<String> = sources();
+        let common: Vec<u8> = rf.read_zs(&pose_file(COMMON_ANIM)).unwrap();
+        let mut seen: Vec<&str> = Vec::new();
+        for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
             let p: Pose = pose_of(&mut rf, b);
-            let low: f32 = p.min[1] * p.scale().unwrap();
-            let bottom: f32 = y + p.ground_lift().unwrap() + low;
-            assert!((bottom - HEART_BOTTOM - b.below).abs() < 1e-4, "{} {bottom}", b.tag);
-            let boxed: f32 = HEART_BOTTOM - SPIN_Y - low;
-            let raised: f32 = p.ground_lift().unwrap() - boxed;
-            match measured.iter().find(|m| m.0 == b.tag) {
-                Some(m) => assert!((m.1 + raised - HEART_BOTTOM).abs() < 0.001, "{} {raised}", b.tag),
-                None => assert!(raised.abs() < 1e-4, "{} {raised}", b.tag),
+            let file: String = model_file(&p.project, &p.fmdb);
+            assert!(listed.contains(&file), "{} reads {file}, which is not in the list of game files", b.tag);
+            let hall: Vec<u8> = rf.read_zs(&pose_file(b.poses)).unwrap();
+            let model: Vec<u8> = rf.read_zs(&file).unwrap();
+            let mut worn: Vec<u8> = unroot(&hall).unwrap();
+            orient_pose(&mut worn, &hall, &p).unwrap();
+            let ground: Vec<u8> = figure_anim_file(&common, &hall, &p, p.ground_lift().unwrap(), &LIFTED).unwrap();
+            let (lo, hi): stand::Span = stand::bounds(&model, &[ground, worn], Some("Rotate_Obj"), &[p.pose.as_str()], None).unwrap().unwrap();
+            let k: f32 = p.scale().unwrap();
+            for i in 0..3 {
+                assert!((hi[i] - lo[i]) * k <= CUBE, "{} axis {i}: {}", b.tag, (hi[i] - lo[i]) * k);
             }
+            assert!((lo[1] * k - HEART_BOTTOM).abs() < 1e-3, "{} stands at {}", b.tag, lo[1] * k);
+            seen.push(b.tag);
+        }
+        assert_eq!(seen.len(), 85);
+        assert!(SUNK.iter().all(|t| seen.contains(t)), "{seen:?}");
+    }
+
+    #[test]
+    fn no_soul_loads_a_carrier_clip_that_resets_its_hall_pose() {
+        let Some(mut rf) = real() else { return };
+        for b in crate::boss_souls::all().filter(|b| !b.is_bar()) {
+            let p: Pose = pose_of(&mut rf, b);
+            let name: String = format!("Obj_Soul_{}", b.tag);
+            let pack: Vec<sarc::Entry> = sarc::parse(&dress_figure_pack(&pack_named(&name, TOKEN_INFO), &name, b.tag, &p, &TOKEN_WEAR).unwrap()).unwrap();
+            let an: Byml = Byml::parse(&sarc::get(&pack, ANIMS).unwrap().data).unwrap();
+            let names: Vec<String> = projects(an.root.get(ANIM_LIST));
+            assert!(!names.iter().any(|x| CARRIER_ANIMS.contains(&x.as_str())), "{} {names:?}", b.tag);
+        }
+    }
+
+    #[test]
+    fn a_shelf_soul_is_seated_by_its_posed_height() {
+        let Some(mut rf) = real() else { return };
+        let raw: Vec<u8> = rf.read_zs(ACTOR_INFO).unwrap();
+        for tag in ["EWallMst", "EIronKnck", "EFlyTile", "Twinrova"] {
+            let b: &Boss = of_tag(tag).unwrap();
+            let p: Pose = pose_of(&mut rf, b);
+            let dressed: Vec<u8> = dress_figure_row(&raw, TOKEN, tag, &p, &TOKEN_WEAR).unwrap();
+            let t: Byml = Byml::parse(&dressed).unwrap();
+            let s: stand::Stand = stand::of(&t, TOKEN, &mut |f| rf.read_zs(f)).unwrap();
+            let k: f32 = p.scale().unwrap();
+            assert!((s.below + p.min[1] * k).abs() < 1e-5 && (s.above - p.max[1] * k).abs() < 1e-5, "{tag} {s:?}");
         }
     }
 
@@ -811,5 +920,37 @@ mod tests {
         assert!(shelf_anims(&mut l));
         assert_eq!(projects(Some(&Node::Arr(l.clone()))), vec![figure_anim("Morpha"), POSES.to_string()]);
         assert!(!shelf_anims(&mut l));
+    }
+
+    #[test]
+    fn bug_gold_skulltula_and_peahat_soul_models_rotate_upright() {
+        let Some(mut rf) = real() else { return };
+        let common: Vec<u8> = rf.zs.decompress(&rf.read(&pose_file(COMMON_ANIM)).unwrap()).unwrap();
+        let poses: Vec<u8> = rf.zs.decompress(&rf.read(&pose_file(POSES)).unwrap()).unwrap();
+        let mut pose_copy: Vec<u8> = unroot(&poses).unwrap();
+        for (tag, delta) in [("EGoldSkul", [std::f32::consts::FRAC_PI_2, 0.0, 0.0]), ("EPeahat", [0.0, 0.0, 0.0]), ("RHField", [0.0, 0.0, 0.0])] {
+            let b: &Boss = of_tag(tag).unwrap();
+            let p: Pose = pose_of(&mut rf, b);
+            assert_eq!(p.rot.unwrap_or([0.0; 3]), delta, "{tag}");
+            let (pb, _): (usize, usize) = bone_base(&poses, &p.pose, SKL_ROOT).unwrap();
+            let out: Vec<u8> = figure_anim_file(&common, &poses, &p, 0.0, &SHELF_LIFTED).unwrap();
+            for (n, _, _) in root_bases(&common).unwrap() {
+                let (at, fl): (usize, usize) = bone_base(&out, &n, SKL_ROOT).unwrap();
+                assert_eq!(u32_at(&out, fl).unwrap() & ROTATE_ZERO, 0, "{tag} {n}");
+                for i in 0..3 {
+                    let want: f32 = f32_at(&poses, pb + 12 + 4 * i).unwrap() + delta[i];
+                    let got: f32 = f32_at(&out, at + 12 + 4 * i).unwrap();
+                    assert!((got - want).abs() < 1e-4, "{tag} {n} axis {i}: got {got}, want {want}");
+                }
+            }
+            orient_pose(&mut pose_copy, &poses, &p).unwrap();
+            let (pa, pf): (usize, usize) = bone_base(&pose_copy, &p.pose, SKL_ROOT).unwrap();
+            assert_eq!(u32_at(&pose_copy, pf).unwrap() & ROTATE_ZERO, 0, "{tag} pose_copy");
+            for i in 0..3 {
+                let want: f32 = f32_at(&poses, pb + 12 + 4 * i).unwrap() + delta[i];
+                let got: f32 = f32_at(&pose_copy, pa + 12 + 4 * i).unwrap();
+                assert!((got - want).abs() < 1e-4, "{tag} pose_copy axis {i}: got {got}, want {want}");
+            }
+        }
     }
 }

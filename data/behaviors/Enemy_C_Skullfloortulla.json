@@ -1,0 +1,83 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Skullfloortulla",
+  "base": "Enemy_Skullwalltula",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "slope",
+      "card": "slope_alignment",
+      "values": {
+        "max_pitch_deg": 40.0,
+        "max_roll_deg": 40.0,
+        "lerp_ratio": 0.15,
+        "ray_len": 3.0,
+        "ray_y_offset": 1.0,
+        "bone_name": "Root",
+        "allow_stranding": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_sight": true,
+        "use_intuition": true,
+        "alert_enabled": false,
+        "force_system_range": false,
+        "sight_occlusion": false,
+        "track_offset_y": 0.6,
+        "discover_angle": 180.0,
+        "discover_range": 16.0,
+        "vert_close_min": -6.0,
+        "vert_close_max": 4.0,
+        "vert_min": -10.0,
+        "vert_max": 6.0,
+        "intuition_range": 10.0,
+        "intuition_track_range": 12.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roam",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true,
+        "return_to_home": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "floor",
+      "card": "skullwalltula_floor_mode",
+      "values": {
+        "crawl_speed": 3.5,
+        "attack_range": 4.0,
+        "attack_cooldown_frames": 75.0,
+        "ground_physics": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "friendly_fire",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "override",
+      "id": "floor",
+      "card": "skullwalltula_floor_mode",
+      "values": {
+        "crawl_speed": 4.5,
+        "attack_cooldown_frames": 45.0
+      }
+    }
+  ]
+}

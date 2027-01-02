@@ -1,0 +1,28 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_KnuckleSilver",
+  "base": "Enemy_IronKnuckle_Silver",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "wake",
+      "card": "knight_wake",
+      "values": {
+        "key": "OotrrKnightWake",
+        "mode": "awake",
+        "radius": 9.0,
+        "bone_name": "Spine_2",
+        "init_val": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ]
+}

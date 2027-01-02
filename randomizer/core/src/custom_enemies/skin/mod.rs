@@ -21,7 +21,7 @@ use crate::song_models::NAMES;
 
 pub type Read<'a> = &'a mut dyn FnMut(&str) -> Res<Option<Vec<u8>>>;
 
-pub const PLAIN: [&str; 18] = [
+pub const PLAIN: [&str; 20] = [
     "Enemy_C_Anubis",
     "Enemy_C_BigOcto",
     "Enemy_C_BubbleGreenBig",
@@ -38,8 +38,10 @@ pub const PLAIN: [&str; 18] = [
     "Enemy_C_PoeMeg",
     "Enemy_C_PoeRed",
     "Enemy_C_PoeSharp",
+    "Enemy_C_Skullfloortulla",
     "Enemy_C_Stalchild",
     "Enemy_C_StalchildBig",
+    "Enemy_C_Tailpasaran",
 ];
 pub const LOOK: [&str; 14] = [
     "Enemy_C_BubbleBlue",
@@ -57,11 +59,20 @@ pub const LOOK: [&str; 14] = [
     "Enemy_C_TektiteRed",
     "Enemy_C_Wallmaster",
 ];
-pub const NOT: [(&str, &str); 5] = [
+pub const NOT: [(&str, &str); 14] = [
     ("Enemy_C_BeamosLongRange", "part of its grey is set in its materials, so the picture on the page would be wrong"),
+    ("Enemy_C_BombchuGibdo", "it wears a retargeted NPC model"),
+    ("Enemy_C_BongoHand", "a custom build step makes its stealth and effects"),
     ("Enemy_C_DarkLink", "it wears the skins of Link"),
+    ("Enemy_C_DeadHandHand", "it shares its skin with the Dead Hand body"),
+    ("Enemy_C_DeadHandMob", "a custom build step sets up its body and hands"),
+    ("Enemy_C_DeadHandMobHand", "it shares its skin with the Dead Hand Mob body"),
+    ("Enemy_C_DeadHandSolo", "a custom build step sets up its solo encounter"),
     ("Enemy_C_Gerudo", "it wears the skins of the Gerudo"),
+    ("Enemy_C_KamikazeKeese", "a custom build step adds its bomb and effects"),
     ("Enemy_C_LikeLikeStorage", "a build step of its own paints its model"),
+    ("Enemy_C_MimicGossipStone", "it wears the model of a Gossip Stone"),
+    ("Enemy_C_TitanTektite", "a custom build step drives its glow and scale"),
     ("Enemy_C_Volvagia", "a build step of its own makes it"),
 ];
 pub const ENDS: [&str; 2] = ["_Alb", "_Emc"];
@@ -399,7 +410,7 @@ pub(crate) fn sources() -> Vec<String> {
     reads(&file::load().unwrap_or_default())
 }
 
-const READS: [(&str, &[&str]); 32] = [
+const READS: [(&str, &[&str]); 34] = [
     ("Enemy_C_Anubis", &["Model/Enemy_Anubis.Enemy_Anubis.bfres.zs", "Model/Enemy_Anubis_Animation.anim.bfres.zs"]),
     ("Enemy_C_BigOcto", &["Model/Enemy_MiddleBoss_BigOcto.Enemy_MiddleBoss_BigOcto.bfres.zs", "Model/Enemy_MiddleBoss_BigOcto_Animation.anim.bfres.zs"]),
     ("Enemy_C_BubbleBlue", &["Model/Enemy_Bubble.Enemy_Bubble.bfres.zs", "Model/Enemy_Bubble_Animation.anim.bfres.zs", "Model/Enemy_Bubble.anim.bfres.zs"]),
@@ -427,8 +438,10 @@ const READS: [(&str, &[&str]); 32] = [
     ("Enemy_C_PoeRed", &["Model/Enemy_Poe_Joelle.Enemy_Poe_Joelle.bfres.zs", "Model/Enemy_Poe_Joelle_Animation.anim.bfres.zs"]),
     ("Enemy_C_PoeSharp", &["Model/Enemy_Poe_Sharp.Enemy_Poe_Sharp.bfres.zs", "Model/Enemy_Poe_Sharp_Animation.anim.bfres.zs"]),
     ("Enemy_C_SkullKid", &["Model/Enemy_SkullKid.Enemy_SkullKid.bfres.zs", "Model/Enemy_SkullKid_Animation.anim.bfres.zs", "Model/Enemy_Skullkid_Npc_Animation.anim.bfres.zs", "Model/Enemy_SkullKid.anim.bfres.zs"]),
+    ("Enemy_C_Skullfloortulla", &["Model/Enemy_Skullwalltula.Enemy_Skullwalltula.bfres.zs", "Model/Enemy_Skulltula_Gold_Animation.anim.bfres.zs", "Model/Enemy_Skullwalltula_Animation.anim.bfres.zs"]),
     ("Enemy_C_Stalchild", &["Model/Enemy_Stalchild.Enemy_Stalchild.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
     ("Enemy_C_StalchildBig", &["Model/Enemy_Stalchild_Big.Enemy_Stalchild_Big.bfres.zs", "Model/Enemy_Stalchild_Animation.anim.bfres.zs"]),
+    ("Enemy_C_Tailpasaran", &["Model/Enemy_Tailpasaran.Enemy_Tailpasaran.bfres.zs", "Model/Enemy_Tailpasaran_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteBlue", &["Model/Enemy_Tektite_Blue.Enemy_Tektite_Blue.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),
     ("Enemy_C_TektiteRed", &["Model/Enemy_Tektite_Red.Enemy_Tektite_Red.bfres.zs", "Model/Enemy_Tektite_Red_Animation.anim.bfres.zs"]),
     ("Enemy_C_Wallmaster", &["Model/Enemy_Floormaster.Enemy_Floormaster.bfres.zs", "Model/Enemy_Floormaster_Animation.anim.bfres.zs", "Model/Enemy_Floormaster.anim.bfres.zs"]),

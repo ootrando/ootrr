@@ -1,11 +1,13 @@
 use crate::byml::Node;
+use crate::custom_enemies::pack::{self as pk, Made};
 use crate::custom_enemies::tektites;
 use crate::difficulty::wake;
 use crate::error::{Error, Res};
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
 use crate::romfs::Romfs;
 use crate::rsizetable::Rst;
-use crate::sarc::Entry;
 use crate::staging::Out;
 
 pub const PAIRS: [(&str, &str); 3] = [
@@ -13,6 +15,9 @@ pub const PAIRS: [(&str, &str); 3] = [
     ("Enemy_IronKnuckle_Black", "Enemy_C_KnuckleBlack"),
     ("Enemy_IronKnuckle_White", "Enemy_C_KnuckleWhite"),
 ];
+const SILVER_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_KnuckleSilver.json");
+const BLACK_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_KnuckleBlack.json");
+const WHITE_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_KnuckleWhite.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -30,39 +35,49 @@ pub fn shape() -> Vec<(String, Node)> {
     vec![(wake::KEY.to_string(), Node::Bool(true))]
 }
 
-pub fn woken(es: &[Entry]) -> bool {
-    let k: &[u8] = wake::KEY.as_bytes();
-    es.iter().any(|e| e.name == wake::TABLE && e.data.windows(k.len()).any(|w| w == k))
+fn recipe_for(class: &str) -> Res<Recipe> {
+    let raw: &str = match class {
+        "Enemy_C_KnuckleSilver" => SILVER_RECIPE,
+        "Enemy_C_KnuckleBlack" => BLACK_RECIPE,
+        "Enemy_C_KnuckleWhite" => WHITE_RECIPE,
+        _ => return Err(Error::Msg(format!("iron knuckle copies: {class} is not a knuckle copy"))),
+    };
+    parse(raw).map_err(|e| Error::Msg(format!("iron knuckle copies recipe for {class}: {e}")))
 }
 
-pub fn build(base: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(Error::Msg(format!("iron knuckle copies: the {from} pack already holds files named {class}")));
-    }
-    let mut out: Vec<Entry> = base.to_vec();
-    if !woken(&out) {
-        wake::patch_entries(&mut out)?;
-    }
-    out.push(Entry { name: tektites::actor_file(class), data: tektites::actor_param(from)? });
-    Ok(out)
+pub fn stage_with(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
+    let parsed: Vec<Recipe> = classes.iter().map(|c| {
+        let r: Recipe = recipe_for(c)?;
+        layers.resolve(&r).map_err(|e| Error::Msg(e.to_string()))
+    }).collect::<Res<_>>()?;
+    let refs: Vec<&Recipe> = parsed.iter().collect();
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| Error::Msg(f.to_string()))?;
+    Ok(m)
+}
+
+pub fn stage(rf: &mut Romfs, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], enhanced: bool) -> Res<Made> {
+    stage_with(rf, have, rst, classes, &Layers::enhanced(enhanced))
 }
 
 pub fn placed(rf: &mut Romfs, outs: &[Out]) -> Res<Vec<&'static str>> {
     tektites::placed_of(rf, outs, &copies())
 }
 
-pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
-    tektites::write_with(rf, pk, rst, classes, base_of, build)
+pub fn write(rf: &mut Romfs, pk: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
+    if classes.is_empty() {
+        return Ok((0, Vec::new()));
+    }
+    pk::write_staged_records(rf, pk, rst, "iron knuckle copies: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::Ainb;
+    use crate::ainb::{audit, Ainb};
     use crate::byml::Byml;
-    use crate::custom_enemies::leevers::Made;
     use crate::rsizetable;
-    use crate::sarc;
+    use crate::sarc::{self, Entry};
+    use crate::zs;
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -104,25 +119,37 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let t: Rst = rsizetable::load(&mut rf).unwrap();
-        let m: Made = tektites::stage_with(&mut rf, &none, &t, &copies(), base_of, build).unwrap();
+        let mut t: Rst = rsizetable::load(&mut rf).unwrap();
+        let m: Made = stage(&mut rf, &none, &t, &copies(), false).unwrap();
+        assert!(m.grown.is_empty());
         for (b, c) in PAIRS {
             assert!(!m.outs.iter().any(|o| o.path == tektites::pack_of(b)), "{b}");
-            let was: Vec<sarc::Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(b)).unwrap()).unwrap();
+            let was: Vec<Entry> = sarc::parse(&rf.read_zs(&tektites::pack_of(b)).unwrap()).unwrap();
             let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(c)).unwrap();
-            let now: Vec<sarc::Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
-            assert_eq!(now.len(), was.len() + 1, "{c}");
-            let own: String = tektites::actor_file(c);
-            let mut changed: Vec<&str> = now.iter().filter(|e| sarc::get(&was, &e.name).is_none_or(|w| w.data != e.data)).map(|e| e.name.as_str()).collect();
-            changed.sort();
-            let mut want: Vec<&str> = vec![wake::SIT, wake::TABLE, own.as_str()];
-            want.sort();
-            assert_eq!(changed, want, "{c}");
-            let sit: Ainb = Ainb::parse(&sarc::get(&now, wake::SIT).unwrap().data).unwrap();
+            let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            for e in &was {
+                assert_eq!(sarc::get(&now, &e.name).unwrap().data, e.data, "{c} mutated {}", e.name);
+            }
+            let sit_e: &Entry = now
+                .iter()
+                .find(|e| e.name.contains(".action.Sit.module.ainb") && e.name != wake::SIT)
+                .unwrap_or_else(|| panic!("{c}: missing cloned Sit module"));
+            let sit: Ainb = Ainb::parse(&sit_e.data).unwrap();
+            assert!(audit(&sit).is_empty(), "{c}: {:?}", audit(&sit));
             assert!(sit.find_els("QueryBlackboardGetBoolNoError").iter().any(|q| sit.prop_str(*q, "BlackboardKey") == Some(wake::KEY)), "{c}");
+            let tbl_e: &Entry = now
+                .iter()
+                .find(|e| e.name.contains("BlackboardParamTable") && e.name.contains(c))
+                .unwrap_or_else(|| panic!("{c}: missing cloned BlackboardParamTable"));
+            let tbl: Byml = Byml::parse(&tbl_e.data).unwrap();
+            let rows: &[Node] = tbl.root.get(wake::BOOLS).and_then(Node::as_arr).unwrap();
+            assert!(rows.iter().any(|r| r.get("BBKey").and_then(Node::as_str) == Some(wake::KEY)), "{c}");
             let a: Byml = Byml::parse(&sarc::get(&now, &tektites::actor_file(c)).unwrap().data).unwrap();
             assert_eq!(a.root.get("$parent").and_then(Node::as_str), Some(format!("Work/Actor/{b}.engine__actor__ActorParam.gyml").as_str()));
+            assert!(a.root.get("Components").and_then(|cp| cp.get("BSARef")).and_then(Node::as_str).is_some_and(|s| s.contains(c)), "{c}");
+            assert!(a.root.get("Components").and_then(|cp| cp.get("BlackboardRef")).and_then(Node::as_str).is_some_and(|s| s.contains(c)), "{c}");
         }
+        assert!(pk::sized(&mut rf, &mut t, &m).unwrap() >= m.sizes.len());
     }
 
     #[test]
@@ -132,22 +159,31 @@ mod tests {
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let other: Vec<sarc::Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Stalfos.pack.zs").unwrap()).unwrap();
-        assert!(build(&other, "Enemy_Stalfos", "Enemy_C_KnuckleSilver").is_err());
+        let other: Vec<Entry> = sarc::parse(&rf.read_zs("Pack/Actor/Enemy_Stalfos.pack.zs").unwrap()).unwrap();
+        let mut r: Recipe = recipe_for("Enemy_C_KnuckleSilver").unwrap();
+        r.base = "Enemy_Stalfos".to_string();
+        assert!(fa::apply(&other, &r, &mut rf).is_err());
     }
 
     #[test]
-    fn a_silver_pack_more_enemies_already_woke_gives_the_same_copy() {
+    fn a_silver_pack_more_enemies_already_woke_gives_a_valid_woken_copy() {
         let Some(root) = dump() else {
             eprintln!("skipped: set OOTRR_ROMFS");
             return;
         };
         let mut rf: Romfs = Romfs::open(&root).unwrap();
-        let plain: Vec<Entry> = sarc::parse(&rf.read_zs(wake::PACK).unwrap()).unwrap();
-        let mut woke: Vec<Entry> = plain.clone();
+        let t: Rst = rsizetable::load(&mut rf).unwrap();
+        let orig_z: Vec<u8> = rf.read(wake::PACK).unwrap();
+        let mut woke: Vec<Entry> = sarc::parse(&rf.zs.decompress(&orig_z).unwrap()).unwrap();
         wake::patch_entries(&mut woke).unwrap();
-        assert!(!woken(&plain) && woken(&woke));
-        let (b, c): (&str, &str) = PAIRS[0];
-        assert_eq!(build(&woke, b, c).unwrap(), build(&plain, b, c).unwrap());
+        let woke_z: Vec<u8> = zs::compress_raw(&sarc::write(&woke).unwrap(), zs::dict_of(&orig_z)).unwrap();
+        let have = |p: &str| -> Option<Vec<u8>> { (p == wake::PACK).then(|| woke_z.clone()) };
+        let m: Made = stage(&mut rf, &have, &t, &[PAIRS[0].1], false).unwrap();
+        let o: &Out = m.outs.iter().find(|o| o.path == tektites::pack_of(PAIRS[0].1)).unwrap();
+        let now: Vec<Entry> = sarc::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+        let sit_e: &Entry = now.iter().find(|e| e.name.contains(".action.Sit.module.ainb") && e.name != wake::SIT).unwrap();
+        let sit: Ainb = Ainb::parse(&sit_e.data).unwrap();
+        assert!(audit(&sit).is_empty(), "{:?}", audit(&sit));
+        assert_eq!(sit.find_els("QueryBlackboardGetBoolNoError").iter().filter(|&&q| sit.prop_str(q, "BlackboardKey") == Some(wake::KEY)).count(), 1);
     }
 }

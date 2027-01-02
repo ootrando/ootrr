@@ -372,7 +372,9 @@ function skRenderSkins() {
   for (const s of SK.skins) {
     const o = document.createElement("option");
     o.value = s.name;
-    o.textContent = s.name + " (" + s.w + " x " + s.h + ")" + (s.glow ? " glow" : "");
+    const lbl = (typeof window !== "undefined" && window.HumanNames && window.HumanNames.texture(s.name)) || s.name;
+    o.textContent = lbl + " (" + s.w + " x " + s.h + ")" + (s.glow ? " glow" : "");
+    o.title = s.name;
     sel.appendChild(o);
   }
   sel.value = SK.skin;
@@ -409,11 +411,13 @@ function skField(p, key, label, lim, after, drag, done) {
 function skGlowRow(m) {
   const h = { v: m.name in SK.glow ? SK.glow[m.name] : m.strength };
   const dot = skEl("span", { className: "sk-dot", title: "Changed", hidden: !(m.name in SK.glow) });
-  const f = skField(h, "v", m.name, SK_GLOW, () => {
+  const matLabel = (typeof window !== "undefined" && window.HumanNames && window.HumanNames.material(m.name)) || m.name;
+  const f = skField(h, "v", matLabel, SK_GLOW, () => {
     if (h.v === m.strength) delete SK.glow[m.name];
     else SK.glow[m.name] = h.v;
     dot.hidden = !(m.name in SK.glow);
   }, () => {}, skGlowDone);
+  f.row.title = m.name;
   const reset = skEl("button", { textContent: "Reset", ariaLabel: "Reset the glow strength of " + m.name, disabled: !!m.locked });
   reset.addEventListener("click", () => {
     delete SK.glow[m.name];

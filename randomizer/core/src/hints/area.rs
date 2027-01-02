@@ -190,11 +190,14 @@ fn plain(d: &Data) -> &'static BM<String, &'static str> {
 
 /// The area the catalog, the menu scrubs or the name of a location give.
 fn told(d: &Data, loc: &str) -> Option<&'static str> {
-    crate::scrubs_b::logic::area(loc).and_then(canon).or_else(|| d.cat.by_name(loc).and_then(|l| canon(&l.area))).or_else(|| by_prefix(loc))
+    crate::scrubs_b::logic::area(loc).and_then(canon).or_else(|| d.cat.by_name(loc).and_then(|l| canon(&l.area))).or_else(|| by_prefix(loc)).or_else(|| d.pots.get(loc).and_then(|l| canon(&l.area)))
 }
 
 pub fn area_of(d: &Data, loc: &str) -> Option<String> {
-    told(d, loc).or_else(|| plain(d).get(loc).copied()).map(str::to_string)
+    told(d, loc)
+        .or_else(|| plain(d).get(loc).copied())
+        .or_else(|| rooms(d).get(loc).and_then(|r| of_text(r)))
+        .map(str::to_string)
 }
 
 fn rooms(d: &Data) -> &'static BM<String, String> {
@@ -202,11 +205,12 @@ fn rooms(d: &Data) -> &'static BM<String, String> {
     MAP.get_or_init(|| {
         let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
         over.extend([(grotto::LOGIC_KEY, "true"), (scrubs::KEY, scrubs::ON)]);
-        let (Ok(w), Ok(e)) = (crate::slice::logic::world_with(d, &over), crate::enemy_rando::data::data()) else {
+        let (Ok(w), Ok(few), Ok(e)) = (crate::slice::logic::world_with(d, &over), crate::slice::logic::world(d), crate::enemy_rando::data::data()) else {
             return BM::new();
         };
         let foes: Vec<(String, String)> = e.placements.iter().filter_map(|p| Some((p.drop.clone()?, p.region.clone()?))).collect();
-        w.locs.iter().map(|l| (l.name.clone(), w.regions[l.region].name.clone())).chain(foes).collect()
+        let all: Vec<(String, String)> = w.locs.iter().map(|l| (l.name.clone(), w.regions[l.region].name.clone())).chain(foes).collect();
+        all.into_iter().filter(|(n, r)| few.loc(n).is_some() || BOSS.iter().all(|b| b.room != r)).collect()
     })
 }
 
@@ -221,7 +225,11 @@ fn door(seed: &Seed, room: &str) -> Option<&'static str> {
 }
 
 pub fn area_in(d: &Data, seed: &Seed, loc: &str) -> Option<String> {
-    rooms(d).get(loc).and_then(|r| door(seed, r)).and_then(of_text).map(str::to_string).or_else(|| area_of(d, loc))
+    let room: Option<&String> = rooms(d).get(loc);
+    room.and_then(|r| door(seed, r))
+        .and_then(of_text)
+        .map(str::to_string)
+        .or_else(|| area_of(d, loc))
 }
 
 #[cfg(test)]

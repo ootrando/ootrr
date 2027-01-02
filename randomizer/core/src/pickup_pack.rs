@@ -47,11 +47,16 @@ pub struct Layers {
     pub lift: u32,
     pub own: bool,
     pub pose: Option<String>,
+    pub scale: u32,
 }
 
 impl Layers {
     pub fn plain(&self) -> bool {
-        self.tags.is_empty() && !self.ammo && !self.magic && self.model.is_none() && !self.spin && !self.own
+        self.tags.is_empty() && !self.ammo && !self.magic && self.model.is_none() && !self.spin && !self.own && self.scale == 0
+    }
+
+    pub fn scale_factor(&self) -> Option<f32> {
+        (self.scale != 0).then_some(self.scale as f32 / 1000.0)
     }
 
     pub fn kit_ok(&self) -> bool {
@@ -103,5 +108,14 @@ mod tests {
         assert!(!Layers { own: true, ..Layers::default() }.plain());
         assert!(!Layers { own: true, ..Layers::default() }.kit_ok());
         assert!(!Layers { tags: vec!["LetterBottle".to_string()], ..Layers::default() }.plain());
+        assert_eq!(l.scale_factor(), None);
+    }
+
+    #[test]
+    fn a_scale_is_a_layer_that_a_kit_can_carry() {
+        let l: Layers = Layers { scale: 400, ..Layers::default() };
+        assert!(!l.plain());
+        assert!(l.kit_ok());
+        assert_eq!(l.scale_factor(), Some(0.4));
     }
 }

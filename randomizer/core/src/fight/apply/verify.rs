@@ -2,7 +2,7 @@ use crate::ainb::Ainb;
 use crate::fight::cards::{node_class, Names};
 use crate::fight::recipe::{label_of, Kind, Refusal};
 
-pub const ALONE: &str = "Taking this card out leaves him nothing to run, so link past it instead.";
+pub const ALONE: &str = "Removing this card leaves nothing to run. Relink past it instead.";
 pub const PLAY: &str = "Common.ExecuteStopAndPlayAS.module";
 pub const LOOPING: [&str; 4] = ["Walk", "Run", "WalkBackwards", "Strafe"];
 pub const NO_CARD: usize = 0x7fff;

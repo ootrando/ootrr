@@ -281,6 +281,21 @@
  "from": "Dm_SY_GetInEvent:GetInEventInEquipedBottle", "to": "Dm_SY_GetInEvent:GetInEvent_NotTurn",
  "params": [["ActorName", "$item"], ["ASName", "Wait"], ["Target", 3], ["NpcActorName", "Npc_Hylia_020_Shop_Child"], ["NpcInstanceName", ""], ["Npc_EventStarter", "actor:Npc_Hylia_020_Shop_Child"]]}
 ]
+},
+{
+"name": "HC Malon Egg",
+"why": "when Malon gives another item instead of the Weird Egg, talking to her again while Link lacks Item_AlarmCucco (event 41 Event93 case 1) still played event 17 (Talk_117 about holding onto the egg until it hatches), retarget case 1 straight to event 46 (Talk_101, normal castle talk menu)",
+"ops": [
+{"kind": "retarget", "file": "Goto_HyruleCastle.bfevfl", "index": 41, "event": "Event93", "case": 1, "old": 17, "new": 46}
+]
+},
+{
+"name": "LW Target in Woods",
+"why": "the target practice scrub shoots a Deku Seed Bag prop at Link during event 6's fork (event 15 Event38 checks Item_BulletBag_Medium and routes 0->107 and 1->108 to bind and animate the bag), when the reward is changed both cases go to event 43 (EventGoOffstageForUser) so both seed bags stay offstage",
+"ops": [
+{"kind": "retarget", "file": "Dm_LostWood_0040.bfevfl", "index": 15, "event": "Event38", "case": 0, "old": 107, "new": 43},
+{"kind": "retarget", "file": "Dm_LostWood_0040.bfevfl", "index": 15, "event": "Event38", "case": 1, "old": 108, "new": 43}
+]
 }
 ],
 "always": [

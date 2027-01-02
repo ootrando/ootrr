@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_Wallmaster",
+  "base": "Enemy_Wallmaster",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "intuition_range": 16.0,
+        "intuition_track_range": 24.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room",
+      "card": "ignore_dungeon_room_check",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "free_roam",
+      "card": "wallmaster_free_roam",
+      "values": {
+        "force_active": true,
+        "unmapped_brain_verb": 20,
+        "replacement_brain_verb": 12,
+        "check_target_by_system": true,
+        "bypass_grab_multi_check": true,
+        "always_fade_on_disappear": true,
+        "hide_on_lift": true,
+        "lift_hide_fade_frame": 0
+      }
+    }
+  ]
+}

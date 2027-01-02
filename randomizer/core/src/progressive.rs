@@ -63,7 +63,7 @@ pub fn skip_extra_rupees(f: &Flow, at: u16) -> u16 {
 }
 
 /// Runs `then` after the extra rupees of a no-bag give: PouchSystemActor.EventTriggerIncreaseRupee.
-fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
+pub(crate) fn extra_rupees(f: &mut Flow, then: u16) -> Res<u16> {
     let (a, x): (u16, u16) = crate::dungeon_credit::action_slot(f, "PouchSystemActor", "EventTriggerIncreaseRupee")?;
     let c: Cont = Cont { items: vec![("Value".to_string(), Val::Int(NO_BAG_EXTRA))] };
     push(f, Kind::Action { next: then, actor: a, act: x, params: Some(c) })
@@ -246,7 +246,7 @@ pub fn wrap(f: &mut Flow, family: &str) -> Res<()> {
         let form: String = crate::ocarina_hold::chest_form(x);
         let at: u16 = give(f, &form)?;
         if form != *x {
-            let added: u16 = crate::ocarina_hold::after(f, x, NONE)?;
+            let added: u16 = crate::ocarina_hold::after_saved(f, x, NONE)?;
             set_next(&mut f.events[usize::from(at)].kind, added)?;
         }
         subs.push(at);
@@ -468,7 +468,7 @@ fn wrap_with(f: &mut Flow, index: usize, event: &str, param: &str, family: &str,
         // followed by the tier item added like Saria's gift.
         if x != tier && crate::ocarina_hold::no_anim(tier) {
             let then: u16 = next_of(&give).ok_or(Error::Format("progressive: the grant event has no single next"))?;
-            let added: u16 = crate::ocarina_hold::after(f, tier, then)?;
+            let added: u16 = crate::ocarina_hold::after_saved(f, tier, then)?;
             set_next(&mut give, added)?;
         }
         // The Bow or Slingshot tier then adds its starting bag (crate::starter_bags).
@@ -987,7 +987,14 @@ mod tests {
             let eq = &f.events[usize::from(*equip)].kind;
             assert_eq!(eq.params().and_then(|c| c.get("GameDataName")), Some(&Val::Str(crate::ocarina_hold::EQUIP.to_string())));
             assert_eq!(eq.params().and_then(|c| c.get("Value")), Some(&Val::Str(tier.to_string())));
-            assert!(matches!(eq, Kind::Action { next: NONE, .. }));
+            let Kind::Action { next: save, .. } = eq else {
+                panic!("expected the equip write");
+            };
+            let Kind::Action { next, actor, act, .. } = &f.events[usize::from(*save)].kind else {
+                panic!("expected the save");
+            };
+            assert_eq!(f.actors[usize::from(*actor)].actions[usize::from(*act)], crate::difficulty::flows::AUTOSAVE);
+            assert_eq!(*next, NONE);
         }
     }
 

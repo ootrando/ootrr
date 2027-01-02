@@ -1,3 +1,5 @@
+use std::f32::consts::FRAC_PI_2;
+
 use crate::boss_souls::{Boss as Bo, POSES as Ps};
 
 pub const KIND: &str = "EnemySoul";
@@ -5,11 +7,15 @@ pub const TABLE: &str = "enemies";
 pub const FLAG_PREFIX: &str = "Ootrr_EnemySoul_";
 
 const fn soul(tag: &'static str, name: &'static str, item: &'static str, flag: &'static str, text: &'static str, dict: &'static str) -> Bo {
-    Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, below: 0.0 }
+    Bo { tag, name, item, event: "", table: TABLE, flag, text, module: "", call: "", gates: &[], dict, poses: Ps, rot: None }
 }
 
 const fn posed(b: Bo, poses: &'static str) -> Bo {
     Bo { poses, ..b }
+}
+
+const fn oriented(b: Bo, rot: [f32; 3]) -> Bo {
+    Bo { rot: Some(rot), ..b }
 }
 
 pub const SOULS: [Bo; 43] = [
@@ -93,7 +99,7 @@ pub const REGIONS: [Bo; 32] = [
     soul("RColoss", "Desert Colossus", "Desert Colossus Soul", "Ootrr_EnemySoul_Region_Coloss", "You found the soul of Desert Colossus. Its enemies now appear.", "Enemy_Leever_Dictionary"),
 ];
 
-pub const GOLD: [Bo; 1] = [soul("EGoldSkul", "Gold Skulltula", "Gold Skulltula Soul", "Ootrr_EnemySoul_Gold_Skulltula", "You found the soul of the Gold Skulltula. Gold Skulltulas now appear.", "Enemy_Skulltula_Gold_Dictionary")];
+pub const GOLD: [Bo; 1] = [oriented(soul("EGoldSkul", "Gold Skulltula", "Gold Skulltula Soul", "Ootrr_EnemySoul_Gold_Skulltula", "You found the soul of the Gold Skulltula. Gold Skulltulas now appear.", "Enemy_Skulltula_Gold_Dictionary"), [FRAC_PI_2, 0.0, 0.0])];
 
 pub fn all() -> impl Iterator<Item = &'static Bo> {
     SOULS.iter().chain(REGIONS.iter()).chain(GOLD.iter())

@@ -1,0 +1,88 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BigOcto",
+  "base": "Enemy_MiddleBoss_BigOcto",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": false,
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "intuition_range": 4.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "skip_intro",
+      "card": "skip_intro_wait",
+      "values": {
+        "bb_keys": "Enemy_MiddleBoss_BigOcto_BattleStartJump,Enemy_MiddleBoss_BigOcto_BattleStartWait",
+        "init_val": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "orbit_home",
+      "card": "orbit_home_center",
+      "values": {
+        "orbit_radius": 2.5,
+        "move_radius_key": "Enemy_MiddleBoss_BigOcto_MoveRadius",
+        "ray_cast_dist": 10.0,
+        "is_raycast_ground": false,
+        "set_home_pos": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "donut",
+      "card": "donut_orbit",
+      "values": {
+        "radius_target_key": "Enemy_C_BigOcto_RadiusTarget",
+        "init_radius": 2.5,
+        "min_radius": 1.5,
+        "max_radius": 4.5,
+        "retarget_frames": 240.0,
+        "retarget_random_frames": 180.0,
+        "radius_step": 0.03,
+        "max_steer": 0.6
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "wall_orbit",
+      "card": "wall_orbit_reversal",
+      "values": {
+        "wall_angle_deg": 70.0,
+        "cooldown_frames": 120.0,
+        "min_radius": 1.5,
+        "max_radius": 4.5,
+        "radius_target_key": "Enemy_C_BigOcto_RadiusTarget",
+        "front_angle_deg": 50.0,
+        "front_dist": 4.5,
+        "front_cooldown_frames": 180.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "damage_guard",
+      "card": "damage_guard_tuning",
+      "values": {
+        "damage_ext": "None",
+        "guard_ext": "None",
+        "stun_rate": 0.5,
+        "weak_bone": "WeakPoint_Ball",
+        "weak_radius": 1.35,
+        "remap_stun_reaction": true
+      }
+    },
+    {
+      "op": "data",
+      "file": "DeathParam",
+      "path": "DeathProcedures",
+      "to": "Work/System/CombinationDataTableData/EnemyCommon_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml"
+    }
+  ]
+}

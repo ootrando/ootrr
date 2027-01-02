@@ -365,7 +365,7 @@ pub mod tests {
     }
 
     pub fn souls_in(w: &[String]) -> Vec<String> {
-        w.iter().filter(|n| n.starts_with("Ootrr_BossSoul_") || n.starts_with(crate::enemy_souls::souls::FLAG_PREFIX)).cloned().collect()
+        w.iter().filter(|n| crate::boss_souls::is_flag(n)).cloned().collect()
     }
 
     pub fn credits_at(d: &Data, r: &std::path::Path, romfs: &std::path::Path, loc: &str, item: &str, c: Carrier) {
@@ -430,7 +430,8 @@ pub mod tests {
             }
             Carrier::Ground => {
                 let pack: String = crate::dungeon_packs::of(&d, item).unwrap().name();
-                assert_eq!(pack, format!("Obj_Soul_{}", bs.tag));
+                let named: String = if bs.is_bar() { crate::enemy_health_bars::item::PICKUP.to_string() } else { format!("Obj_Soul_{}", bs.tag) };
+                assert_eq!(pack, named);
                 assert!(romfs.join(format!("Pack/Actor/{pack}.pack.zs")).is_file(), "{pack} is built");
                 let cl: &crate::catalog::Loc = d.cat.by_name(loc).unwrap();
                 for x in &cl.refs {
@@ -467,6 +468,11 @@ pub mod tests {
                 let rst: crate::rsizetable::Rst = crate::rsizetable::Rst::parse(&rf.zs.decompress(&std::fs::read(romfs.join(crate::rsizetable::TABLE_PATH)).unwrap()).unwrap()).unwrap();
                 for n in shelves {
                     let es: Vec<crate::sarc::Entry> = crate::sarc::parse(&read(&mut rf, &format!("Pack/Actor/{n}.pack.zs"))).unwrap();
+                    if bs.is_bar() {
+                        let table: Byml = Byml::parse(&read(&mut rf, crate::pickup_pack::rows::ACTOR_INFO)).unwrap();
+                        crate::enemy_health_bars::look::shown(&rst, &table, &es, &n).unwrap();
+                        continue;
+                    }
                     let file: String = crate::boss_souls::tbox::anim_file(&n);
                     let list: &crate::sarc::Entry = crate::sarc::get(&es, &file).unwrap_or_else(|| panic!("{n} has no animation list file"));
                     let text: String = String::from_utf8_lossy(&list.data).to_string();

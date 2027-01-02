@@ -78,6 +78,9 @@ pub fn spec_with(d: &Data, over: &[(&str, &str)], own: &[&str]) -> Res<Spec> {
     let soul_mode: crate::enemy_souls::Mode = crate::enemy_souls::mode_of(over);
     let souls: bool = soul_mode == crate::enemy_souls::Mode::Enemies;
     for it in &d.items {
+        if it.name == crate::enemy_health_bars::item::ITEM && !crate::enemy_health_bars::item::wanted(over) {
+            continue;
+        }
         if crate::enemy_souls::is_item(&it.name) {
             let keep: bool = if crate::enemy_souls::souls::is_gold(&it.name) {
                 crate::gold_souls::wanted(over)
@@ -697,8 +700,8 @@ mod tests {
     }
 
     const WORLD_PINS: [u64; 8] = [
-        14216191408240219887, 288338586082531967, 12086089525202856163, 12086089525202856163,
-        5936425884970437000, 17912655194412279146, 12086089525202856163, 12086089525202856163,
+        13682110473959423756, 3945706179404662745, 12086089525202856163, 12086089525202856163,
+        9734483012575836978, 3115451248641270437, 12086089525202856163, 12086089525202856163,
     ];
 
     #[test]

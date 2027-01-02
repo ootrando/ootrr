@@ -9,8 +9,26 @@ use std::time::{Duration as Dur, Instant as Inst};
 use ootrr_core::custom_enemies::pack as pk;
 use ootrr_core::json::{self as jn, Json};
 
-use crate::fight::ENEMY;
 use crate::fight_mod::{ID, NO_ROOM, PRESS_RESTART};
+
+pub struct Selection {
+    pub file: PB,
+    pub paused: Option<Vec<String>>,
+}
+
+impl Selection {
+    fn read(&self) -> Result<ootrr_core::fight::recipe::Recipe, String> {
+        let r: ootrr_core::fight::recipe::Recipe = crate::fight_mod::saved(&self.file).map_err(|e| e.to_string())?;
+        match &self.paused {
+            None => Ok(r),
+            Some(ids) => {
+                let data: Option<&P> = self.file.parent().and_then(P::parent);
+                let paused: Vec<&str> = ids.iter().map(String::as_str).collect();
+                crate::fight::resolve_enhanced(data, &r, &paused).map_err(|e| e.to_string())
+            }
+        }
+    }
+}
 
 const LAUNCHER: [&str; 3] = ["tools", "machine", "playtest_launcher.py"];
 const SPINUP: [&str; 3] = ["tools", "game", "spinup.py"];
@@ -21,27 +39,30 @@ const SWAP_WAIT: Dur = Dur::from_secs(15);
 const START_WAIT: Dur = Dur::from_secs(180);
 const STOP_WAIT: Dur = Dur::from_secs(60);
 const LS4_WAIT: Dur = Dur::from_secs(60);
-const KILL: &str = r#"{"cmd":"kill_all","type":"Enemy_C_MoblinClub","respawn":false}"#;
-pub const OFF: &str = "Try in game is off: DevTools was started without the Playbook that opens the test game.";
-pub const BUSY: &str = "Try in game is still busy with the last press.";
-const LOOKING: &str = "Checking whether the game is open.";
-const IDLE: &str = "No game of ours is open: Try in game starts one with this fight.";
-const CLOSED: &str = "The game was closed: Try in game starts it again with this fight.";
-const CLOSED_WAITING: &str = "The game was closed before it showed the new fight: Try in game starts it again.";
-const STARTING: &str = "The game is starting with this fight.";
-const STILL_STARTING: &str = "The game is still starting: press Try in game again once it is open.";
-const OPEN: &str = "The game is open: Try in game puts this fight on a new Club Moblin in front of Link.";
-const CHANGING: &str = "The Club Moblins are removed, and a new one with this fight comes in front of Link.";
-const DONE_FIRST: &str = "The game is open, and the Club Moblin in front of Link has this fight.";
-const DONE: &str = "The new Club Moblin in front of Link has this fight.";
-const HELD: &str = "The game keeps the new fight for its next start: press Restart game to see it.";
-const LATE_SERVED: &str = "The game did not take the new fight within 15 seconds: press Restart game to see it.";
-const LATE_LOAD: &str = "The new Club Moblin was not loaded within 15 seconds: press Restart game to see it.";
-const LATE_START: &str = "The game did not load the Club Moblin within 3 minutes: press Restart game to try again.";
-const LATE_STOP: &str = "The game did not close within a minute, so it was not started again.";
-const FAULT: &str = "Try in game stopped on a fault in DevTools: press it again.";
-const TEST_OPEN: &str = "A test game is open: Try in game touches nothing until it ends.";
-const CLOSED_EARLY: &str = "The game was closed before it was ready: Try in game starts it again.";
+
+fn kill_cmd(enemy: &str) -> String {
+    Json::obj().with("cmd", Json::Str("kill_all".to_string())).with("type", Json::Str(enemy.to_string())).with("respawn", Json::Bool(false)).to_string()
+}
+pub const OFF: &str = "Try in game is disabled (DevTools was started without a Playbook).";
+pub const BUSY: &str = "Try in game is still running the previous request.";
+const LOOKING: &str = "Checking game status…";
+const IDLE: &str = "No test game running. Click Try in game to launch one with this fight.";
+const CLOSED: &str = "Game closed. Click Try in game to launch again.";
+const CLOSED_WAITING: &str = "Game closed before reloading. Click Try in game to launch again.";
+const STARTING: &str = "Launching game with this fight…";
+const STILL_STARTING: &str = "Game is still launching. Click Try in game once it finishes loading.";
+const OPEN: &str = "Game is open. Click Try in game to spawn an updated enemy in front of Link.";
+const CHANGING: &str = "Clearing active enemies and spawning an updated one in front of Link…";
+const DONE_FIRST: &str = "Game launched with this fight active.";
+const DONE: &str = "Reloaded. The newly spawned enemy is using this fight.";
+const HELD: &str = "File is locked by the running game. Click Restart game to apply.";
+const LATE_SERVED: &str = "Hot-reload timed out after 15 s. Click Restart game to apply.";
+const LATE_LOAD: &str = "Updated enemy pack did not reload within 15 s. Click Restart game to apply.";
+const LATE_START: &str = "Game did not finish loading within 3 minutes. Click Restart game to retry.";
+const LATE_STOP: &str = "Game did not close within 60 s, so restart was cancelled.";
+const FAULT: &str = "Try in game encountered an internal error. Click again to retry.";
+const TEST_OPEN: &str = "Another test game is running. Try in game will wait until it closes.";
+const CLOSED_EARLY: &str = "Game closed before finishing startup. Click Try in game to launch again.";
 
 pub trait Ends: Send {
     fn ended(&mut self) -> Option<Result<(), String>>;
@@ -53,8 +74,8 @@ pub trait Host: Send + Sync {
     fn launch(&self, hid: &str) -> Result<Box<dyn Ends>, String>;
     fn stop(&self, hid: &str) -> Result<(), String>;
     fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String>;
-    fn reserve(&self, game: &P, saved: &P) -> Result<(), String>;
-    fn put(&self, game: &P, saved: &P) -> Result<bool, String>;
+    fn reserve(&self, game: &P, saved: &Selection) -> Result<(), String>;
+    fn put(&self, game: &P, saved: &Selection) -> Result<bool, String>;
     fn now(&self) -> Dur;
     fn sleep(&self, d: Dur);
 }
@@ -148,12 +169,12 @@ fn size(p: &P) -> u64 {
     fs::metadata(p).map_or(0, |m| m.len())
 }
 
-fn loaded(l: &str) -> bool {
-    l.contains(&format!("mods: {} <- ", pk::pack_of(ENEMY)))
+fn loaded(l: &str, enemy: &str) -> bool {
+    l.contains(&format!("mods: {} <- ", pk::pack_of(enemy)))
 }
 
-fn served(l: &str) -> bool {
-    l.contains(&format!("hot reload: {} changed: served anew", pk::pack_of(ENEMY)))
+fn served(l: &str, enemy: &str) -> bool {
+    l.contains(&format!("hot reload: {} changed: served anew", pk::pack_of(enemy)))
 }
 
 fn held(l: &str) -> Option<u32> {
@@ -250,14 +271,14 @@ impl Try {
         self.0.kept().busy = false;
     }
 
-    pub fn go(&self, game: PB, saved: PB, restart: bool) -> Json {
+    pub fn go(&self, game: PB, saved: Selection, enemy: String, restart: bool) -> Json {
         let j: Json = {
             let mut k: MG<Kept> = self.0.kept();
             (k.st, k.text) = (St::Changing, CHANGING.to_string());
             In::json(&k)
         };
         let me: Arc<In> = Arc::clone(&self.0);
-        thread::spawn(move || me.work(&game, &saved, restart));
+        thread::spawn(move || me.work(&game, &saved, &enemy, restart));
         j
     }
 
@@ -338,24 +359,24 @@ impl In {
         (k.st, k.text) = now;
     }
 
-    fn work(&self, game: &P, saved: &P, restart: bool) {
-        let s: Said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.steps(game, saved, restart))).unwrap_or_else(|_| (St::Failed, FAULT.to_string()));
+    fn work(&self, game: &P, saved: &Selection, enemy: &str, restart: bool) {
+        let s: Said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.steps(game, saved, enemy, restart))).unwrap_or_else(|_| (St::Failed, FAULT.to_string()));
         let mut k: MG<Kept> = self.kept();
         k.stuck = s.0 == St::Failed;
         (k.st, k.text) = s;
         k.busy = false;
     }
 
-    fn steps(&self, game: &P, saved: &P, restart: bool) -> Said {
+    fn steps(&self, game: &P, saved: &Selection, enemy: &str, restart: bool) -> Said {
         if restart {
-            return self.restart(game, saved);
+            return self.restart(game, saved, enemy);
         }
         match self.who() {
             Err(e) => failed(&e),
             Ok(Who::Other(h)) => other(&h),
-            Ok(Who::Nobody | Who::Stale) => self.first(game, saved, &[]),
+            Ok(Who::Nobody | Who::Stale) => self.first(game, saved, enemy, &[]),
             Ok(Who::Ours { alive: false, .. }) => (St::Starting, STILL_STARTING.to_string()),
-            Ok(Who::Ours { alive: true, sitting, pids }) => self.swap(game, saved, &sitting, &pids),
+            Ok(Who::Ours { alive: true, sitting, pids }) => self.swap(game, saved, enemy, &sitting, &pids),
         }
     }
 
@@ -372,7 +393,7 @@ impl In {
         }
     }
 
-    fn first(&self, game: &P, saved: &P, ours: &[i64]) -> Said {
+    fn first(&self, game: &P, saved: &Selection, enemy: &str, ours: &[i64]) -> Said {
         if let Err(s) = self.tests_open(Some(ours)) {
             return s;
         }
@@ -393,6 +414,9 @@ impl In {
         };
         let end: Dur = self.host.now() + START_WAIT;
         let mut t: Option<Tail> = None;
+        let mut run_dir: Option<PB> = None;
+        let mut ctl_up: bool = false;
+        let mut next_spawn: Option<Dur> = None;
         loop {
             match c.ended() {
                 Some(Ok(())) => return (St::Idle, CLOSED_EARLY.to_string()),
@@ -404,10 +428,26 @@ impl In {
                 && let Some(l) = run_log(&sitting, &pids)
             {
                 self.kept().log = Some(l.clone());
+                run_dir = Some(l.parent().map(PB::from).unwrap_or(sitting));
                 t = Some(Tail { path: l, off: 0 });
             }
-            if t.as_mut().is_some_and(|t| t.lines().iter().any(|l| loaded(l))) {
-                return (St::Done, DONE_FIRST.to_string());
+            if let Some(ref mut tail) = t {
+                let lines: Vec<String> = tail.lines();
+                if lines.iter().any(|l| loaded(l, enemy)) {
+                    return (St::Done, DONE_FIRST.to_string());
+                }
+                if lines.iter().any(|l| l.contains("control: on at ")) {
+                    ctl_up = true;
+                }
+            }
+            if ctl_up && let Some(ref run) = run_dir {
+                let now: Dur = self.host.now();
+                if next_spawn.is_none_or(|due| now >= due) {
+                    next_spawn = Some(now + Dur::from_secs(2));
+                    if self.host.ls4(run, &["spawn", enemy, "--dist", "9", "--json"]).and_then(|l| answered(&l, "appeared", "detail")).is_ok() {
+                        return (St::Done, DONE_FIRST.to_string());
+                    }
+                }
             }
             if self.host.now() >= end {
                 return (St::Restart, LATE_START.to_string());
@@ -432,7 +472,7 @@ impl In {
         }
     }
 
-    fn swap(&self, game: &P, saved: &P, sitting: &P, pids: &[i64]) -> Said {
+    fn swap(&self, game: &P, saved: &Selection, enemy: &str, sitting: &P, pids: &[i64]) -> Said {
         let Some(log) = run_log(sitting, pids) else {
             return (St::Starting, STILL_STARTING.to_string());
         };
@@ -442,8 +482,9 @@ impl In {
         if let Some(s) = self.recheck() {
             return s;
         }
-        if let Err(e) = self.host.ls4(run, &["raw", KILL]).and_then(|l| answered(&l, "applied", "why")) {
-            return (St::Failed, format!("The Club Moblins in the game were not removed, so no new one was made: {e}"));
+        let kill: String = kill_cmd(enemy);
+        if let Err(e) = self.host.ls4(run, &["raw", &kill]).and_then(|l| answered(&l, "applied", "why")) {
+            return (St::Failed, format!("The {enemy} instances in the game were not removed, so no new one was made: {e}"));
         }
         let mark: (PB, u64) = (log.clone(), size(&log));
         match self.host.put(game, saved) {
@@ -461,10 +502,10 @@ impl In {
             reloaded = true;
             let mut seen: bool = false;
             let g: Got = self.wait(&mut Tail { path: log.clone(), off }, |l| {
-                seen |= served(l);
+                seen |= served(l, enemy);
                 match held(l) {
-                    Some(n) if n > 0 => Some(Got::Held),
                     Some(_) if seen => Some(Got::Yes),
+                    Some(n) if n > 0 => Some(Got::Held),
                     _ => None,
                 }
             });
@@ -482,13 +523,13 @@ impl In {
             return s;
         }
         let mut t: Tail = Tail { off: size(&log), path: log.clone() };
-        if let Err(e) = self.host.ls4(run, &["spawn", ENEMY, "--dist", "9", "--json"]).and_then(|l| answered(&l, "appeared", "detail")) {
-            return (St::Failed, format!("The new Club Moblin was not made: {e}"));
+        if let Err(e) = self.host.ls4(run, &["spawn", enemy, "--dist", "9", "--json"]).and_then(|l| answered(&l, "appeared", "detail")) {
+            return (St::Failed, format!("The new {enemy} was not made: {e}"));
         }
         if !reloaded {
             return (St::Done, DONE.to_string());
         }
-        match self.wait(&mut t, |l| loaded(l).then_some(Got::Yes)) {
+        match self.wait(&mut t, |l| loaded(l, enemy).then_some(Got::Yes)) {
             Got::Yes => (St::Done, DONE.to_string()),
             g => Self::ended(g, LATE_LOAD),
         }
@@ -512,10 +553,10 @@ impl In {
         }
     }
 
-    fn restart(&self, game: &P, saved: &P) -> Said {
+    fn restart(&self, game: &P, saved: &Selection, enemy: &str) -> Said {
         match self.who() {
             Ok(Who::Ours { .. }) => {}
-            Ok(Who::Nobody | Who::Stale) => return self.first(game, saved, &[]),
+            Ok(Who::Nobody | Who::Stale) => return self.first(game, saved, enemy, &[]),
             Ok(Who::Other(h)) => return other(&h),
             Err(e) => return failed(&e),
         }
@@ -530,7 +571,7 @@ impl In {
         let end: Dur = self.host.now() + STOP_WAIT;
         loop {
             match self.who() {
-                Ok(Who::Nobody) => return self.first(game, saved, &mine),
+                Ok(Who::Nobody) => return self.first(game, saved, enemy, &mine),
                 Ok(Who::Other(h)) => return other(&h),
                 Ok(Who::Ours { .. } | Who::Stale) => {}
                 Err(e) => return failed(&e),
@@ -648,14 +689,14 @@ impl Host for Real {
         ls4_end(args[0], code, lines)
     }
 
-    fn reserve(&self, game: &P, saved: &P) -> Result<(), String> {
+    fn reserve(&self, game: &P, saved: &Selection) -> Result<(), String> {
         let _g: MG<'static, ()> = crate::data_lock::hold();
-        crate::fight_mod::saved(saved).and_then(|r| crate::fight_mod::reserve(&self.m, game, &r)).map(|_| ()).map_err(|e| e.to_string())
+        crate::fight_mod::reserve(&self.m, game, &saved.read()?).map(|_| ()).map_err(|e| e.to_string())
     }
 
-    fn put(&self, game: &P, saved: &P) -> Result<bool, String> {
+    fn put(&self, game: &P, saved: &Selection) -> Result<bool, String> {
         let _g: MG<'static, ()> = crate::data_lock::hold();
-        crate::fight_mod::saved(saved).and_then(|r| crate::fight_mod::put(&self.m, game, &r)).map(|x| x.1).map_err(|e| e.to_string())
+        crate::fight_mod::put(&self.m, game, &saved.read()?).map(|x| x.1).map_err(|e| e.to_string())
     }
 
     fn now(&self) -> Dur {
@@ -670,6 +711,7 @@ impl Host for Real {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::fight::ENEMY;
     use ootrr_core::fight::recipe as rc;
 
     pub const HID: &str = "h9";
@@ -698,6 +740,8 @@ pub(crate) mod tests {
 
     pub struct Fake {
         pub calls: Mutex<Vec<String>>,
+        pub ls4_args: Mutex<Vec<Vec<String>>>,
+        enemy: String,
         status: Mutex<Result<Json, String>>,
         games: Mutex<Result<Json, String>>,
         clock: Mutex<Dur>,
@@ -744,7 +788,7 @@ pub(crate) mod tests {
     impl Fake {
         pub fn new(name: &str, status: Json) -> Fake {
             let s: PB = sitting(name);
-            Fake { calls: Mutex::new(Vec::new()), status: Mutex::new(Ok(status)), games: Mutex::new(Ok(jn::parse(NO_GAMES).unwrap())), clock: Mutex::new(Dur::ZERO), on: Mutex::new(Vec::new()), due: Mutex::new(Vec::new()), nth: Mutex::new(Vec::new()), tried: Mutex::new(None), put: Ok(true), kill: Ok(vec![KILLED.to_string()]), spawn: Ok(vec![APPEARED.to_string()]), stop: Ok(()), panics: false, end: Arc::new(Mutex::new(None)), log: s.join("runs").join("run-1").join("log.txt"), sitting: s }
+            Fake { calls: Mutex::new(Vec::new()), ls4_args: Mutex::new(Vec::new()), enemy: ENEMY.to_string(), status: Mutex::new(Ok(status)), games: Mutex::new(Ok(jn::parse(NO_GAMES).unwrap())), clock: Mutex::new(Dur::ZERO), on: Mutex::new(Vec::new()), due: Mutex::new(Vec::new()), nth: Mutex::new(Vec::new()), tried: Mutex::new(None), put: Ok(true), kill: Ok(vec![KILLED.to_string()]), spawn: Ok(vec![APPEARED.to_string()]), stop: Ok(()), panics: false, end: Arc::new(Mutex::new(None)), log: s.join("runs").join("run-1").join("log.txt"), sitting: s }
         }
 
         pub fn ours(&self, alive: bool) -> Json {
@@ -772,9 +816,9 @@ pub(crate) mod tests {
                     t.push_str(l);
                     t.push('\n');
                     fs::write(&self.log, t).unwrap();
-                    let kind: &str = if loaded(l) {
+                    let kind: &str = if loaded(l, &self.enemy) {
                         "loaded"
-                    } else if served(l) {
+                    } else if served(l, &self.enemy) {
                         "served"
                     } else if held(l).is_some() {
                         "summary"
@@ -842,15 +886,16 @@ pub(crate) mod tests {
         }
         fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String> {
             assert_eq!(run, self.log.parent().unwrap());
+            self.ls4_args.lock().unwrap().push(args.iter().map(|a| a.to_string()).collect());
             let name: &str = if args[0] == "raw" { "kill" } else { "spawn" };
             self.call(name);
             if name == "kill" { self.kill.clone() } else { self.spawn.clone() }
         }
-        fn reserve(&self, _: &P, _: &P) -> Result<(), String> {
+        fn reserve(&self, _: &P, _: &Selection) -> Result<(), String> {
             self.call("reserve");
             Ok(())
         }
-        fn put(&self, _: &P, _: &P) -> Result<bool, String> {
+        fn put(&self, _: &P, _: &Selection) -> Result<bool, String> {
             self.call("put");
             if self.panics {
                 panic!("a fault in put");
@@ -894,10 +939,10 @@ pub(crate) mod tests {
         fn ls4(&self, run: &P, args: &[&str]) -> Result<Vec<String>, String> {
             T::ls4(self, run, args)
         }
-        fn reserve(&self, g: &P, s: &P) -> Result<(), String> {
+        fn reserve(&self, g: &P, s: &Selection) -> Result<(), String> {
             T::reserve(self, g, s)
         }
-        fn put(&self, g: &P, s: &P) -> Result<bool, String> {
+        fn put(&self, g: &P, s: &Selection) -> Result<bool, String> {
             T::put(self, g, s)
         }
         fn now(&self) -> Dur {
@@ -914,12 +959,16 @@ pub(crate) mod tests {
         t
     }
 
-    fn run(t: &Try, restart: bool) -> Json {
+    fn run_enemy(t: &Try, enemy: &str, restart: bool) -> Json {
         assert!(t.claim());
-        t.0.work(P::new("game"), P::new("saved"), restart);
+        t.0.work(P::new("game"), &Selection { file: PB::from("saved"), paused: None }, enemy, restart);
         let k: MG<Kept> = t.0.kept();
         assert!(!k.busy);
         In::json(&k)
+    }
+
+    fn run(t: &Try, restart: bool) -> Json {
+        run_enemy(t, ENEMY, restart)
     }
 
     fn press(f: &Arc<Fake>, restart: bool) -> Json {
@@ -980,7 +1029,7 @@ pub(crate) mod tests {
         f.put = Ok(false);
         f.spawn = ls4_end("spawn", Some(0), vec![NOT_SPAWNED.to_string()]);
         let f: Arc<Fake> = Arc::new(f);
-        is(&press(&f, false), "failed", "The new Club Moblin was not made: Link is in a scene");
+        is(&press(&f, false), "failed", "The new Enemy_C_MoblinClub was not made: Link is in a scene");
         assert!(f.now() < SWAP_WAIT, "{:?}", f.now());
         gone(&f);
     }
@@ -1069,7 +1118,7 @@ pub(crate) mod tests {
         let mut f: Fake = alive("kill");
         f.kill = ls4_end("raw", Some(2), vec!["ls4ctl: no answer from the game".to_string(), String::new()]);
         let f: Arc<Fake> = Arc::new(f);
-        is(&press(&f, false), "failed", "The Club Moblins in the game were not removed, so no new one was made: ls4ctl raw ended with code 2: ls4ctl: no answer from the game");
+        is(&press(&f, false), "failed", "The Enemy_C_MoblinClub instances in the game were not removed, so no new one was made: ls4ctl raw ended with code 2: ls4ctl: no answer from the game");
         assert_eq!(f.done(), ["kill"]);
         gone(&f);
     }
@@ -1079,7 +1128,7 @@ pub(crate) mod tests {
         let mut f: Fake = alive("not-killed");
         f.kill = ls4_end("raw", Some(0), vec!["[kit] kill_all".to_string(), NOT_KILLED.to_string()]);
         let f: Arc<Fake> = Arc::new(f);
-        is(&press(&f, false), "failed", "The Club Moblins in the game were not removed, so no new one was made: 1 of 1 not killed: busy");
+        is(&press(&f, false), "failed", "The Enemy_C_MoblinClub instances in the game were not removed, so no new one was made: 1 of 1 not killed: busy");
         assert_eq!(f.done(), ["kill"]);
         gone(&f);
     }
@@ -1327,7 +1376,7 @@ pub(crate) mod tests {
         let saved: PB = crate::fight::file(&d);
         fs::write(&saved, crate::fight::tests::changed().to_string()).unwrap();
         let real: Real = Real::new(PB::new(), m.clone());
-        assert_eq!(real.put(&g, &saved), Ok(true));
+        assert_eq!(real.put(&g, &Selection { file: saved.clone(), paused: None }), Ok(true));
         let now: ootrr_core::fight::recipe::Recipe = rc::parse(&fs::read_to_string(&saved).unwrap()).unwrap();
         assert_eq!(crate::fight_mod::put(&m, &g, &now).map(|x| x.1).map_err(|e| e.to_string()), Ok(false));
         let _ = fs::remove_dir_all(&m);
@@ -1399,8 +1448,68 @@ pub(crate) mod tests {
 
     #[test]
     fn feat_the_launchers_lines_are_read() {
-        assert!(loaded(LOADED) && !loaded(SERVED));
-        assert!(served(SERVED) && !served(SUMMARY));
+        assert!(loaded(LOADED, ENEMY) && !loaded(SERVED, ENEMY));
+        assert!(served(SERVED, ENEMY) && !served(SUMMARY, ENEMY));
         assert_eq!((held(SUMMARY), held(HELD_LINE), held(RESTART_NOTE)), (Some(0), Some(1), None));
+    }
+
+    #[test]
+    fn bug_served_anew_succeeds_even_when_unrelated_files_are_held() {
+        let f: Arc<Fake> = Arc::new(alive("served-and-held").on("put", 1, Ev::Line(SERVED)).on("put", 2, Ev::Line(HELD_LINE)).on("spawn", 1, Ev::Line(LOADED)));
+        is(&press(&f, false), "done", DONE);
+        assert_eq!(f.done(), ["kill", "put", "served", "summary", "spawn", "loaded"]);
+        gone(&f);
+    }
+
+    #[test]
+    fn bug_try_in_game_kills_reloads_and_spawns_a_non_moblin_custom_enemy() {
+        const OCTO: &str = "Enemy_C_BigOcto";
+        const OCTO_SERVED: &str = "[hos host] mods: hot reload: Pack/Actor/Enemy_C_BigOcto.pack.zs changed: served anew from its next load";
+        const OCTO_LOADED: &str = r"[hos ARes Loading 0] mods: Pack/Actor/Enemy_C_BigOcto.pack.zs <- C:\m\Enemy_C_BigOcto.pack.zs";
+        const OCTO_APPEARED: &str = r#"{"applied": true, "key": "o1", "spawned": "Enemy_C_BigOcto", "appeared": true, "detail": "applied", "ok": true}"#;
+        const OCTO_NOT_SPAWNED: &str = r#"{"applied": false, "why": "Link is in a scene", "spawned": "Enemy_C_BigOcto", "appeared": false, "detail": "Link is in a scene", "ok": true}"#;
+        let mut f: Fake = alive("non-moblin");
+        f.enemy = OCTO.to_string();
+        f.spawn = Ok(vec![OCTO_APPEARED.to_string()]);
+        let f: Arc<Fake> = Arc::new(f.on("put", 1, Ev::Line(SERVED)).on("put", 1, Ev::Line(SUMMARY)).on("put", 2, Ev::Line(OCTO_SERVED)).on("put", 2, Ev::Line(SUMMARY)).on("spawn", 1, Ev::Line(OCTO_LOADED)));
+        let t: Try = tried(&f);
+        is(&run_enemy(&t, OCTO, false), "done", DONE);
+        assert_eq!(f.done(), ["kill", "put", "note", "summary", "served", "summary", "spawn", "loaded"]);
+        let args: Vec<Vec<String>> = f.ls4_args.lock().unwrap().clone();
+        assert_eq!(args.len(), 2);
+        assert_eq!(args[0][0], "raw");
+        let kjson: Json = jn::parse(&args[0][1]).unwrap();
+        assert_eq!(kjson.get("cmd").and_then(Json::as_str), Some("kill_all"));
+        assert_eq!(kjson.get("type").and_then(Json::as_str), Some(OCTO));
+        assert_eq!(kjson.get("respawn").and_then(Json::as_bool), Some(false));
+        assert_eq!(args[1], ["spawn", OCTO, "--dist", "9", "--json"]);
+        gone(&f);
+
+        let mut f2: Fake = alive("non-moblin-fail");
+        f2.enemy = OCTO.to_string();
+        f2.put = Ok(false);
+        f2.spawn = ls4_end("spawn", Some(0), vec![OCTO_NOT_SPAWNED.to_string()]);
+        let f2: Arc<Fake> = Arc::new(f2);
+        let t2: Try = tried(&f2);
+        is(&run_enemy(&t2, OCTO, false), "failed", "The new Enemy_C_BigOcto was not made: Link is in a scene");
+        gone(&f2);
+    }
+
+    #[test]
+    fn bug_first_press_spawns_selected_enemy_when_control_bridge_is_ready() {
+        const OCTO: &str = "Enemy_C_BigOcto";
+        const CTL_UP: &str = "[hos host] control: on at longshot-control-testpipe";
+        const OCTO_APPEARED: &str = r#"{"applied": true, "key": "o1", "spawned": "Enemy_C_BigOcto", "appeared": true, "detail": "applied", "ok": true}"#;
+        let mut f: Fake = Fake::new("first-spawn", nobody());
+        f.enemy = OCTO.to_string();
+        f.spawn = Ok(vec![OCTO_APPEARED.to_string()]);
+        let o: Json = f.ours(true);
+        let f: Arc<Fake> = Arc::new(f.on("launch", 1, Ev::Status(o)).on("launch", 2, Ev::Line(CTL_UP)));
+        let t: Try = tried(&f);
+        is(&run_enemy(&t, OCTO, false), "done", DONE_FIRST);
+        let args: Vec<Vec<String>> = f.ls4_args.lock().unwrap().clone();
+        assert_eq!(args.len(), 1);
+        assert_eq!(args[0], ["spawn", OCTO, "--dist", "9", "--json"]);
+        gone(&f);
     }
 }

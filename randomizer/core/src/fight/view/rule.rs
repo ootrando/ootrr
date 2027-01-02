@@ -1,7 +1,8 @@
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 
 use super::added::{self, Out};
-use super::fields::for_template;
+use super::fields::{for_template, human_class};
+use super::stats;
 use super::model::{exit_name, feeds, no_remove, parents, plugs, unnamed_index, Cd, Edge, Ex, Fd, Level, To, END_CLASS, NO_CARD};
 use crate::ainb::{root, Ainb};
 use crate::fight::apply::{does_something, reached, Adds, Put, ACTION};
@@ -116,6 +117,8 @@ impl<'a> Rule<'a> {
             ends_with_parent: false,
             linked: true,
             card: None,
+            weights: Vec::new(),
+            duration: None,
         }
     }
 
@@ -230,7 +233,11 @@ impl<'a> Rule<'a> {
             let (title, says, no): (String, String, bool) = match (own, act, v) {
                 (Some(o), _, _) => (o.1.clone(), o.2.clone().unwrap_or_default(), false),
                 (None, Some(x), _) => (x.name.clone(), x.says.clone().unwrap_or_default(), false),
-                (None, None, v) => (format!("Action {}", v.map_or("?".to_string(), |v| v.to_string())), "no name yet".to_string(), true),
+                (None, None, Some(id)) => match stats::verb_display(id) {
+                    Some((t, s)) => (t.to_string(), s.to_string(), false),
+                    None => (format!("Action {id}"), "no name yet".to_string(), true),
+                },
+                (None, None, None) => ("Action ?".to_string(), "no name yet".to_string(), true),
             };
             cd = self.pack_card(el, "action", title, says, no, tc);
             if act.is_some_and(|x| x.key == ACTION) {
@@ -242,7 +249,16 @@ impl<'a> Rule<'a> {
             let tc: Option<&Tc> = q.and_then(|q| self.cards.card(&q.key));
             let (title, says, no): (String, String, bool) = match q {
                 Some(q) => (q.name.clone(), q.says.clone(), false),
-                None => (c.clone(), "no name yet".to_string(), true),
+                None => match self.names.step(&c) {
+                    Some(s) => (s.name.clone(), s.says.clone(), false),
+                    None => match stats::class_display(&c) {
+                        Some((t, s)) => (t.to_string(), s.to_string(), false),
+                        None => match human_class(&c) {
+                            Some((t, s)) => (t, s, false),
+                            None => (c.clone(), "no name yet".to_string(), true),
+                        },
+                    },
+                },
             };
             cd = self.pack_card(el, "question", title, says, no, tc);
             super::fill_says(&mut cd);
@@ -254,7 +270,13 @@ impl<'a> Rule<'a> {
         } else {
             let (title, says, no): (String, String, bool) = match self.names.step(&c) {
                 Some(s) => (s.name.clone(), s.says.clone(), false),
-                None => (c.clone(), "no name yet".to_string(), true),
+                None => match stats::class_display(&c) {
+                    Some((t, s)) => (t.to_string(), s.to_string(), false),
+                    None => match human_class(&c) {
+                        Some((t, s)) => (t, s, false),
+                        None => (c.clone(), "no name yet".to_string(), true),
+                    },
+                },
             };
             cd = self.pack_card(el, "step", title, says, no, None);
             cd.exits.push(Self::done(cont));

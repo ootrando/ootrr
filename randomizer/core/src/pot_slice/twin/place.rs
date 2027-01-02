@@ -1,6 +1,3 @@
-//! The scene edit of a twin: a copy of the breakable under the twin's class and hash, the pickup
-//! it reveals, presence conditions on all three, and the logic group that names the new actors.
-
 use std::collections::BTreeSet as BS;
 
 use super::Kind;
@@ -31,11 +28,6 @@ pub fn presence(flag: &str, negate: bool, lazy: bool) -> Node {
 /// On the twin and its pickup: they go as soon as the item is taken.
 pub fn before(flag: &str) -> Node {
     presence(flag, true, false)
-}
-
-/// On the actor of the game: it must not appear on the spot where the item was just taken.
-pub fn after(flag: &str) -> Node {
-    presence(flag, false, true)
 }
 
 fn actors(y: &Byml) -> &[Node] {
@@ -115,8 +107,16 @@ fn list(y: &mut Byml) -> Res<&mut Vec<Node>> {
     y.root.get_mut("Actors").and_then(|a| a.as_arr_mut()).ok_or(E::Format("gold twins: the scene has no actor list"))
 }
 
-/// Adds the twin of the actor `hash`, with the content of that actor, and gives both their
-/// presence condition. Returns the twin's hash.
+pub fn strip_drop(t: &mut Node) {
+    let mut dy: Node = match t.get("Dynamic") {
+        Some(d @ Node::Map(_)) => d.clone(),
+        _ => Node::Map(Vec::new()),
+    };
+    dy.remove(crate::pots::DROP);
+    dy.set(crate::pot_slice::rocks::TABLE, Node::Str(crate::enemy_insanity::give::NO_DROP.to_string()));
+    t.set("Dynamic", dy);
+}
+
 pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u64> {
     let twin: u64 = super::twin_hash(hash);
     free(y, raw, twin, hash)?;
@@ -131,8 +131,8 @@ pub fn split(y: &mut Byml, raw: &[u8], hash: u64, k: &Kind, flag: &str) -> Res<u
             l.set("Src", Node::U64(twin));
         }
     }
+    strip_drop(&mut t);
     t.set(PRESENCE, before(flag));
-    all[at].set(PRESENCE, after(flag));
     all.push(t);
     Ok(twin)
 }
@@ -187,6 +187,8 @@ pub fn group(y: &mut Byml, hash: u64, module: &str, members: &[(String, u64)]) -
     }
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > hash)).unwrap_or(gs.len());
     gs.insert(i, n);
+    let hashes: Vec<u64> = members.iter().map(|(_, h)| *h).collect();
+    sync_load_groups(y, &hashes);
     Ok(())
 }
 
@@ -198,33 +200,43 @@ fn ref_hash(n: &Node) -> Option<u64> {
     }
 }
 
-fn insert_hash(arr: &mut Vec<Node>, h: u64) {
-    if arr.iter().any(|n| ref_hash(n) == Some(h)) {
-        return;
-    }
-    let at: usize = arr.iter().position(|n| ref_hash(n).is_some_and(|v| v > h)).unwrap_or(arr.len());
-    arr.insert(at, Node::U64(h));
+fn hashes_in(g: &Node) -> impl Iterator<Item = u64> + '_ {
+    g.as_arr().unwrap_or(&[]).iter().filter_map(ref_hash)
 }
 
-fn sync_shared(y: &mut Byml, old: &BS<u64>, add: &[u64]) {
-    if old.is_empty() || add.is_empty() {
-        return;
-    }
+fn placed(y: &Byml, hashes: &[u64]) -> BS<u64> {
+    let here: BS<u64> = actors(y).iter().filter_map(hash_of).collect();
+    hashes.iter().copied().filter(|h| here.contains(h)).collect()
+}
+
+fn join_load_groups(y: &mut Byml, want: &BS<u64>, make: bool) {
     for k in SHARED {
+        if make && y.root.get(k).is_none() {
+            y.root.set(k, Node::Arr(Vec::new()));
+        }
         let Some(lists) = y.root.get_mut(k).and_then(|a| a.as_arr_mut()) else {
             continue;
         };
-        for g in lists {
-            let Some(arr) = g.as_arr_mut() else {
-                continue;
-            };
-            if arr.iter().filter_map(ref_hash).any(|h| old.contains(&h)) {
-                for &h in add {
-                    insert_hash(arr, h);
-                }
-            }
+        let holds = |g: &Node| hashes_in(g).any(|h| want.contains(&h));
+        let first: Option<usize> = lists.iter().position(holds);
+        if first.is_none() && !make {
+            continue;
         }
+        let mut all: BS<u64> = want.clone();
+        all.extend(lists.iter().filter(|g| holds(g)).flat_map(hashes_in));
+        lists.retain(|g| !holds(g));
+        lists.insert(first.unwrap_or(lists.len()), Node::Arr(all.into_iter().map(Node::U64).collect()));
     }
+}
+
+pub(crate) fn sync_load_groups(y: &mut Byml, hashes: &[u64]) {
+    let want: BS<u64> = placed(y, hashes);
+    join_load_groups(y, &want, false);
+}
+
+pub(crate) fn merge_load_group(y: &mut Byml, hashes: &[u64]) {
+    let want: BS<u64> = placed(y, hashes);
+    join_load_groups(y, &want, want.len() >= 2);
 }
 
 /// Makes the logic group `hash`, which runs `from`, run its own copy `to` and name `members` too.
@@ -237,10 +249,11 @@ pub fn extend(y: &mut Byml, hash: u64, from: &str, to: &str, members: &[(String,
     }
     g.set("Logic", Node::Str(to.to_string()));
     let refs: &mut Vec<Node> = g.get_mut("References").and_then(|r| r.as_arr_mut()).ok_or_else(bad)?;
-    let old: BS<u64> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).collect();
+    let old: Vec<u64> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).collect();
     refs.extend(members.iter().map(|(id, h)| link(id, *h)));
-    let add: Vec<u64> = members.iter().map(|(_, h)| *h).collect();
-    sync_shared(y, &old, &add);
+    let mut want: BS<u64> = placed(y, &old);
+    want.extend(members.iter().map(|(_, h)| *h));
+    join_load_groups(y, &want, false);
     Ok(())
 }
 
@@ -252,9 +265,90 @@ pub fn ids(y: &Byml, hash: u64) -> Vec<String> {
 }
 
 #[cfg(test)]
+pub(crate) fn assert_aigroup_load_groups(y: &Byml) {
+    use std::collections::BTreeMap as BM;
+    let here: BS<u64> = actors(y).iter().filter_map(hash_of).collect();
+    for k in SHARED {
+        let Some(lists) = y.root.get(k).and_then(|a| a.as_arr()) else {
+            continue;
+        };
+        let mut seat: BM<u64, usize> = BM::new();
+        for (i, g) in lists.iter().enumerate() {
+            let hs: Vec<u64> = g.as_arr().unwrap().iter().filter_map(ref_hash).collect();
+            assert!(hs.windows(2).all(|w| w[0] < w[1]), "{k} group {i} is not strictly sorted: {hs:x?}");
+            for h in hs {
+                let old: Option<usize> = seat.insert(h, i);
+                assert_eq!(old, None, "{k}: actor {h:016x} is in two load groups, the second is {i}");
+            }
+        }
+        for g in y.root.get(GROUPS).and_then(|a| a.as_arr()).unwrap_or(&[]) {
+            let refs: &[Node] = g.get("References").and_then(|r| r.as_arr()).unwrap_or(&[]);
+            let seats: BS<Option<usize>> = refs.iter().filter_map(|r| r.get("Reference").and_then(ref_hash)).filter(|h| here.contains(h)).map(|h| seat.get(&h).copied()).collect();
+            assert!(seats.len() <= 1, "{k}: the actors of logic group {:?} {:?} are in different load groups: {seats:?}", hash_of(g), g.get("Logic"));
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::pot_slice::twin::{kind_of, twin_hash};
+
+    fn loaded(here: &[u64], lists: &[&[u64]]) -> Byml {
+        let mut y: Byml = file(here.iter().map(|h| pot("Obj_Pot_A_01", *h, vec![])).collect());
+        for k in SHARED {
+            y.root.set(k, Node::Arr(lists.iter().map(|g| Node::Arr(g.iter().map(|h| Node::U64(*h)).collect())).collect()));
+        }
+        y
+    }
+
+    fn named(hs: &[u64]) -> Vec<(String, u64)> {
+        hs.iter().map(|h| (format!("a{h}"), *h)).collect()
+    }
+
+    fn assert_lists(y: &Byml, want: &[&[u64]]) {
+        assert_aigroup_load_groups(y);
+        for k in SHARED {
+            let got: Vec<Vec<u64>> = y.root.get(k).unwrap().as_arr().unwrap().iter().map(|g| g.as_arr().unwrap().iter().filter_map(ref_hash).collect()).collect();
+            assert_eq!(got, want, "{k}");
+        }
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_new_group_pulls_its_ungrouped_actor_in() {
+        let mut y: Byml = loaded(&[1, 2, 3, 4], &[&[1, 4], &[2]]);
+        group(&mut y, 30, "M", &named(&[3, 1, 77])).unwrap();
+        assert_lists(&y, &[&[1, 3, 4], &[2]]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_new_group_joins_the_groups_it_spans() {
+        let mut y: Byml = loaded(&[1, 2, 3, 4, 5, 6], &[&[4], &[1, 6], &[2, 5]]);
+        group(&mut y, 30, "M", &named(&[1, 2, 3])).unwrap();
+        assert_lists(&y, &[&[4], &[1, 2, 3, 5, 6]]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_extend_joins_the_groups_it_spans() {
+        let mut y: Byml = loaded(&[1, 2, 3, 4, 5], &[&[1, 5], &[4], &[2]]);
+        group(&mut y, 30, "M", &named(&[1])).unwrap();
+        extend(&mut y, 30, "M", "N", &named(&[2, 3])).unwrap();
+        assert_lists(&y, &[&[1, 2, 3, 5], &[4]]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_merge_makes_a_group_only_for_two_or_more_actors() {
+        let mut y: Byml = loaded(&[1, 2, 3], &[&[3]]);
+        merge_load_group(&mut y, &[2, 1, 2, 77]);
+        assert_lists(&y, &[&[3], &[1, 2]]);
+        merge_load_group(&mut y, &[3, 2]);
+        assert_lists(&y, &[&[1, 2, 3]]);
+        let mut bare: Byml = file(vec![pot("Obj_Pot_A_01", 1, vec![]), pot("Obj_Pot_A_01", 2, vec![])]);
+        merge_load_group(&mut bare, &[1, 77]);
+        assert!(SHARED.iter().all(|k| bare.root.get(k).is_none()));
+        merge_load_group(&mut bare, &[1, 2]);
+        assert_lists(&bare, &[&[1, 2]]);
+    }
 
     fn pot(g: &str, h: u64, extra: Vec<(&str, Node)>) -> Node {
         let mut a: Node = Node::Map(vec![
@@ -312,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn the_twin_keeps_the_content_and_links_and_the_actor_of_the_game_waits_lazily() {
+    fn the_twin_keeps_the_place_and_links_and_the_actor_of_the_game_is_untouched() {
         let mut y: Byml = file(vec![pot("Obj_Plant_Grass_A_01", 5, vec![(LINKS, link_to(5, 60, "Reference"))]), pot("Obj_Pot_A_01", 1, vec![])]);
         let before_edit: Byml = y.clone();
         let k: &Kind = kind_of("Obj_Pot_A_01").unwrap();
@@ -320,19 +414,19 @@ mod tests {
         assert_eq!(t, twin_hash(1));
         let all: &[Node] = actors(&y);
         assert_eq!(all.len(), 3);
-        let mut old: Node = all[1].clone();
-        assert_eq!(old.get(PRESENCE), Some(&after("RandoBrk.x")));
-        assert_eq!(old.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(true)));
-        old.remove(PRESENCE);
-        assert_eq!(&old, &actors(&before_edit)[1], "the actor of the game only gains its presence");
+        let old: &Node = &all[1];
+        assert_eq!(old, &actors(&before_edit)[1], "the actor of the game is untouched");
         let tw: &Node = &all[2];
         assert_eq!((gyaml(tw), hash_of(tw)), ("Obj_Pot_A_01_Gold", Some(t)));
         assert_eq!(tw.get("Phive").and_then(|p| p.get("Placement")).and_then(|p| p.get("ID")), Some(&Node::U64(t)));
         assert_eq!(tw.get(PRESENCE), Some(&before("RandoBrk.x")));
         assert_eq!(tw.get(PRESENCE).unwrap().get("IsCheckLazy"), Some(&Node::Bool(false)));
-        for same in ["Dynamic", "Translate", "SRTHash"] {
+        for same in ["Translate", "SRTHash"] {
             assert_eq!(tw.get(same), old.get(same), "{same}");
         }
+        let content: &Node = tw.get("Dynamic").unwrap();
+        assert_eq!(content.get(crate::pot_slice::rocks::TABLE), Some(&Node::Str(crate::enemy_insanity::give::NO_DROP.to_string())));
+        assert_eq!(content.get(crate::pots::DROP), None);
         assert!(split(&mut y, &[], 1, k, "RandoBrk.x").is_err(), "a second twin would reuse the hash");
         let tg: u64 = split(&mut y, &[], 5, kind_of("Obj_Plant_Grass_A_01").unwrap(), "RandoBrk.y").unwrap();
         let grass: &Node = actors(&y).iter().find(|a| hash_of(a) == Some(tg)).unwrap();
@@ -340,6 +434,35 @@ mod tests {
         assert_eq!(links(&actors(&y)[0]), link_to(5, 60, "Reference").as_arr().unwrap());
         let used: Vec<u8> = twin_hash(1).to_le_bytes().to_vec();
         assert!(split(&mut before_edit.clone(), &used, 1, k, "F").is_err());
+    }
+
+    #[test]
+    fn bug_gold_twin_suppresses_vanilla_drop_so_breakable_only_reveals_its_pickup() {
+        use crate::enemy_insanity::give::NO_DROP;
+        use crate::pot_slice::rocks::TABLE;
+        use crate::pots::DROP;
+        let text = |s: &str| Node::Str(s.to_string());
+        let map = |list: Vec<(&str, Node)>| Node::Map(list.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        let silent: Node = map(vec![(TABLE, text(NO_DROP))]);
+        let cases: Vec<(&str, Option<Node>, Node)> = vec![
+            ("Obj_Pot_A_01", Some(map(vec![(ROOM, Node::I32(3)), (DROP, text("Obj_Rupee_Green"))])), map(vec![(ROOM, Node::I32(3)), (TABLE, text(NO_DROP))])),
+            ("Obj_Plant_Grass_A_01", None, silent.clone()),
+            ("Obj_BrokenBox_A_01", Some(map(vec![(TABLE, text("DropTable_Obj_Bomb"))])), silent.clone()),
+            ("Obj_LiftRock_A_01", Some(map(vec![(TABLE, text("DropTable_Obj_Bomb"))])), silent.clone()),
+            ("Obj_Kokiri_Beehive_A_01", None, silent),
+        ];
+        for (class, had, want) in cases {
+            let mut a: Node = pot(class, 1, vec![]);
+            a.remove("Dynamic");
+            if let Some(d) = &had {
+                a.set("Dynamic", d.clone());
+            }
+            let mut y: Byml = file(vec![a]);
+            split(&mut y, &[], 1, kind_of(class).unwrap(), "RandoBrk.x").unwrap();
+            let all: &[Node] = actors(&y);
+            assert_eq!(all[1].get("Dynamic"), Some(&want), "the gold {class} drops nothing of its own");
+            assert_eq!(all[0].get("Dynamic"), had.as_ref(), "the {class} of the game keeps its drop");
+        }
     }
 
     #[test]
@@ -463,7 +586,7 @@ mod tests {
         for k in SHARED {
             let lists: &[Node] = y.root.get(k).unwrap().as_arr().unwrap();
             let got: Vec<u64> = lists[0].as_arr().unwrap().iter().filter_map(ref_hash).collect();
-            assert_eq!(got, vec![5, 20, 30, 50], "{k}");
+            assert_eq!(got, vec![5, 10, 20, 30, 50], "{k}");
             let untouched: Vec<u64> = lists[1].as_arr().unwrap().iter().filter_map(ref_hash).collect();
             assert_eq!(untouched, vec![99], "{k}");
         }

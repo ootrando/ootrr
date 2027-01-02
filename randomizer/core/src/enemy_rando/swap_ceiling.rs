@@ -31,7 +31,6 @@ pub const FIRST: &str = "IsNotPlayFirstPerformance";
 pub const SIZE: [f32; 3] = [3.201_176, 2.478_366_6, 10.289_129];
 pub const MARGIN: f32 = 10.0;
 pub const DROP: f32 = 3.12;
-pub const LISTS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
 pub const DYNAMIC: &str = "_Dynamic.bcett";
 pub const STATIC: &str = "_Static.bcett";
 
@@ -65,10 +64,6 @@ fn lst<'a>(y: &'a mut Byml, k: &str) -> Res<&'a mut Vec<N>> {
     y.root.get_mut(k).and_then(|a| a.as_arr_mut()).ok_or_else(|| E::Msg(format!("enemy randomizer: the map has no {k} list, the game files differ")))
 }
 
-fn pair(a: u64, b: u64) -> N {
-    N::Arr(vec![N::U64(a.min(b)), N::U64(a.max(b))])
-}
-
 pub fn add(y: &mut Byml, raws: &[&[u8]], taken: &mut Vec<u64>, map: &str, w: &N, floor: Option<f32>) -> Res<Names> {
     let h: u64 = hash_of(w).ok_or(E::Format("enemy randomizer: a Wallmaster has no hash"))?;
     let n: Names = names(map, h);
@@ -98,11 +93,7 @@ pub fn add(y: &mut Byml, raws: &[&[u8]], taken: &mut Vec<u64>, map: &str, w: &N,
     let gs: &mut Vec<N> = lst(y, "AiGroups")?;
     let i: usize = gs.iter().position(|x| hash_of(x).is_some_and(|v| v > group)).unwrap_or(gs.len());
     gs.insert(i, g);
-    for k in LISTS {
-        if y.root.get(k).is_some() {
-            lst(y, k)?.push(pair(h, area));
-        }
-    }
+    crate::pot_slice::twin::place::merge_load_group(y, &[h, area]);
     Ok(n)
 }
 
@@ -300,9 +291,19 @@ mod tests {
     use crate::enemy_rando::swap_mix::Mix;
     use crate::enemy_rando::swap_plando::{parse, Entry};
     use crate::enemy_rando::{data as ed, plan, write as ew};
+    use crate::pot_slice::twin::place::assert_aigroup_load_groups;
     use std::collections::{BTreeMap as Tree, HashMap as Map};
 
     const VANILLA: &str = "Logic/BottomOfTheWell_Level_Room_01_Prefab_5bbb.logic.module.ainb";
+    const LISTS: [&str; 2] = ["FarDeleteGroups", "SimultaneousGroups"];
+
+    fn pair(a: u64, b: u64) -> N {
+        N::Arr(vec![N::U64(a.min(b)), N::U64(a.max(b))])
+    }
+
+    fn joined(l: &N, a: u64, b: u64) -> bool {
+        l.as_arr().unwrap_or(&[]).iter().filter_map(|g| g.as_arr()).any(|g| [a, b].iter().all(|h| g.iter().any(|x| num(x) == Some(*h))))
+    }
 
     fn dump() -> Option<std::path::PathBuf> {
         let p: std::path::PathBuf = std::env::var_os("OOTRR_ROMFS").map(std::path::PathBuf::from)?;
@@ -382,6 +383,22 @@ mod tests {
         let a2: &N = acts(&z).iter().find(|a| gyaml(a) == "Area").unwrap();
         assert_eq!(vec3(a2, "Translate"), Some(bare));
         assert_eq!(bare, [10.0, 103.0 - DROP, -4.0]);
+    }
+
+    #[test]
+    fn bug_aigroup_load_groups_wallmaster_drop_area_merges_existing_load_group() {
+        let mut y: Byml = map();
+        for k in LISTS {
+            y.root.set(k, N::Arr(vec![pair(7, 9)]));
+        }
+        add(&mut y, &[], &mut Vec::new(), "Test", &wallmaster(9), None).unwrap();
+        assert_aigroup_load_groups(&y);
+        let area: u64 = acts(&y).iter().find(|a| gyaml(a) == "Area").and_then(hash_of).unwrap();
+        for k in LISTS {
+            let l: &N = y.root.get(k).unwrap();
+            assert_eq!(l.as_arr().unwrap().len(), 1, "{k}");
+            assert!(joined(l, 7, 9) && joined(l, 9, area), "{k}");
+        }
     }
 
     #[test]
@@ -532,11 +549,9 @@ mod tests {
             if !inside || (floor - c[1]).abs() > 0.001 {
                 bad.push(format!("{h:x}: the point under it {:?} is not inside the Area at {c:?} sized {s:?}", [p[0], floor, p[2]]));
             }
-            let sets: Vec<&N> = ["FarDeleteGroups", "SimultaneousGroups"].iter().filter_map(|k| y.root.get(k)).collect();
             let ah: u64 = hash_of(area).unwrap_or(0);
-            let want: N = pair(h, ah);
-            if sets.iter().any(|l| !l.as_arr().is_some_and(|l| l.contains(&want))) {
-                bad.push(format!("{h:x}: the pair with its Area is missing from a group list"));
+            if LISTS.iter().any(|k| !y.root.get(k).is_some_and(|l| joined(l, h, ah))) {
+                bad.push(format!("{h:x}: no load group of a group list holds it with its Area"));
             }
         }
         (seen, bad)
@@ -620,6 +635,7 @@ mod tests {
             }
         }
         for (p, y) in &statics {
+            assert_aigroup_load_groups(y);
             let map: String = p.rsplit('/').next().and_then(|n| n.strip_suffix(EXT)).and_then(|n| n.strip_suffix("_Static")).unwrap_or("").to_string();
             let g: Option<Ground> = ground::load(rf, &map).unwrap();
             let (n, b): (usize, Vec<String>) = problems(rf, y, Some(&built), &hashes, g.as_ref());

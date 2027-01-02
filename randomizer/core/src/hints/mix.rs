@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap as BM, BTreeSet as BS};
 
-use super::{area_in, candidates, item_text, sentence, Hint, LABEL, MINOR, SKIP};
+use super::{area_in, at_altar, candidates, sentence, tiers, Hint, LABEL, MINOR, SKIP};
 use crate::error::Res;
 use crate::rng::Rng;
 use crate::settings::seed::SeedFile;
@@ -209,6 +209,7 @@ pub fn sort_areas(d: &Data, seed: &SeedFile, w: &World, place: &Placement, requi
 pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
+    let child: bool = tiers::child_wallet(seed);
     for (loc, item) in &seed.placements {
         if seed.cold.contains_key(loc) || crate::enemy_insanity::check::is_check(loc) {
             continue;
@@ -222,7 +223,7 @@ pub fn junk(d: &Data, seed: &SeedFile) -> Vec<Hint> {
         let Some(place) = area_in(d, seed, loc) else {
             continue;
         };
-        let h: Hint = Hint { item: item_text(item), place };
+        let h: Hint = Hint::own(item, place, child);
         if seen.insert((h.item.clone(), h.place.clone())) {
             out.push(h);
         }
@@ -355,7 +356,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
-            let h: Hint = Hint { item: item_text(item), place };
+            let h: Hint = Hint::own(item, place, false);
             if req.contains(loc) {
                 need.push(h);
             } else {
@@ -365,7 +366,7 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
     }
     for (item, place) in crate::slice::data::away().items {
         if crate::enemy_souls::is_item(&item) && seen.insert((item.clone(), place.clone())) {
-            rest.push(Hint { item: item_text(&item), place });
+            rest.push(Hint::away(&item, place));
         }
     }
     Ok((need, rest))
@@ -374,8 +375,9 @@ fn soul_candidates(d: &Data, seed: &SeedFile) -> Res<(Vec<Hint>, Vec<Hint>)> {
 fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
     let mut seen: BS<(String, String)> = BS::new();
     let mut out: Vec<Hint> = Vec::new();
+    let child: bool = tiers::child_wallet(seed);
     let told = |item: &str| {
-        !crate::enemy_souls::is_item(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
+        !crate::enemy_souls::is_item(item) && !at_altar(item) && d.item(item).is_some_and(|i| i.adv && !SKIP.contains(&i.kind.as_str()) && !MINOR.contains(&item))
     };
     for (loc, item) in &seed.placements {
         if !told(item) {
@@ -385,12 +387,12 @@ fn regular_candidates(d: &Data, seed: &SeedFile) -> Vec<Hint> {
             continue;
         };
         if seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(item), place });
+            out.push(Hint::own(item, place, child));
         }
     }
     for (item, place) in crate::slice::data::away().items {
         if told(&item) && seen.insert((item.clone(), place.clone())) {
-            out.push(Hint { item: item_text(&item), place });
+            out.push(Hint::away(&item, place));
         }
     }
     out
@@ -424,37 +426,16 @@ pub fn stone_area(label: &str) -> &str {
 /// One hint per label, moved so two copies of a hint never stand in the same area. The order only
 /// depends on the labels and the hints, so every language gets the same stones.
 pub fn spread(labels: &[String], hints: &[Said]) -> Vec<Said> {
-    if hints.is_empty() {
-        return Vec::new();
-    }
-    let mut hs: Vec<Said> = hints.iter().cycle().take(labels.len()).cloned().collect();
-    let n: usize = hs.len();
-    let clash = |hs: &[Said], i: usize| (0..n).any(|k| k != i && hs[k] == hs[i] && stone_area(&labels[k]) == stone_area(&labels[i]));
-    for i in 0..n {
-        if !clash(&hs, i) {
-            continue;
-        }
-        for j in 0..n {
-            if hs[j] == hs[i] {
-                continue;
-            }
-            hs.swap(i, j);
-            if !clash(&hs, i) && !clash(&hs, j) {
-                break;
-            }
-            hs.swap(i, j);
-        }
-    }
-    hs
+    super::prereq::assign(labels, hints, &super::prereq::Blocks::default())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hints::{area_of, markup};
+    use crate::hints::{area_of, item_text, markup, markup_of};
 
     fn hint(item: &str, place: &str) -> Hint {
-        Hint { item: item.to_string(), place: place.to_string() }
+        Hint { item: item.to_string(), place: place.to_string(), family: None }
     }
 
     fn most(v: &[Said]) -> usize {
@@ -913,31 +894,29 @@ mod tests {
     }
 
     #[test]
-    fn bug_setting_checks_in_boss_rooms_name_the_doors_dungeon() {
+    fn feat_boss_shuffle_hints_stay_the_same_without_grotto_shuffle() {
         use crate::boss_shuffle::{Boss, Pairing, BOSSES};
         let d: Data = Data::load().unwrap();
         let mut over: Vec<(&str, &str)> = crate::spots::FULL.to_vec();
         over.push((crate::scrubs_b::logic::KEY, crate::scrubs_b::logic::ON));
         let w: World = crate::slice::logic::world_with(&d, &over).unwrap();
         let few: World = crate::slice::logic::world(&d).unwrap();
-        let off: SeedFile = SeedFile::new("boss holes", &crate::settings::Settings::default(), &d.scan.game, BM::new()).unwrap();
-        let mut seed: SeedFile = off.clone();
+        let mut seed: SeedFile = SeedFile::new("boss holes", &crate::settings::Settings::default(), &d.scan.game, BM::new()).unwrap();
         let p: Pairing = Pairing { to: ROTATED };
         seed.entrances = p.to_map();
-        let (mut moved, mut added): (usize, usize) = (0, 0);
+        let (mut moved, mut kept): (usize, usize) = (0, 0);
         for l in &w.locs {
             let boss: Option<&Boss> = BOSSES.iter().position(|b| b.room == w.regions[l.region].name).map(|b| &BOSSES[p.from(b)]);
             let old: Option<String> = area_of(&d, &l.name);
             let want: Option<String> = match boss {
-                Some(b) => crate::hints::area::of_text(b.dungeon).map(str::to_string),
-                None => old.clone(),
+                Some(b) if few.loc(&l.name).is_some() => crate::hints::area::of_text(b.dungeon).map(str::to_string),
+                _ => old.clone(),
             };
             moved += usize::from(want != old);
-            added += usize::from(boss.is_some() && few.loc(&l.name).is_none());
+            kept += usize::from(boss.is_some() && few.loc(&l.name).is_none());
             assert_eq!(area_in(&d, &seed, &l.name), want, "{}", l.name);
-            assert_eq!(area_in(&d, &off, &l.name), old, "off: {}", l.name);
         }
-        assert!(moved >= BOSSES.len() + 12 && added >= 12, "{moved} moved, {added} added");
+        assert!(moved >= BOSSES.len() && kept >= 12, "{moved} moved, {kept} kept");
     }
 
     #[test]
@@ -1085,9 +1064,54 @@ mod tests {
         assert_eq!(v.len(), 40);
         assert!(most(&v) <= COPIES);
         for s in &v {
-            assert!(markup(&s.text()).is_ok(), "{}", s.text());
+            assert!(markup_of(s).is_ok(), "{}", s.text());
         }
         let shown: Vec<String> = v.iter().map(Said::text).collect();
         eprintln!("{}", shown.join("\n"));
+    }
+
+    #[test]
+    fn no_stone_names_a_medallion_and_spiritual_stones_are_still_named() {
+        const STONES: [&str; 3] = ["Kokiri Emerald", "Goron Ruby", "Zora Sapphire"];
+        let d: Data = Data::load().unwrap();
+        let medals: Vec<&str> = crate::npc_hints::MEDALLIONS.iter().map(|m| m.0).collect();
+        let put: BM<String, String> = medals.iter().chain(STONES.iter()).enumerate().map(|(i, x)| (format!("HF Spot {}", i + 1), x.to_string())).collect();
+        let mut seed: SeedFile = SeedFile::new("medallions", &crate::settings::Settings::default(), &d.scan.game, put).unwrap();
+        let want: BS<String> = STONES.iter().map(|x| item_text(x)).collect();
+        for v in [candidates(&d, &seed), regular_candidates(&d, &seed)] {
+            assert_eq!(v.into_iter().map(|h| h.item).collect::<BS<String>>(), want);
+        }
+        let mut named: BS<String> = BS::new();
+        for n in 0..20 {
+            seed.seed = format!("medallions-{n}");
+            for s in pick(&d, &seed, 40).unwrap() {
+                assert!(!s.text().contains("Medallion"), "{}", s.text());
+                if let Said::Item(h) = s {
+                    named.insert(h.item);
+                }
+            }
+        }
+        assert!(want.is_subset(&named), "{named:?}");
+    }
+
+    #[test]
+    fn an_area_that_holds_a_medallion_is_not_foolish() {
+        let d: Data = Data::load().unwrap();
+        let base: SeedFile = seed_of(&d, &[("shuffle_chests", "all")], "fortress");
+        let (w, place): (World, Placement) = crate::slice::starts::rebuild(&d, &base).unwrap();
+        let fortress: Vec<String> = base.placements.keys().filter(|l| area_of(&d, l).as_deref() == Some("the Gerudo Fortress")).cloned().collect();
+        assert!(fortress.len() >= FOOL_SPOTS);
+        let foolish = |item: &str| -> bool {
+            let mut s: SeedFile = base.clone();
+            for l in &fortress {
+                s.placements.insert(l.clone(), "Rupee (1)".to_string());
+            }
+            s.placements.insert(fortress[0].clone(), item.to_string());
+            sort_areas(&d, &s, &w, &place, &BS::new(), &BS::new()).fool.iter().any(|a| a == "the Gerudo Fortress")
+        };
+        assert!(foolish("Rupee (1)"));
+        for (m, _) in crate::npc_hints::MEDALLIONS {
+            assert!(!foolish(m), "{m}");
+        }
     }
 }

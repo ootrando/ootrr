@@ -1,0 +1,24 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_GohmaLaser",
+  "base": "Enemy_DungeonBoss_Gohma",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "shooter",
+      "card": "attach_shooter_projectile",
+      "values": {
+        "donor_actor": "Enemy_Beamos",
+        "donor_projectile": "BeamosBeam",
+        "projectile_name": "BeamosBeam_C_Gohma",
+        "range": 50.0,
+        "radius_scale": 1.0,
+        "power_rate": 1.0,
+        "damage": 8
+      }
+    },
+    { "op": "behavior", "id": "claw", "card": "gohma_claw_windup", "values": { "windup": 45.0 } },
+    { "op": "behavior", "id": "eye", "card": "gohma_eye_beam", "values": { "charge": 24.0, "burst": 72.0 } },
+    { "op": "behavior", "id": "ceiling", "card": "gohma_ceiling_wait", "values": { "wait": 360.0 } }
+  ]
+}

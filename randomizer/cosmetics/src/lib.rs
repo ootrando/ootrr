@@ -25,6 +25,7 @@ pub mod sfx;
 pub mod silence;
 pub mod slink;
 pub mod title_logo;
+pub mod world_map_fog;
 
 #[cfg(test)]
 #[global_allocator]

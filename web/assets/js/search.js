@@ -16,14 +16,19 @@ const ALIASES = {
   shuffle_enemy_souls: "soul souls soulsanity enemy enemies kill kinds navi",
   enemy_souls_mode: "soul souls soulsanity enemy enemies region regional area group",
   starting_enemy_souls: "soul souls soulsanity enemy enemies start starting count random",
+  enemy_health_bars: "hp hearts life navi z-target health sight bar item shuffle junk key start",
   shuffle_gold_skulltula_souls: "soul souls soulsanity gs gold skulltula skulltulas tokens spiders one",
   skip_cutscenes: "cutscene",
   skip_intro: "cutscene",
   skip_story_scenes: "cutscene",
   faster_chests: "fast chest animation",
   faster_blocks: "push pull slide block puzzle",
+  kaepora_hint: "owl kaepora gaebora next item progression hint",
+  owl_warps: "owl kaepora ride warp travel flight circuit kakariko zora fountain hylia market death mountain",
   enemy_randomizer: "enemy rando randomizer mix shuffle swap even very easy easy hard very hard easier harder nightmare kinds",
   enemy_groups: "enemy kinds souls filter categories pool list exclude include",
+  extra_darkness: "dark darkness very dark night storm thunderstorm lighting fog",
+  enemy_enhancements: "feint fake delay hold enhance behavior hyper moveset friendly fire",
 };
 
 function hay(label, tip, choices, extra) {

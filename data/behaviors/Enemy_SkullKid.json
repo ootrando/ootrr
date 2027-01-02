@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "enemy": "Enemy_SkullKid",
+  "base": "Enemy_SkullKid",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "split_volley",
+      "card": "attack_chain",
+      "values": { "move": "Skull Kid: split volley", "gap": 6, "recovery": 36 }
+    },
+    {
+      "op": "behavior",
+      "id": "vault_triple",
+      "card": "attack_chain",
+      "values": { "move": "Skull Kid: vault before triple shot", "gap": 6, "recovery": 36 }
+    }
+  ]
+}

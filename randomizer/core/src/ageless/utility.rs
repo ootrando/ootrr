@@ -1,19 +1,29 @@
-use crate::ainb::build::{Spec, QUERY};
-use crate::ainb::{audit, Ainb};
+use std::path::Path as P;
+
+use crate::ainb::build::{Spec, LINKED, QUERY};
+use crate::ainb::{audit, Ainb, Input};
 use crate::error::{Error as E, Res};
+use crate::romfs::Romfs;
+use crate::staging::{edit_staged, Out};
 
 pub const SP_NONE_PATH: &str = "AI/Player.sp.scheduler.none.module.ainb";
+pub const SILVER_BLOCK_LOGIC: &str = "Logic/Gimmick_Push_Move_92_43d0.logic.module.ainb";
 
 const GET_BOOL: &str = "QueryGetNonStructGameDataBool";
 const CHILDHOOD: &str = "Sequence_IsChildhood";
 const SHOOT_STATE: &str = "QueryShooterIsShootableState";
 const SP_NONE_SEL: &str = "SelectorPlayerSpSchedulerNone";
 const BOOM_TAG: &str = "OOTRRAdultBoomCatch";
+const MOVABLE_BOX: &str = "ActorLogicMovableBox";
+const FORCE_ON_STATE: &str = "ForceOnState";
+const GAME_DATA: &str = "GameData";
+const BOOL_MULTI: &str = "BoolMulti";
 
 const S32: usize = 0;
 const BOOL: usize = 1;
 const STR: usize = 3;
 const BOOL_SELECTOR: u16 = 7;
+const MODULE_BOOL_IN: u16 = 104;
 
 const STATE_STATIONARY: i32 = 3;
 
@@ -99,10 +109,46 @@ pub fn patch_sp_none_for_boomerang(raw: &[u8]) -> Res<Vec<u8>> {
     a.write()
 }
 
+pub fn patch_silver_block_logic(raw: &[u8]) -> Res<Vec<u8>> {
+    let mut a: Ainb = Ainb::parse(raw)?;
+    let box_el: usize = match a.find_els(MOVABLE_BOX).as_slice() {
+        [i] => *i,
+        _ => return Err(E::Format("ageless strength: silver block logic lacks ActorLogicMovableBox")),
+    };
+    let gd_els: Vec<usize> = (0..a.els.len())
+        .filter(|&i| {
+            a.el_type(i) == MODULE_BOOL_IN
+                && a.prop_str(i, "Name") == Some(GAME_DATA)
+                && a.out_word(i, BOOL, 0).and_then(|w| a.pool.get(w & !LINKED)) == Some(BOOL_MULTI)
+        })
+        .collect();
+    let gd_el: usize = match gd_els.as_slice() {
+        [i] => *i,
+        _ => return Err(E::Format("ageless strength: silver block logic lacks GameData BoolMulti input")),
+    };
+    let g: usize = a.find_in(box_el, BOOL, FORCE_ON_STATE).ok_or(E::Format("ageless strength: silver block lacks ForceOnState"))?;
+    let cur: Input = a.input(BOOL, g).ok_or(E::Format("ageless strength: ForceOnState out of range"))?;
+    if cur.src == gd_el as i16 {
+        return Err(E::Format("ageless strength: silver block ForceOnState already bypasses age check"));
+    }
+    a.feed(box_el, BOOL, FORCE_ON_STATE, gd_el, BOOL_MULTI)?;
+    let bad: Vec<String> = audit(&a);
+    if !bad.is_empty() {
+        return Err(E::Msg(format!("ageless strength: silver block logic audit: {}", bad.join(", "))));
+    }
+    a.write()
+}
+
+pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &super::Opts) -> Res<()> {
+    if o.strength {
+        edit_staged(rf, late, work, SILVER_BLOCK_LOGIC, false, patch_silver_block_logic)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::Path as P;
 
     #[test]
     fn boomerang_sp_none_audits_and_round_trips() {
@@ -117,5 +163,33 @@ mod tests {
         assert!(audit(&sa).is_empty(), "{:?}", audit(&sa));
         assert_eq!(sa.write().unwrap(), sp_out);
         assert!(patch_sp_none_for_boomerang(&sp_out).is_err());
+    }
+
+    #[test]
+    fn silver_block_logic_audits_rewires_and_round_trips() {
+        let Some(root_dir) = ootrr_game::test_romfs::env_os() else {
+            return;
+        };
+        let rf: Romfs = Romfs::open(P::new(&root_dir)).unwrap();
+        let raw: Vec<u8> = rf.read(SILVER_BLOCK_LOGIC).unwrap();
+        let before: Ainb = Ainb::parse(&raw).unwrap();
+        let box_el: usize = before.find_els(MOVABLE_BOX)[0];
+        let g_before: usize = before.find_in(box_el, BOOL, FORCE_ON_STATE).unwrap();
+        let in_before: Input = before.input(BOOL, g_before).unwrap();
+        assert_eq!(before.el_name(in_before.src as usize), "OperateAND");
+
+        let out: Vec<u8> = patch_silver_block_logic(&raw).unwrap();
+        let after: Ainb = Ainb::parse(&out).unwrap();
+        assert!(audit(&after).is_empty(), "{:?}", audit(&after));
+        assert_eq!(after.write().unwrap(), out);
+
+        let g_after: usize = after.find_in(box_el, BOOL, FORCE_ON_STATE).unwrap();
+        let in_after: Input = after.input(BOOL, g_after).unwrap();
+        assert_eq!(after.el_type(in_after.src as usize), MODULE_BOOL_IN);
+        assert_eq!(after.prop_str(in_after.src as usize, "Name"), Some(GAME_DATA));
+        assert_eq!(in_after.plug, 0);
+        assert!(after.params[box_el].group(0).iter().any(|p| p.a == in_after.src as u32 && after.s(p.b) == FORCE_ON_STATE));
+        assert!(!after.params[box_el].group(0).iter().any(|p| p.a == in_before.src as u32 && after.s(p.b) == FORCE_ON_STATE));
+        assert!(patch_silver_block_logic(&out).is_err());
     }
 }

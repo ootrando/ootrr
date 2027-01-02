@@ -1,0 +1,23 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_BombchuGibdo",
+  "base": "Enemy_Gibdo",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "retarget_model",
+      "card": "retarget_npc_model",
+      "values": {
+        "donor_project": "Npc_Hylia_WN_008",
+        "donor_fmdb": "Npc_Hylia_WN_008",
+        "model_base": "Enemy_Gibdo",
+        "anim_base": "Enemy_ReDead",
+        "retarget_proj": "Enemy_ReDead_Animation",
+        "physics_base": "Enemy_ReDead",
+        "ridable_base": "Enemy_ReDead",
+        "ridable_old_bone": "PlayerRide",
+        "ridable_new_bone": "Root"
+      }
+    }
+  ]
+}

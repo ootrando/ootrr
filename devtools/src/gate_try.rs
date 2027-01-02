@@ -332,7 +332,7 @@ fn build_gate_mod(req: &ReqSpec, map: &str, load_dir: &P) -> Result<(PB, usize),
             staging::grow_out(&mut rf, t, x).map_err(|e| format!("size {}: {e}", x.path))?;
         }
     }
-    ce::write_placed(&mut rf, &pk, &mut rst, &custom, false).map_err(|e| format!("write custom enemies: {e}"))?;
+    ce::write_placed(&mut rf, &pk, &mut rst, &custom, &ootrr_core::difficulty::Opts::default()).map_err(|e| format!("write custom enemies: {e}"))?;
     if let Some(t) = rst {
         let z: Vec<u8> = t.to_zs().map_err(|e| format!("encode size table: {e}"))?;
         pk.write_romfs(rsizetable::TABLE_PATH, &z).map_err(|e| format!("write size table: {e}"))?;

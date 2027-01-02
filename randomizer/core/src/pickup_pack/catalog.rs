@@ -112,6 +112,11 @@ pub fn load() -> Res<Vec<Entry>> {
     parse(JSON)
 }
 
+pub fn thousandths(v: &str) -> Res<u32> {
+    let k: Option<f32> = v.parse().ok().filter(|x: &f32| x.is_finite() && *x > 0.0);
+    k.map(|x| (x * 1000.0).round() as u32).filter(|n| *n != 0).ok_or_else(|| E::Msg(format!("{v} is not a model scale")))
+}
+
 pub fn spec(item: &str, a: &[String]) -> Res<(Spec, Layers)> {
     let mut s: Spec = Spec { item: item.to_string(), name: default_name(item), style: Style::Touch, heap: None };
     let mut l: Layers = Layers::default();
@@ -152,6 +157,10 @@ pub fn spec(item: &str, a: &[String]) -> Res<(Spec, Layers)> {
             }
             ("--heap", Some(v)) => {
                 s.heap = Some(v.parse().map_err(|_| E::Msg(format!("pickup pack catalog: {v} is not a heap size")))?);
+                2
+            }
+            ("--scale", Some(v)) => {
+                l.scale = thousandths(v)?;
                 2
             }
             (x, _) => return Err(E::Msg(format!("pickup pack catalog: {x} is not a pack option or lacks its value"))),
@@ -243,13 +252,49 @@ mod tests {
         assert!(l.plain());
         let (s, l): (Spec, Layers) = spec("Item_Bottle_Letter", &strs(&["--name", "Obj_Bottle_LetterLand", "--tag", "LetterBottle", "--tag", "LetterBottle"])).unwrap();
         assert_eq!(s.name, "Obj_Bottle_LetterLand");
-        assert_eq!(l, Layers { tags: strs(&["LetterBottle"]), ammo: false, magic: false, model: None, spin: false, lift: 0, own: false, pose: None });
+        assert_eq!(l, Layers { tags: strs(&["LetterBottle"]), ammo: false, magic: false, model: None, spin: false, lift: 0, own: false, pose: None, scale: 0 });
         let (s, l): (Spec, Layers) = spec("Item_Range_Bow", &strs(&["--ammo", "--magic", "--press"])).unwrap();
         assert_eq!(s.style, Style::Press);
         assert!(l.ammo && l.magic);
         assert!(spec("Item_Hookshot", &strs(&["--place", "7"])).is_err());
         assert!(spec("Item_Hookshot", &strs(&["--heap"])).is_err());
         assert!(spec("Item_Hookshot", &strs(&["--heap", "big"])).is_err());
+    }
+
+    #[test]
+    fn a_scale_is_read_in_thousandths_and_a_size_that_shows_nothing_is_refused() {
+        for (v, want) in [("0.4", 400), ("1.667", 1667), ("0.714", 714), ("2", 2000)] {
+            let (_, l): (Spec, Layers) = spec("Item_Hammer", &strs(&["--scale", v])).unwrap();
+            assert_eq!(l, Layers { scale: want, ..Layers::default() }, "{v}");
+        }
+        for v in ["0", "-0.5", "0.0004", "NaN", "inf", "big"] {
+            assert!(spec("Item_Hammer", &strs(&["--scale", v])).is_err(), "{v}");
+        }
+        assert!(spec("Item_Hammer", &strs(&["--scale"])).is_err());
+    }
+
+    #[test]
+    fn every_build_of_a_scaled_item_carries_its_scale() {
+        let mut want: Vec<(&str, u32)> = vec![
+            ("Item_Bottle_Letter", 400),
+            ("Item_Medal_Light", 1667),
+            ("Item_Sword_Biggoron", 500),
+            ("Item_Sword_Giant", 500),
+            ("Item_Hammer", 550),
+            ("Item_Range_Bow", 800),
+            ("Item_AgonyStone", 1750),
+            ("Item_GlassTruth", 1400),
+        ];
+        want.extend(["Item_Mask_Skull", "Item_Mask_Spooky", "Item_Mask_Keaton", "Item_Mask_Bunny", "Item_Mask_Truth", "Item_Mask_Goron", "Item_Mask_Zora", "Item_Mask_Gerudo"].map(|m| (m, 714)));
+        let mut seen: usize = 0;
+        for e in load().unwrap() {
+            let k: u32 = want.iter().find(|w| w.0 == e.item).map_or(0, |w| w.1);
+            seen += usize::from(k != 0);
+            for (a, _) in e.builds() {
+                assert_eq!(spec(&e.item, a).unwrap().1.scale, k, "{} {a:?}", e.item);
+            }
+        }
+        assert_eq!(seen, want.len());
     }
 
     #[test]

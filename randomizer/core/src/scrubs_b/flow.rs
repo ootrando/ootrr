@@ -13,6 +13,13 @@ const HEART: &str = "Enemy_Scrub_Business_Heart_02";
 const HOLDER: &str = "GameDataActor";
 const ASK: &str = "EventQueryIsGameDataBool";
 const SET: &str = "EventTriggerSetGameDataBool";
+const SET_STR: &str = "EventTriggerSetGameDataString64";
+const OPEN_MENU: u16 = 25;
+const MENU_HOOKS: [(usize, &str); 2] = [(103, "Event192"), (190, "Event334")];
+const ARROW_FALLBACKS: [((usize, &str), u16); 2] = [((341, "Event597"), 100), ((344, "Event600"), 343)];
+const UNOPENED: [&str; 3] = ["Enemy_Scrub_Business_Unopened01", "Enemy_Scrub_Business_Unopened02", "Enemy_Scrub_Business_Unopened03"];
+const FALLBACK_SLOT: &str = "Scrub_Business_TempItemName_00";
+const FALLBACK_ITEM: &str = "Obj_Heart";
 /// The flag the one time sale clears when it starts and sets once the player has bought.
 pub(crate) const BOUGHT: &str = "ScrubBusiness_BuySuccess";
 const ARGS: [(&str, &str); 3] = [("ActorName", "SaleActor"), ("Price", "SalePrice"), ("SellerMessageId", "SaleMsg")];
@@ -183,6 +190,47 @@ pub fn edit(f: &mut Flow, sales: &[Sale]) -> Res<()> {
     base(f)?;
     for s in sales {
         add(f, s)?;
+    }
+    Ok(())
+}
+
+pub fn guard_empty(f: &mut Flow) -> Res<()> {
+    for (idx, name) in MENU_HOOKS {
+        let e: &Event = f.events.get(idx).ok_or_else(|| E::Msg(format!("event index {idx} is out of range")))?;
+        if e.name != name || !matches!(e.kind, Kind::Sub { next, .. } if next == OPEN_MENU) {
+            return Err(E::Msg(format!("event {idx} is not {name} jumping to {OPEN_MENU}, the game files differ")));
+        }
+    }
+    for ((idx, name), clear) in ARROW_FALLBACKS {
+        let e: &Event = f.events.get(idx).ok_or_else(|| E::Msg(format!("event index {idx} is out of range")))?;
+        if e.name != name || !matches!(e.kind, Kind::Action { next, .. } if next == NONE) || usize::from(clear) >= f.events.len() {
+            return Err(E::Msg(format!("event {idx} is not {name} ending cleanly, the game files differ")));
+        }
+    }
+    let (qa, qi): (u16, u16) = find(f, true, ASK)?;
+    let (sa, si): (u16, u16) = find(f, false, SET)?;
+    let (ssa, ssi): (u16, u16) = find(f, false, SET_STR)?;
+    let (wa, wi): (u16, u16) = crate::start_state::slot(f, "EventSystemActor", "EventWait")?;
+    let mut cp: Cont = flag(UNOPENED[0]);
+    cp.items.insert(1, ("Value".to_string(), Val::Bool(0)));
+    let clear: u16 = push(f, Kind::Action { next: OPEN_MENU, actor: sa, act: si, params: Some(cp) })?;
+    let mut hp: Cont = flag(FALLBACK_SLOT);
+    hp.items.insert(1, ("Value".to_string(), Val::Str(FALLBACK_ITEM.to_string())));
+    let heart: u16 = push(f, Kind::Action { next: clear, actor: ssa, act: ssi, params: Some(hp) })?;
+    let c3: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: heart }, Case { val: 1, ev: OPEN_MENU }], params: Some(flag(UNOPENED[2])) })?;
+    let c2: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: c3 }, Case { val: 1, ev: OPEN_MENU }], params: Some(flag(UNOPENED[1])) })?;
+    let c1: u16 = push(f, Kind::Switch { actor: qa, query: qi, cases: vec![Case { val: 0, ev: c2 }, Case { val: 1, ev: OPEN_MENU }], params: Some(flag(UNOPENED[0])) })?;
+    let wp: Cont = Cont { items: vec![("Frames".to_string(), Val::Int(1)), ("IsWaitEnd".to_string(), Val::Bool(1))] };
+    let wait: u16 = push(f, Kind::Action { next: c1, actor: wa, act: wi, params: Some(wp) })?;
+    for (idx, _) in MENU_HOOKS {
+        if let Kind::Sub { next, .. } = &mut f.events[idx].kind {
+            *next = wait;
+        }
+    }
+    for ((idx, _), cl) in ARROW_FALLBACKS {
+        if let Kind::Action { next, .. } = &mut f.events[idx].kind {
+            *next = cl;
+        }
     }
     Ok(())
 }

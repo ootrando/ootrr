@@ -1,0 +1,144 @@
+{
+  "format": 2,
+  "enemy": "Enemy_IronKnuckle_Black",
+  "base": "Enemy_IronKnuckle_Black",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    }
+  ],
+  "enhanced": [
+    {
+      "op": "data",
+      "file": "IronKnuckleParam",
+      "path": "BackAttackAngle",
+      "to": 90.0
+    },
+    {
+      "op": "behavior",
+      "id": "feint",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 12,
+        "hold": 40,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.1,
+        "react_as": "SmallDamageFront",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_mid",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "MidFeint",
+        "chance": 35,
+        "at": 68,
+        "hold": 48,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.15,
+        "close_within": 2.2,
+        "close_weight": 0.4,
+        "react_as": "SmallDamageFront",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_overhead",
+      "card": "feint",
+      "values": {
+        "command": "LargeAttack",
+        "variation": "Feint",
+        "chance": 30,
+        "at": 20,
+        "hold": 60,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.1,
+        "react_as": "SmallDamageFront",
+        "react_frames": 45,
+        "react_on": "hit"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_overhead",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "LargeAttack",
+        "variation": "Double",
+        "chance": 43,
+        "steps": ["LargeAttack", "LargeAttack"],
+        "gap": 0,
+        "recovery": 36,
+        "rush_from": 57,
+        "rush_rate": 3.5,
+        "cut": 76,
+        "lead_rate": 2.0,
+        "lead_frames": 18,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "buried_axe",
+      "card": "feint",
+      "values": {
+        "command": "LargeAttack",
+        "variation": "Buried",
+        "chance": 35,
+        "at": 92,
+        "hold": 52,
+        "hold_long": 0,
+        "mode": "tug"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "executioner_turn",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "DodgeAttack",
+        "variation": "Cleave",
+        "chance": 80,
+        "steps": ["DodgeAttack", "LargeAttack"],
+        "gap": 0,
+        "recovery": 48,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "armor_rage",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "steps": ["BasicAttack", "LargeAttack"],
+        "gap": 0,
+        "recovery": 60,
+        "rush_from": 115,
+        "rush_rate": 2.5,
+        "cut": 144,
+        "recover_as": "Wait",
+        "require_bool": "HasArmor",
+        "require_value": false
+      }
+    }
+  ]
+}

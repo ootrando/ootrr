@@ -205,7 +205,7 @@ pub fn pack_actor(d: &Data, extra: &Extra, item: &str, tier: Option<&str>) -> Op
     }
     let content: &str = match tier {
         Some(t) => t,
-        None if i.tiers.is_empty() => i.actor.as_deref()?,
+        None if i.tiers.is_empty() => ks::plain(i)?,
         None => return None,
     };
     let name: String = ks::dungeon_pick(d, item).or_else(|| ks::pick(content)).map(|p| p.pack).unwrap_or_else(|| default_name(content));
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(world_actor("Piece of Heart (Out of Logic)"), None);
         assert_eq!(ground_actor("Rupees (200)"), Some("Obj_Rupee_Gold"));
         assert_eq!(ground_actor("Heart Container"), Some("Obj_Heart_Container"));
-        assert_eq!(ground_actor("Bombs (5)"), Some("Obj_Bomb"));
+        assert_eq!(ground_actor("Bombs (5)"), None);
         assert_eq!(ground_actor("Gold Skulltula Token"), None);
         assert_eq!(ground_actor("Fire Arrows"), None);
         assert_eq!(ground_actor("Rupees (5)"), Some("Obj_Rupee_Blue"));
@@ -378,7 +378,7 @@ mod tests {
         }
         let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&root).unwrap();
         let all: Vec<&str> = crate::pot_slice::pickup::PICKUPS.iter().filter_map(|(i, _)| ground_actor(i)).collect();
-        assert!(all.len() > 20);
+        assert!(all.len() > 15);
         crate::pickup_persist::check_swaps(&mut rf, &all).unwrap();
         for a in NOT_ON_GROUND {
             assert!(crate::pickup_persist::check_swaps(&mut rf, &[a]).is_err() || a == "Obj_Arrow_Fire", "{a}");
@@ -394,7 +394,7 @@ mod tests {
             n += 1;
             assert!(w.loc(&l.name).is_some(), "{}", l.name);
             let v: &str = d.vanilla_of(&l.name).unwrap();
-            assert!(ground_actor(v).is_some() || needs_row(&l.name), "{} holds {v}", l.name);
+            assert!(ground_actor(v).is_some() || ks::placeable(&d, v, ks::Spot::Free) || needs_row(&l.name), "{} holds {v}", l.name);
             assert!(!l.refs.is_empty() && l.refs.iter().all(|r| !r.files.is_empty()), "{}", l.name);
         }
         assert_eq!(n, 14 + 7 + 8 + 1 + 111 + NEW_ROWS.len());

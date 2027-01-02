@@ -111,9 +111,9 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     }).collect();
     let rst: Rst = Rst::parse(&m.read(TABLE_PATH)).unwrap();
     let mut files: BM<String, (Byml, Byml)> = BM::new();
-    let mut graphs: BM<String, Vec<logic::Member>> = BM::new();
+    let mut graphs: BM<String, (Vec<logic::Member>, Ainb)> = BM::new();
     let (mut twins, mut legacy): (usize, usize) = (0, 0);
-    let (mut steered, mut ring): (usize, usize) = (0, 0);
+    let (mut steered, mut linked, mut ring): (usize, usize, usize) = (0, 0, 0);
     let mut items: BS<String> = BS::new();
     let (mut mixed, mut ages): (BS<String>, usize) = (BS::new(), 0);
     let mut why: BM<&'static str, usize> = BM::new();
@@ -157,11 +157,7 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 flags.insert(flag.clone());
                 let k: &'static Kind = kind_of(old.get("Gyaml").and_then(|v| v.as_str()).unwrap()).unwrap();
                 kinds.insert(k.from);
-                // The actor of the game: only a presence condition was added.
-                let mut bare: Node = own.clone();
-                assert_eq!(bare.get(place::PRESENCE), Some(&place::after(&flag)), "{}", l.name);
-                bare.remove(place::PRESENCE);
-                assert_eq!(&bare, old, "{}", l.name);
+                assert_eq!(own, old, "{}", l.name);
                 // Its refill row as the game has it: 88, or none for a `_Respawn` pot.
                 assert_eq!(now_rows.get(&r.hash), stock_rows.get(&r.hash), "{} keeps its refill", l.name);
                 assert!(matches!(stock_rows.get(&r.hash), Some(&88) | None), "{} ({})", l.name, r.hash);
@@ -173,8 +169,10 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 }
                 assert!(bools.contains(&crate::ap::saved::hash(&flag)), "{flag}");
                 assert_eq!((stock_rows.get(&t), stock_rows.get(&pick_hash(r.hash))), (None, None));
-                // The twin drops what the actor of the game drops, and nothing saves that it broke.
-                assert_eq!(tw.get("Dynamic"), old.get("Dynamic"), "{}", l.name);
+                let mut quiet: Node = old.get("Dynamic").cloned().unwrap_or(Node::Map(Vec::new()));
+                quiet.remove(crate::pots::DROP);
+                quiet.set(crate::pot_slice::rocks::TABLE, Node::Str(crate::enemy_insanity::give::NO_DROP.to_string()));
+                assert_eq!(tw.get("Dynamic"), Some(&quiet), "{}", l.name);
                 assert_eq!(now_rows.get(&t), None, "{}", l.name);
                 if l.name.starts_with("KF ") && l.kind == "rock" {
                     ring += usize::from(place::claimed(was, r.hash));
@@ -195,14 +193,17 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                 assert_eq!(Some(pm), group_of(now, t).map(|g| g.0));
                 // The logic group names the twin, and its graph sets this flag when the twin dies.
                 let (module, id): (String, String) = group_of(now, t).unwrap_or_else(|| panic!("{} is in no logic group", l.name));
-                // A breakable the scene steers stays in its group, which runs a copy with the twin.
-                match place::claim(was, r.hash) {
-                    Some(c) => {
-                        steered += 1;
-                        assert_eq!(group_of(now, r.hash), Some((module.clone(), c.id.clone())), "{}", l.name);
-                        assert_ne!(module, c.module);
-                    }
-                    None => assert!(group_of(now, r.hash).is_none(), "{}", l.name),
+                let (home, orig): (String, String) = group_of(now, r.hash).unwrap_or_else(|| panic!("the game's own {} is in no logic group", l.name));
+                assert_eq!(home, module, "{}", l.name);
+                let mut extra: Option<(u16, u16)> = None;
+                if let Some(c) = place::claim(was, r.hash) {
+                    steered += 1;
+                    assert_eq!(orig, c.id, "{}", l.name);
+                    assert_ne!(module, c.module);
+                    let a: Ainb = Ainb::parse(&m.rf.read(&graph_of(&c.module)).unwrap()).unwrap();
+                    let i: usize = (0..a.els.len()).find(|&i| a.prop_str(i, logic::NAME) == Some(orig.as_str())).unwrap();
+                    let x: crate::ainb::Input = a.input(logic::BOOL, a.find_in(i, logic::BOOL, logic::CREATE).unwrap()).unwrap();
+                    extra = (x.src >= 0).then_some((x.src as u16, x.plug as u16));
                 }
                 let gp: String = graph_of(&module);
                 if !graphs.contains_key(&gp) {
@@ -211,10 +212,13 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
                     assert!(rst.get(&gp).is_some(), "{gp} has no size");
                     let a: Ainb = Ainb::parse(&fs::read(m.base.join(&gp)).unwrap()).unwrap();
                     assert!(crate::ainb::audit(&a).is_empty());
-                    graphs.insert(gp.clone(), logic::wired(&a));
+                    graphs.insert(gp.clone(), (logic::wired(&a), a));
                 }
-                assert!(graphs[&gp].contains(&logic::Member { id: id.clone(), pick: pid.clone(), flag: flag.clone() }), "{} {id} {pid} {flag}", l.name);
-                assert!(graphs[&gp].len() <= logic::CHUNK);
+                let (pairs, graph): &(Vec<logic::Member>, Ainb) = &graphs[&gp];
+                assert!(pairs.contains(&logic::Member { id: id.clone(), pick: pid.clone(), flag: flag.clone() }), "{} {id} {pid} {flag}", l.name);
+                assert!(pairs.len() <= logic::CHUNK);
+                assert_eq!(logic::gated_orig(graph, &orig), Some((flag.clone(), extra)), "{} {orig}", l.name);
+                linked += usize::from(extra.is_some());
             }
         }
         if twins > before.0 && legacy > before.1 {
@@ -223,8 +227,8 @@ fn a_built_seed_gives_each_free_breakable_a_gold_twin_and_leaves_the_game_s_own_
     }
     eprintln!("gold twins: {} locations with several copies, {} of them mixed: {:?}", ages, mixed.len(), mixed.iter().take(12).collect::<Vec<_>>());
     eprintln!("gold twins: {twins} twins, {legacy} without one {why:?}, {} flags, {} graphs, kinds {kinds:?}", flags.len(), graphs.len());
-    eprintln!("gold twins: {steered} of them are steered by the scene, {ring} rocks of the Kokiri ring");
-    assert!(steered >= 20 && ring >= 8, "{steered} {ring}");
+    eprintln!("gold twins: {steered} of them are steered by the scene, {linked} on a condition, {ring} rocks of the Kokiri ring");
+    assert!(steered >= 20 && linked > 0 && ring >= 8, "{steered} {linked} {ring}");
     // Every item is a standard pickup; all but the listed ones have a body that can fall.
     let mut still: Vec<String> = Vec::new();
     for a in &items {

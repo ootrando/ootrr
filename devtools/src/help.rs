@@ -10,7 +10,7 @@ const ANY: usize = 99;
 const BODY: [&str; 6] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor"];
 const SPOT: [&str; 8] = ["--for", "--radius", "--height", "--slope", "--moving", "--any-floor", "--drop", "--file"];
 
-pub const CMDS: [Cmd; 23] = [
+pub const CMDS: [Cmd; 24] = [
     Cmd { name: "maps", words: (0, 1), shape: "[text]", what: "the maps, or those whose name holds the text", opts: &[] },
     Cmd { name: "find", words: (1, ANY), shape: "<text>", what: "checks and actors of every map by name, kind or hash", opts: &["--count", "--all"] },
     Cmd { name: "actors", words: (1, ANY), shape: "<map> [target]", what: "the actors the files place on a map: hash, place, facing, checks", opts: &["--count", "--all"] },
@@ -73,6 +73,13 @@ pub const CMDS: [Cmd; 23] = [
     },
     Cmd { name: "check-actor", words: (1, 1), shape: "<kind>", what: "validate an actor pack's components, BFRES skeleton/materials/shapes, anims, bone refs, and RSDB rows", opts: &[] },
     Cmd {
+        name: "check-retarget",
+        words: (0, 2),
+        shape: "--base <actor> --donor <model> [--bone-map Old=New]... | --base <actor> --list-donors",
+        what: "compare FSKL rest-pose bone transforms and cloth/skirt physics bones between a base actor and a donor NPC model",
+        opts: &["--base", "--donor", "--bone-map", "--list-donors", "--limit"],
+    },
+    Cmd {
         name: "water",
         words: (1, 4),
         shape: "<map> [<x> <y> <z>]",
@@ -98,7 +105,10 @@ pub const CMDS: [Cmd; 23] = [
 
 pub const ALWAYS: [&str; 5] = ["--open", "--game", "--update", "--mod", "--text"];
 
-const OPTS: [(&str, &str); 39] = [
+const OPTS: [(&str, &str); 42] = [
+    ("--donor", "<model or actor>: donor NPC model or actor kind to compare against --base"),
+    ("--bone-map", "<OldBone=NewBone>: mapped bone pair to compare rest-pose transforms (repeatable)"),
+    ("--list-donors", "rank Npc_* donor models by shared bone count and zero cloth/skirt physics bones"),
     ("--gates", "check gate barrier walls and gate guards against real Phive collision"),
     ("--fireballs", "check fireball storm anchors and Torch Slugs against real Phive collision"),
     ("--recipe", "<file.json>: save recipe JSON (recipe_version 1) to apply to --base"),

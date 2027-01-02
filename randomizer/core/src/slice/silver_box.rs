@@ -76,7 +76,10 @@ pub fn model_of(raw: &[u8]) -> Res<Vec<u8>> {
 }
 
 pub fn clone_pack(raw: &[u8], quiet: &[u8], model: &[u8], tag: &str) -> Res<Vec<u8>> {
-    let n: String = name(tag);
+    wear_pack(raw, quiet, &name(tag), &[(MODEL_REF, LOOK_MODEL, model)])
+}
+
+pub fn wear_pack(raw: &[u8], quiet: &[u8], n: &str, wear: &[(&str, &str, &[u8])]) -> Res<Vec<u8>> {
     let mut es: Vec<sarc::Entry> = sarc::parse(raw)?;
     let from: String = actor_file(CONTENT);
     let mut y: Byml = Byml::parse(&sarc::get(&es, &from).ok_or_else(|| E::Msg(format!("silver: {CONTENT} has no actor parameter file")))?.data)?;
@@ -84,13 +87,17 @@ pub fn clone_pack(raw: &[u8], quiet: &[u8], model: &[u8], tag: &str) -> Res<Vec<
     if c.get(POUCH_REF).and_then(Node::as_str) != Some(local(RUPEE_POUCH).as_str()) {
         return Err(E::Msg(format!("silver: {CONTENT} does not name {RUPEE_POUCH}, the game files differ")));
     }
-    c.set(NAME_REF, Node::Str(own_name_ref(&n)));
-    c.set(POUCH_REF, Node::Str(local(&pouch_file(&n))));
-    c.set(MODEL_REF, Node::Str(local(LOOK_MODEL)));
+    c.set(NAME_REF, Node::Str(own_name_ref(n)));
+    c.set(POUCH_REF, Node::Str(local(&pouch_file(n))));
+    for (comp, path, _) in wear {
+        c.set(comp, Node::Str(local(path)));
+    }
     es.retain(|e| e.name != from && e.name != RUPEE_POUCH);
-    sarc::set(&mut es, &actor_file(&n), y.write()?);
-    sarc::set(&mut es, &pouch_file(&n), pouch(quiet, &n)?);
-    sarc::set(&mut es, LOOK_MODEL, model.to_vec());
+    sarc::set(&mut es, &actor_file(n), y.write()?);
+    sarc::set(&mut es, &pouch_file(n), pouch(quiet, n)?);
+    for (_, path, bytes) in wear {
+        sarc::set(&mut es, path, bytes.to_vec());
+    }
     sarc::write(&es)
 }
 
@@ -103,20 +110,25 @@ pub fn quiet_row(r: &mut Node) {
 }
 
 pub fn add_rows(tables: &mut [Vec<u8>; 3], tag: &str) -> Res<()> {
-    let n: String = name(tag);
+    wear_rows(tables, &name(tag), LOOK, &[FMDB])
+}
+
+pub fn wear_rows(tables: &mut [Vec<u8>; 3], n: &str, model: &str, keys: &[&str]) -> Res<()> {
     for (i, t) in TABLES.iter().enumerate() {
         let mut y: Byml = Byml::parse(&tables[i])?;
-        if rows::find(&y, &n).is_some() {
+        if rows::find(&y, n).is_some() {
             return Err(E::Msg(format!("silver: {n} already has a row in {t}, a second patch is refused")));
         }
         let mut r: Node = rows::need(&y, CONTENT, t)?.clone();
-        r.set(ROW_ID, Node::Str(n.clone()));
+        r.set(ROW_ID, Node::Str(n.to_string()));
         if *t == ACTOR_INFO {
-            r.set(ACTOR_NAME, Node::Str(n.clone()));
+            r.set(ACTOR_NAME, Node::Str(n.to_string()));
             let like: Node = rows::need(&y, PLAIN, t)?.clone();
-            let look: Node = rows::need(&y, LOOK, t)?.clone();
-            let fmdb: Node = look.get(FMDB).cloned().ok_or_else(|| E::Msg(format!("silver: {LOOK} names no model")))?;
-            r.set(FMDB, fmdb);
+            let look: Node = rows::need(&y, model, t)?.clone();
+            for k in keys {
+                let v: Node = look.get(k).cloned().ok_or_else(|| E::Msg(format!("silver: {model} has no {k}")))?;
+                r.set(k, v);
+            }
             r.remove(TINT_NAME);
             for k in HEAPS {
                 let v: Node = like.get(k).cloned().ok_or_else(|| E::Msg(format!("silver: {PLAIN} has no {k}")))?;

@@ -69,6 +69,8 @@ pub struct Cd {
     pub ends_with_parent: bool,
     pub linked: bool,
     pub card: Option<String>,
+    pub weights: Vec<i32>,
+    pub duration: Option<f64>,
 }
 
 #[derive(Clone, Debug)]

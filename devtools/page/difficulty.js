@@ -815,7 +815,7 @@
 
     const ex = (runtime.data.vanilla && runtime.data.vanilla.excluded) || {};
     runtime.ui.scopeNote.textContent =
-      `Filtered via goal-rules.json: excludes ${ex.boss || 0} bosses, ${ex.dream_world || 0} dream_world, ${ex.gold_skulltula || 0} gold_skulltulas, ${ex.scrub || 0} scrubs, and ${ex.named_exception || 0} named-exception spots.`;
+      `Filtered via goal-rules.json: excludes ${ex.boss || 0} bosses, ${ex.dream_world || 0} Dream World, ${ex.gold_skulltula || 0} Gold Skulltulas, ${ex.scrub || 0} scrubs, and ${ex.named_exception || 0} named-exception spots.`;
     runtime.ui.rankCountsLabel.textContent = counts.map((n, i) => `R${i + 1}:${n}`).join(" · ");
   }
 

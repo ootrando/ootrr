@@ -1,0 +1,116 @@
+{
+  "format": 2,
+  "enemy": "Enemy_MiddleBoss_DarkLink",
+  "base": "Enemy_MiddleBoss_DarkLink",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "data",
+      "file": "DarkLinkParam",
+      "path": "ChargeFrameForChargeAttacl",
+      "to": 54.0
+    },
+    {
+      "op": "data",
+      "file": "DarkLinkParam",
+      "path": "MiddleRangeActionStartFrame",
+      "to": 105.0
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/SlingshotBullet",
+      "to": 0.0
+    },
+    {
+      "op": "data",
+      "file": "DamageRates",
+      "path": "ExternalDamageParameters/DamageRates/Boomerang",
+      "to": 0.0
+    },
+    {
+      "op": "behavior",
+      "id": "flank_leap_left",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Charge",
+        "variation": "FlankLeft",
+        "chance": 20,
+        "steps": ["SideStep:Left", "JumpAttack"],
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flank_leap_right",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Charge",
+        "variation": "FlankRight",
+        "chance": 25,
+        "steps": ["SideStep:Right", "JumpAttack"],
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "roll_cut",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "Charge",
+        "variation": "RollCut",
+        "chance": 28,
+        "steps": ["Rolling", "JumpAttack"],
+        "gap": 0,
+        "recovery": 36,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "spin_finisher",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Spin",
+        "chance": 28,
+        "steps": ["BasicAttack", "Charge:ChargeAttack", "ChargeAttack"],
+        "gap": 0,
+        "recovery": 38,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "cut_fade",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "Fade",
+        "chance": 22,
+        "steps": ["BasicAttack", "BackFlip"],
+        "gap": 0,
+        "recovery": 28,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "fade_pounce",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FadeLeap",
+        "chance": 25,
+        "steps": ["BasicAttack", "BackFlip", "JumpAttack"],
+        "gap": 0,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    }
+  ]
+}

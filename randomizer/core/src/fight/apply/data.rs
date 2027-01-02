@@ -1,6 +1,7 @@
 use crate::byml::Node as Nd;
 use crate::fight::recipe::{Kind, Mode, Refusal};
 use crate::json::Json as J;
+use crate::murmur::murmur3_32;
 
 fn shown(n: &Nd) -> &'static str {
     match n {
@@ -52,7 +53,39 @@ pub const SIGHT: &str = "PerceptionReceiverParam";
 pub const COUNTER: &str = "GeneralCounterRef";
 pub const SEQ: &str = "InterruptSeqParam";
 pub const LIFE: &str = "LifeParameters";
+pub const LIFE_PARAM: &str = "LifeParam";
+pub const DAMAGE_RATES: &str = "DamageRates";
+pub const BSA_PARAM: &str = "BSAParam";
+pub const DEATH_PARAM: &str = "DeathParam";
+pub const ACTOR_HOLDER: &str = "ActorHolderParam";
+pub const BB_TABLE: &str = "BlackboardParamTable";
+pub const MOVEMENT_PARAM: &str = "MovementParam";
+pub const ATTACK_PARAM: &str = "AttackParam";
+pub const ENEMY_COMMON: &str = "EnemyCommonParam";
+pub const PERIMETER: &str = "PerimeterAnalyserParam";
+pub const SLOPE: &str = "FittingModelToSlopeParam";
+pub const EQUIPMENT: &str = "EquipmentUserParam";
+pub const SHOOTER_PARAM: &str = "ShooterParam";
 pub const FILES: [&str; 4] = [SIGHT, COUNTER, SEQ, LIFE];
+pub const FILES_V2: [&str; 17] = [
+    SIGHT,
+    COUNTER,
+    SEQ,
+    LIFE,
+    LIFE_PARAM,
+    DAMAGE_RATES,
+    BSA_PARAM,
+    DEATH_PARAM,
+    ACTOR_HOLDER,
+    BB_TABLE,
+    MOVEMENT_PARAM,
+    ATTACK_PARAM,
+    ENEMY_COMMON,
+    PERIMETER,
+    SLOPE,
+    EQUIPMENT,
+    SHOOTER_PARAM,
+];
 
 const UP: f64 = f64::INFINITY;
 const DOWN: f64 = f64::NEG_INFINITY;
@@ -94,6 +127,33 @@ pub fn fit(file: &str, path: &str, to: Option<&J>) -> Result<(), Refusal> {
     Err(bad(Kind::BadValue, format!("{path}: {last} is {says}"), path))
 }
 
+pub fn hash_key(s: &str) -> u32 {
+    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X"))
+        && let Ok(v) = u32::from_str_radix(hex, 16)
+    {
+        return v;
+    }
+    murmur3_32(s.as_bytes(), 0)
+}
+
+fn step_mut<'a>(at: &'a mut Nd, s: &str, path: &str) -> Result<&'a mut Nd, Refusal> {
+    match at {
+        Nd::Map(_) => at.get_mut(s).ok_or_else(|| bad(Kind::DataPath, format!("{path}: no value named {s}"), path)),
+        Nd::Hash(m) => {
+            let hk: u32 = hash_key(s);
+            m.iter_mut()
+                .find(|e| e.0 == hk)
+                .map(|e| &mut e.1)
+                .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no value named {s}"), path))
+        }
+        Nd::Arr(arr) => arr
+            .iter_mut()
+            .find(|item| item.get("BBKey").and_then(Nd::as_str) == Some(s))
+            .ok_or_else(|| bad(Kind::DataPath, format!("{path}: no BBKey entry named {s}"), path)),
+        other => Err(bad(Kind::DataPath, format!("{path}: {s} sits under {}, not a group of values", shown(other)), path)),
+    }
+}
+
 pub fn change(root: &mut Nd, path: &str, mode: Mode, to: Option<&J>) -> Result<Option<String>, Refusal> {
     let names: Vec<&str> = path.split('/').collect();
     let Some((last, walk)) = names.split_last() else {
@@ -101,39 +161,123 @@ pub fn change(root: &mut Nd, path: &str, mode: Mode, to: Option<&J>) -> Result<O
     };
     let mut at: &mut Nd = root;
     for s in walk {
-        at = at.get_mut(s).ok_or_else(|| bad(Kind::DataPath, format!("{path}: no value named {s}"), path))?;
-        if !matches!(at, Nd::Map(_)) {
+        at = step_mut(at, s, path)?;
+        if !matches!(at, Nd::Map(_) | Nd::Hash(_) | Nd::Arr(_)) {
             return Err(bad(Kind::DataPath, format!("{path}: {s} is {}, not a group of values", shown(at)), path));
         }
     }
-    if !matches!(at, Nd::Map(_)) {
-        return Err(bad(Kind::DataPath, format!("{path}: the file holds {}, not a group of values", shown(at)), path));
+    match at {
+        Nd::Map(_) => match mode {
+            Mode::Remove => {
+                if !at.remove(last) {
+                    return Err(bad(Kind::DataPath, format!("{path}: there is no {last} to remove"), path));
+                }
+                Ok(None)
+            }
+            Mode::Add => {
+                if at.get(last).is_some() {
+                    return Err(bad(Kind::DataPath, format!("{path}: {last} is already there, use set"), path));
+                }
+                let v: Nd = to.and_then(fresh).ok_or_else(|| bad(Kind::DataType, format!("{path}: a new value is a number, a text or true or false"), path))?;
+                at.set(last, v);
+                Ok(None)
+            }
+            Mode::Set => {
+                let was: Nd = at.get(last).cloned().ok_or_else(|| bad(Kind::DataPath, format!("{path}: there is no {last} to set, use add"), path))?;
+                let v: Nd = to
+                    .and_then(|j| typed(&was, j))
+                    .ok_or_else(|| bad(Kind::DataType, format!("{path}: {last} is {}, the value does not fit it", shown(&was)), path))?;
+                if v == was {
+                    return Ok(Some(format!("{path} already holds that value, nothing changed")));
+                }
+                at.set(last, v);
+                Ok(None)
+            }
+        },
+        Nd::Hash(m) => {
+            let hk: u32 = hash_key(last);
+            match mode {
+                Mode::Remove => {
+                    let Some(pos) = m.iter().position(|e| e.0 == hk) else {
+                        return Err(bad(Kind::DataPath, format!("{path}: there is no {last} to remove"), path));
+                    };
+                    m.remove(pos);
+                    Ok(None)
+                }
+                Mode::Add => {
+                    if m.iter().any(|e| e.0 == hk) {
+                        return Err(bad(Kind::DataPath, format!("{path}: {last} is already there, use set"), path));
+                    }
+                    let v: Nd = to.and_then(fresh).ok_or_else(|| bad(Kind::DataType, format!("{path}: a new value is a number, a text or true or false"), path))?;
+                    let pos: usize = m.iter().position(|e| e.0 > hk).unwrap_or(m.len());
+                    m.insert(pos, (hk, v));
+                    Ok(None)
+                }
+                Mode::Set => {
+                    let Some(slot) = m.iter_mut().find(|e| e.0 == hk) else {
+                        return Err(bad(Kind::DataPath, format!("{path}: there is no {last} to set, use add"), path));
+                    };
+                    let v: Nd = to
+                        .and_then(|j| typed(&slot.1, j))
+                        .ok_or_else(|| bad(Kind::DataType, format!("{path}: {last} is {}, the value does not fit it", shown(&slot.1)), path))?;
+                    if v == slot.1 {
+                        return Ok(Some(format!("{path} already holds that value, nothing changed")));
+                    }
+                    slot.1 = v;
+                    Ok(None)
+                }
+            }
+        }
+        other => Err(bad(Kind::DataPath, format!("{path}: the file holds {}, not a group of values", shown(other)), path)),
     }
-    match mode {
-        Mode::Remove => {
-            if !at.remove(last) {
-                return Err(bad(Kind::DataPath, format!("{path}: there is no {last} to remove"), path));
-            }
-            Ok(None)
-        }
-        Mode::Add => {
-            if at.get(last).is_some() {
-                return Err(bad(Kind::DataPath, format!("{path}: {last} is already there, use set"), path));
-            }
-            let v: Nd = to.and_then(fresh).ok_or_else(|| bad(Kind::DataType, format!("{path}: a new value is a number, a text or true or false"), path))?;
-            at.set(last, v);
-            Ok(None)
-        }
-        Mode::Set => {
-            let was: Nd = at.get(last).cloned().ok_or_else(|| bad(Kind::DataPath, format!("{path}: there is no {last} to set, use add"), path))?;
-            let v: Nd = to
-                .and_then(|j| typed(&was, j))
-                .ok_or_else(|| bad(Kind::DataType, format!("{path}: {last} is {}, the value does not fit it", shown(&was)), path))?;
-            if v == was {
-                return Ok(Some(format!("{path} already holds that value, nothing changed")));
-            }
-            at.set(last, v);
-            Ok(None)
-        }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feat_hash_map_supports_murmur_and_hex_keys_for_set_add_and_remove() {
+        let k_sword: u32 = hash_key("Sword");
+        let k_hex: u32 = 0x1234_5678;
+        let mut root: Nd = Nd::Map(vec![(
+            "ExternalDamageParameters".to_string(),
+            Nd::Map(vec![(
+                "DamageRates".to_string(),
+                Nd::Hash(vec![(k_sword, Nd::F32(1.0))]),
+            )]),
+        )]);
+        assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/Sword", Mode::Set, Some(&J::Num(2.5))).unwrap(), None);
+        assert!(change(&mut root, "ExternalDamageParameters/DamageRates/Sword", Mode::Set, Some(&J::Num(2.5))).unwrap().is_some());
+        assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/0x12345678", Mode::Add, Some(&J::Num(0.5))).unwrap(), None);
+        let rates: &Nd = root.get("ExternalDamageParameters").unwrap().get("DamageRates").unwrap();
+        let Nd::Hash(entries) = rates else { panic!("not a hash") };
+        assert_eq!(entries.len(), 2);
+        assert!(entries[0].0 < entries[1].0);
+        assert_eq!(entries.iter().find(|e| e.0 == k_sword).unwrap().1, Nd::F32(2.5));
+        assert_eq!(entries.iter().find(|e| e.0 == k_hex).unwrap().1, Nd::F32(0.5));
+        assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/0x12345678", Mode::Remove, None).unwrap(), None);
+        assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/0x12345678", Mode::Remove, None).unwrap_err().kind, Kind::DataPath);
+        assert_eq!(change(&mut root, "ExternalDamageParameters/DamageRates/Sword", Mode::Set, Some(&J::Str("x".to_string()))).unwrap_err().kind, Kind::DataType);
+    }
+
+    #[test]
+    fn feat_bbkey_array_stepping_handles_hit_nested_and_missing_key() {
+        let mut root: Nd = Nd::Map(vec![(
+            "BlackboardParamBoolArray".to_string(),
+            Nd::Arr(vec![Nd::Map(vec![
+                ("BBKey".to_string(), Nd::Str("FlagA".to_string())),
+                ("InitVal".to_string(), Nd::Bool(false)),
+                ("Nested".to_string(), Nd::Map(vec![("Count".to_string(), Nd::I32(1))])),
+            ])]),
+        )]);
+        assert_eq!(change(&mut root, "BlackboardParamBoolArray/FlagA/InitVal", Mode::Set, Some(&J::Bool(true))).unwrap(), None);
+        assert_eq!(change(&mut root, "BlackboardParamBoolArray/FlagA/Nested/Count", Mode::Set, Some(&J::Int(5))).unwrap(), None);
+        let arr: &[Nd] = root.get("BlackboardParamBoolArray").and_then(Nd::as_arr).unwrap();
+        assert_eq!(arr[0].get("InitVal"), Some(&Nd::Bool(true)));
+        assert_eq!(arr[0].get("Nested").and_then(|n| n.get("Count")), Some(&Nd::I32(5)));
+        let err: Refusal = change(&mut root, "BlackboardParamBoolArray/NoSuchKey/InitVal", Mode::Set, Some(&J::Bool(true))).unwrap_err();
+        assert_eq!(err.kind, Kind::DataPath);
+        assert!(err.text.contains("no BBKey entry named NoSuchKey"));
     }
 }

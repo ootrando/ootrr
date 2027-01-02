@@ -46,6 +46,14 @@ pub fn hook_probe(a: &[String]) -> Res<()> {
     Ok(())
 }
 
+pub fn owl_flight(a: &[String]) -> Res<()> {
+    let root: &str = arg(a, 0, "missing romfs_root")?;
+    let load: &str = arg(a, 1, "missing load_dir")?;
+    let name: &str = arg(a, 2, "missing mod_name")?;
+    print!("{}", ootrr_core::qol::owl_flight::build(P::new(root), P::new(load), name)?);
+    Ok(())
+}
+
 pub fn gear_probe(a: &[String]) -> Res<()> {
     let root: &str = arg(a, 0, "missing romfs_root")?;
     let out: &str = arg(a, 1, "missing out_dir")?;

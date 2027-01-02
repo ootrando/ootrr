@@ -8,7 +8,7 @@ use crate::difficulty::ambush::{self as am, vec3 as v3};
 use crate::difficulty::encounters as enc;
 use crate::difficulty::ground::{self, Ground as Gr};
 use crate::enemy_rando::data::{self as ed, Age, Source as Src};
-use crate::custom_enemies::{self as cp, beamos as bm, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
+use crate::custom_enemies::{self as cp, beamos as bm, dead_hand as dh, leevers as lv, mad_scrub as msf, moblin_spear as rl, tektites as tk, volvagia as vg, wallmaster as wm};
 use crate::enemy_rando::plan::{self as plan, Add as Ad, Pick as Pk};
 use crate::enemy_rando::swap_why::Why as W;
 use crate::difficulty::extras::{boss_rooms, files, fresh, gyaml as gy, own_body as obody, pos, raw, room, tally as tal, tied, EXT, KEYS, OWN, ROOM, SKIP_DIR, TIED};
@@ -47,12 +47,21 @@ pub const BARE: &[&str] = &[
     "Enemy_C_PoeFlat",
     "Enemy_C_PoeSharp",
     "Enemy_C_PoeBig",
+    "Enemy_C_DeadHandSolo",
+    "Enemy_C_DeadHandHand",
 ];
 pub const LEEVER: &str = lv::SMALL_CLASS;
 pub const EXTRA_KEYS: &[&str] = &["Presence", "IsPhysicsStable"];
 pub const MAX_BANC_ACTORS: usize = 4_600;
 
+fn has_dead_hand_hands(kind: &str) -> bool {
+    kind == enc::HAND || kind == dh::MOB_CLASS
+}
+
 pub fn spawn_slots(kind: &str) -> usize {
+    if kind == dh::CLASS || kind == dh::HAND_CLASS {
+        return 1;
+    }
     match crate::custom_enemies::origin(kind) {
         "Enemy_DeadHand" => 5,
         "Enemy_Peahat" | "Enemy_Peahat_AircraftCarrier" | "Enemy_Bari" | "Enemy_Leever_Big" | "Enemy_Floormaster" | "Enemy_Floormaster_Truth" => 4,
@@ -638,7 +647,8 @@ fn dead_hand_body(body: &mut Nd, rm: Option<i32>) {
     body.set("Name", Nd::Str("DeadHand".to_string()));
 }
 
-fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
+fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i32>, ground: Option<&Gr>, seen: &mut Map<u64, u32>, rng: &mut Rng) -> (Vec<Nd>, Vec<u64>) {
+    let hand_kind: &str = if gy(body) == dh::MOB_CLASS { dh::MOB_HAND_CLASS } else { enc::FINGERS };
     dead_hand_body(body, rm);
     let pres: Option<Nd> = body.get("Presence").cloned();
     let ring: am::Frame = am::Frame { at, yaw };
@@ -652,7 +662,13 @@ fn dead_hand_attach(body: &mut Nd, bh: u64, at: [f32; 3], yaw: f32, rm: Option<i
     let mut ids: Vec<u64> = Vec::new();
     for (off, face, (k, v)) in spots {
         let hh: u64 = fresh(seen, rng);
-        let mut h: Nd = am::actor(enc::FINGERS, hh, ring.point(off), am::euler(0.0, ring.turn(face)));
+        let mut hp: [f32; 3] = ring.point(off);
+        if let Some(gr) = ground
+            && let Some((fy, _)) = gr.floor_near(hp[0], hp[1], hp[2], 3.0, 3.0)
+        {
+            hp[1] = fy;
+        }
+        let mut h: Nd = am::actor(hand_kind, hh, hp, am::euler(0.0, ring.turn(face)));
         let mut hd: Vec<(String, Nd)> = vec![(k.to_string(), v)];
         if let Some(r) = rm {
             hd.push((ROOM.to_string(), Nd::I32(r)));
@@ -748,7 +764,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 let pointed: bool = to.is_some_and(|e| e.at.is_some());
                 let walks: bool = p.from != p.to && rl::walks(kind(ed::data()?, &p.id, &p.to)?);
                 if let Some(st) = &stem {
-                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)?) {
+                    if !grounds.contains_key(st) && (pointed || walks || reorients(a, p, &tilts)? || (has_dead_hand_hands(&p.to) && p.to != p.from)) {
                         grounds.insert(st.clone(), ground::load(rf, st)?);
                     }
                 }
@@ -786,7 +802,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                     }
                     rails.entry(into).or_default().push(rail);
                 }
-                if origin(&p.to) == enc::HAND && p.from != enc::HAND {
+                if has_dead_hand_hands(&p.to) && p.to != p.from {
                     let mut at: [f32; 3] = pos(&n).unwrap_or([0.0; 3]);
                     if !pointed && matches!(fate, Fate::Kept | Fate::Stayed) {
                         if let Some(drop) = ed::data()?.placement(&p.id).and_then(|pl| pl.spot.as_ref()).and_then(|sp| sp.floor_drop).filter(|&v| v > 0.0) {
@@ -800,7 +816,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                         if slots.saturating_add(4) <= MAX_BANC_ACTORS {
                             slots += 4;
                             let mut rng: Rng = Rng::from_text(&format!("{}|{}", enc::SEED, p.id));
-                            let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut n, p.hash, at, yaw, rm, &mut seen, &mut rng);
+                            let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut n, p.hash, at, yaw, rm, g, &mut seen, &mut rng);
                             extra_actors.extend(hands);
                             extra_groups.push((p.hash, group));
                         } else {
@@ -819,7 +835,7 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
                 }
                 let orig_pos: Option<[f32; 3]> = if p.from.starts_with("Enemy_IronKnuckle_") && p.from != p.to { pos(a) } else { None };
                 let flock_pos: Option<[f32; 3]> = if p.from == "Enemy_FlockGuayManager" && p.from != p.to { pos(a) } else { None };
-                let hand_dsts: Vec<u64> = if p.from == enc::HAND && origin(&p.to) != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
+                let hand_dsts: Vec<u64> = if p.from == enc::HAND && p.to != enc::HAND { dead_hand_refs(a, p.hash) } else { Vec::new() };
                 *a = n;
                 if let Some(kp) = orig_pos {
                     swapped_knuckles.push(kp);
@@ -888,11 +904,12 @@ pub fn staged_with(rf: &mut Rf, have: Hv, picks: &[Pk], forced: &[En]) -> Res<Do
             }
             let mut handed: bool = false;
             if let Some(queued) = dead_hands.remove(f.as_str()) {
+                let qg: Option<&Gr> = hd::map_of(f).as_ref().and_then(|st| grounds.get(st)).and_then(|g| g.as_ref());
                 for (mut body, bh, at, yaw, rm, pid) in queued {
                     if slots.saturating_add(5) <= MAX_BANC_ACTORS {
                         slots += 5;
                         let mut rng: Rng = Rng::from_text(&format!("{}|{pid}", enc::SEED));
-                        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, &mut seen, &mut rng);
+                        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, qg, &mut seen, &mut rng);
                         extra_actors.push(body);
                         extra_actors.extend(hands);
                         extra_groups.push((bh, group));
@@ -1070,7 +1087,7 @@ fn dead_hand_links(acts: &[Nd], bh: u64) -> Vec<u64> {
     };
     dead_hand_refs(body, bh)
         .into_iter()
-        .filter(|dst| acts.iter().any(|a| hof(a) == Some(*dst) && gy(a) == enc::FINGERS))
+        .filter(|dst| acts.iter().any(|a| hof(a) == Some(*dst) && (gy(a) == enc::FINGERS || gy(a) == dh::MOB_HAND_CLASS)))
         .collect()
 }
 
@@ -1083,7 +1100,7 @@ fn never_present() -> Nd {
 }
 
 fn wire_dead_hand_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<Ot>) -> Res<()> {
-    let bodies: Vec<u64> = picks.iter().filter(|p| origin(&p.to) == enc::HAND && p.from != enc::HAND).map(|p| p.hash).collect();
+    let bodies: Vec<u64> = picks.iter().filter(|p| has_dead_hand_hands(&p.to) && p.to != p.from).map(|p| p.hash).collect();
     if bodies.is_empty() {
         return Ok(());
     }
@@ -1297,7 +1314,9 @@ fn rewrite_redead_aigroups(rf: &mut Rf, have: Hv, picks: &[Pk], outs: &mut Vec<O
                 }
                 a.set_prop_str(old_el, "InstanceName", "")?;
                 for name in ["Logic_Create", "Logic_Delete", "SignalDeathProcedure", "RespawnTrigger"] {
-                    let _ = a.force_bool(old_el, name, false);
+                    if a.find_in(old_el, 1, name).is_some() {
+                        a.force_bool(old_el, name, false)?;
+                    }
                 }
                 rewired = true;
             }
@@ -1560,12 +1579,16 @@ pub fn write_extras_put_with_notes(rf: &mut Rf, have: Hv, adds: &[Ad], notes: &m
                 slots += cost;
                 let at: [f32; 3] = [a.pos[0] as f32, a.pos[1] as f32, a.pos[2] as f32];
                 let yaw: f32 = a.rot_y as f32;
-                if origin(&a.kind) == enc::HAND {
+                if has_dead_hand_hands(&a.kind) {
+                    if !grounds.contains_key(&stem) {
+                        grounds.insert(stem.clone(), ground::load(rf, &stem)?);
+                    }
+                    let gr: Option<&Gr> = grounds.get(&stem).and_then(|g| g.as_ref());
                     let bh: u64 = fresh(&mut seen, &mut rng);
                     let rm: Option<i32> = a.room.map(|r| r as i32);
                     let mut body: Nd = am::actor(&a.kind, bh, at, [0.0; 3]);
                     body.set("Dynamic", Nd::Map(vec![("Drop__DropTable".to_string(), Nd::Str("None".to_string()))]));
-                    let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, &mut seen, &mut rng);
+                    let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, at, yaw, rm, gr, &mut seen, &mut rng);
                     let acts: &mut Vec<Nd> = am::list(&mut y, "Actors")?;
                     acts.push(body);
                     acts.extend(hands);
@@ -1841,7 +1864,7 @@ mod tests {
                     let hidden_chair: bool = gy(a).contains("IronKnuckle_Chair") && a.get("Presence") == Some(&never_present());
                     let hidden_flock: bool = matches!(gy(a), "GuaySpawnPosAnchor" | "GuayBossSpawnPosAnchor") && a.get("Presence") == Some(&never_present());
                     let shutter_focus: bool = was.iter().any(|w| hof(w) == h && only_dropped_focus_shutter(w, a));
-                    if !was.contains(a) && !mine && !hidden_chair && !hidden_flock && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS {
+                    if !was.contains(a) && !mine && !hidden_chair && !hidden_flock && !shutter_focus && gy(a) != "Area" && gy(a) != enc::LEAF && gy(a) != cp::anchors::ANCHOR && gy(a) != enc::FINGERS && gy(a) != dh::MOB_HAND_CLASS {
                         stray.push(format!("{}: {:?} {}", o.path, h, gy(a)));
                     }
                 }
@@ -2909,7 +2932,7 @@ mod tests {
         ]);
         let mut seen: Map<u64, u32> = Map::from([(bh, 1)]);
         let mut rng: Rng = Rng::from_text("dead-hand-unit-test");
-        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [5.0, 1.0, -2.0], 0.0, Some(7), &mut seen, &mut rng);
+        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [5.0, 1.0, -2.0], 0.0, Some(7), None, &mut seen, &mut rng);
         assert_eq!(hof(&body), Some(bh));
         assert_eq!(body.get("Name").and_then(|v| v.as_str()), Some("DeadHand"));
         assert_eq!(room(&body), Some(7));
@@ -2956,7 +2979,7 @@ mod tests {
         ]);
         let mut seen: Map<u64, u32> = Map::from([(bh, 1), (partner, 1), (other_a, 1), (other_b, 1)]);
         let mut rng: Rng = Rng::from_text("dead-hand-merge-test");
-        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 0.0, 0.0], 0.0, Some(3), &mut seen, &mut rng);
+        let (hands, group): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 0.0, 0.0], 0.0, Some(3), None, &mut seen, &mut rng);
         let hand_ids: Vec<u64> = hands.iter().filter_map(hof).collect();
         assert_eq!(hand_ids.len(), 4);
         let mut root: Nd = Nd::Map(Vec::new());
@@ -3079,7 +3102,7 @@ mod tests {
         for (idx, &hh) in hand_ids.iter().enumerate() {
             let h_actor: &Nd = acts.iter().find(|x| hof(x) == Some(hh)).unwrap();
             let hy: f32 = pos(h_actor).unwrap()[1];
-            assert!((hy - body_y).abs() < 1e-3, "hand {idx} should match grounded body y={body_y}, got {hy}");
+            assert!((hy - body_y).abs() < 2.0, "hand {idx} should stay near grounded body y={body_y}, got {hy}");
             let hid: String = format!("Enemy_DeadHand_Hand_{:08x}_{idx}", pick.hash as u32);
             let hel: usize = (0..a.els.len()).find(|&i| a.prop_str(i, "InstanceName") == Some(hid.as_str())).expect("hand element");
             assert_eq!(a.el_name(hel), "ActorLogicSimpleActor");
@@ -3640,6 +3663,116 @@ mod tests {
     }
 
     #[test]
+    fn feat_dead_hand_solo_uses_one_spawn_slot_and_attaches_no_hands() {
+        assert_eq!(spawn_slots(dh::CLASS), 1);
+        assert_eq!(spawn_slots(enc::HAND), 5);
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d
+            .placements
+            .iter()
+            .find(|p| p.scope == ed::Scope::Enemy && p.source == Src::Vanilla && p.can_be_swapped && p.room.is_some() && p.kind != enc::HAND && !p.id.contains('/'))
+            .unwrap();
+        let pick: Pk = pick_of(&pl.id, dh::CLASS);
+        let w: Written = write_forced(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
+        assert!(!w.outs.iter().any(|o| o.path.contains("Ootrr_DeadHand_")));
+        let mut found_body: bool = false;
+        for o in w.outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            assert!(!acts.iter().any(|a| gy(a) == enc::FINGERS));
+            if let Some(body) = acts.iter().find(|a| hof(a) == Some(pick.hash)) {
+                assert_eq!(gy(body), dh::CLASS);
+                assert!(dead_hand_refs(body, pick.hash).is_empty());
+                found_body = true;
+            }
+        }
+        assert!(found_body);
+    }
+
+    #[test]
+    fn feat_dead_hand_solo_extra_spawns_without_hands() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let solo: Ad = Ad {
+            id: "test/solo_dead_hand".to_string(),
+            map: "DeathMountainTrail".to_string(),
+            age: Age::Child,
+            room: None,
+            kind: dh::CLASS.to_string(),
+            pos: [0.0, 0.0, 0.0],
+            rot_y: 0.0,
+            scale: None,
+            behavior: None,
+        };
+        let outs: Vec<Ot> = write_extras(&mut rf, &none, &[solo]).unwrap();
+        let mut solo_count: usize = 0;
+        for o in outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            assert!(!acts.iter().any(|a| gy(a) == enc::FINGERS));
+            solo_count += acts.iter().filter(|a| gy(a) == dh::CLASS).count();
+        }
+        assert_eq!(solo_count, 1);
+    }
+
+    #[test]
+    fn bug_swapped_vanilla_dead_hand_to_mob_attaches_four_mob_hands_and_aigroup() {
+        let Some(mut rf) = game() else {
+            return;
+        };
+        let d: &ed::Data = ed::data().unwrap();
+        let pl: &ed::Placement = d
+            .placements
+            .iter()
+            .find(|p| p.source == Src::Vanilla && p.can_be_swapped && p.kind == enc::HAND)
+            .unwrap();
+        let pick: Pk = pick_of(&pl.id, dh::MOB_CLASS);
+        let w: Written = write_forced(&mut rf, &none, std::slice::from_ref(&pick), &[]).unwrap();
+        assert!(w.outs.iter().any(|o| o.path.contains("Ootrr_DeadHand_")), "missing Dead Hand AiGroup graph");
+        let mut mob_bodies: usize = 0;
+        let mut mob_hands: usize = 0;
+        for o in w.outs.iter().filter(|o| o.path.starts_with(BANC) && o.path.ends_with(EXT)) {
+            let y: By = By::parse(&rf.zs.decompress(&o.z).unwrap()).unwrap();
+            let acts: &[Nd] = y.root.get("Actors").and_then(|l| l.as_arr()).unwrap_or(&[]);
+            mob_bodies += acts.iter().filter(|a| hof(a) == pl.hash && gy(a) == dh::MOB_CLASS).count();
+            mob_hands += acts.iter().filter(|a| gy(a) == dh::MOB_HAND_CLASS).count();
+        }
+        assert_eq!(mob_bodies, 1);
+        assert_eq!(mob_hands, 4);
+    }
+
+    #[test]
+    fn bug_dead_hand_attach_snaps_each_hand_to_slope_floor() {
+        let mesh: ground::Mesh = ground::Mesh {
+            verts: vec![
+                [-20.0, 6.0, -20.0],
+                [20.0, 14.0, -20.0],
+                [20.0, 14.0, 20.0],
+                [-20.0, 6.0, 20.0],
+            ],
+            faces: vec![vec![0, 1, 2, 3]],
+            open: vec![vec![true; 4]],
+            next: vec![vec![-1; 4]],
+        };
+        let gr: Gr = Gr::build(&[mesh]);
+        let bh: u64 = 0x5555_6666_7777_8888;
+        let mut body: Nd = am::actor(dh::MOB_CLASS, bh, [0.0, 10.0, 0.0], [0.0; 3]);
+        let mut seen: Map<u64, u32> = Map::from([(bh, 1)]);
+        let mut rng: Rng = Rng::from_text("dead-hand-slope-test");
+        let (hands, _): (Vec<Nd>, Vec<u64>) = dead_hand_attach(&mut body, bh, [0.0, 10.0, 0.0], 0.0, None, Some(&gr), &mut seen, &mut rng);
+        assert_eq!(hands.len(), 4);
+        let ys: Vec<f32> = hands.iter().map(|h| pos(h).unwrap()[1]).collect();
+        let min_y: f32 = ys.iter().copied().fold(f32::INFINITY, f32::min);
+        let max_y: f32 = ys.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        assert!((min_y - (10.0 - enc::RING * 0.2)).abs() < 1e-3, "low hand y={min_y}");
+        assert!((max_y - (10.0 + enc::RING * 0.2)).abs() < 1e-3, "high hand y={max_y}");
+    }
+
+    #[test]
     fn built_relocates_ground_kind_to_alt_spot_and_keeps_flier_and_vanilla_at_primary() {
         let d: &ed::Data = ed::data().unwrap();
         let pl: &ed::Placement = d.placement("694c99ecf4c1e44d").unwrap();
@@ -3775,7 +3908,7 @@ mod tests {
     }
 
     #[test]
-    fn feat_crumbling_ganon_redead_and_stalfos_swaps_rewrite_aigroup_and_drop_mutual_links() {
+    fn feat_crumbling_ganon_redead_and_stalfos_swaps_rewrite_aigroup() {
         let Some(mut rf) = game() else {
             return;
         };

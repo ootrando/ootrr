@@ -1,5 +1,6 @@
 pub mod anim;
 pub mod equip;
+pub mod hook_wheel;
 #[cfg(test)]
 mod logic;
 pub mod player;
@@ -13,7 +14,7 @@ use crate::romfs::Romfs;
 use crate::settings::{Setting, Settings};
 use crate::staging::Out;
 
-pub const NOTE: &str = "Ageless items are enabled. Child and Adult Link can equip and use the selected cross-age items, and the logic accounts for them. Untested in game.";
+pub const NOTE: &str = "Child and Adult Link can share the chosen ageless items. The logic counts on them.";
 
 pub const KOKIRI_SWORD: &str = "ageless_kokiri_sword";
 pub const MASTER_SWORD: &str = "ageless_master_sword";
@@ -114,6 +115,10 @@ impl Opts {
             || self.strength
     }
 
+    pub fn hook_can_swap(&self) -> bool {
+        self.hookshot || self.slingshot || self.bow
+    }
+
     pub fn child_needs_adult_anims(&self) -> bool {
         self.master_sword
             || self.giants_knife
@@ -158,31 +163,31 @@ impl Opts {
 pub fn settings() -> Vec<Setting> {
     vec![
         Setting::toggle(KOKIRI_SWORD_NUM, KOKIRI_SWORD, "world", "Ageless Kokiri Sword", false)
-            .tip("Adult Link can equip and use the Kokiri Sword. Untested in game."),
+            .tip("Adult Link can use the Kokiri Sword."),
         Setting::toggle(MASTER_SWORD_NUM, MASTER_SWORD, "world", "Ageless Master Sword", false)
-            .tip("Child Link can equip and use the Master Sword. Untested in game."),
+            .tip("Child Link can use the Master Sword."),
         Setting::toggle(GIANTS_KNIFE_NUM, GIANTS_KNIFE, "world", "Ageless Giant's Knife", false)
-            .tip("Child Link can equip and use the Giant's Knife. Untested in game."),
+            .tip("Child Link can use the Giant's Knife."),
         Setting::toggle(BIGGORON_SWORD_NUM, BIGGORON_SWORD, "world", "Ageless Biggoron's Sword", false)
-            .tip("Child Link can equip and use Biggoron's Sword. Untested in game."),
+            .tip("Child Link can use Biggoron's Sword."),
         Setting::toggle(DEKU_SHIELD_NUM, DEKU_SHIELD, "world", "Ageless Deku Shield", false)
-            .tip("Adult Link can equip and use the Deku Shield. Untested in game."),
+            .tip("Adult Link can use the Deku Shield."),
         Setting::toggle(HYLIAN_SHIELD_NUM, HYLIAN_SHIELD, "world", "Ageless Hylian Shield", false)
-            .tip("Child Link holds the Hylian Shield upright on his arm like Adult Link instead of crouching under it, and logic counts Child Link as shielded with it. Untested in game."),
+            .tip("Child Link holds the Hylian Shield on his arm like Adult Link instead of crouching under it. The logic counts it as a shield for him."),
         Setting::toggle(STICKS_NUM, STICKS, "world", "Ageless Sticks", false)
-            .tip("Adult Link can equip and use Deku Sticks. Untested in game."),
+            .tip("Adult Link can use Deku Sticks."),
         Setting::toggle(BOOMERANG_NUM, BOOMERANG, "world", "Ageless Boomerang", false)
-            .tip("Adult Link can equip and use the Boomerang. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Adult Link can use the Boomerang. Some of its effects and sounds are wrong."),
         Setting::toggle(HAMMER_NUM, HAMMER, "world", "Ageless Hammer", false)
-            .tip("Child Link can equip and use the Megaton Hammer. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Megaton Hammer. Some of its effects and sounds are wrong."),
         Setting::toggle(HOOKSHOT_NUM, HOOKSHOT, "world", "Ageless Hookshot", false)
-            .tip("Child Link can equip and use the Hookshot and Longshot. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Hookshot and Longshot. Some of their effects and sounds are wrong."),
         Setting::toggle(SLINGSHOT_NUM, SLINGSHOT, "world", "Ageless Slingshot", false)
-            .tip("Adult Link can equip and use the Fairy Slingshot. Untested in game."),
+            .tip("Adult Link can use the Fairy Slingshot."),
         Setting::toggle(BOW_NUM, BOW, "world", "Ageless Bow", false)
-            .tip("Child Link can equip and use the Fairy Bow and elemental arrows. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Fairy Bow and the Fire, Ice and Light Arrows. Some of their effects and sounds are wrong."),
         Setting::toggle(STRENGTH_NUM, STRENGTH, "world", "Ageless Strength", false)
-            .tip("Child Link can use the Silver and Golden Gauntlets, and Adult Link can use the Goron's Bracelet. Contains minor video and audio FX bugs. Untested in game."),
+            .tip("Child Link can use the Silver and Golden Gauntlets, and Adult Link the Goron's Bracelet. Some of their effects and sounds are wrong."),
     ]
 }
 
@@ -222,6 +227,10 @@ pub fn stage(rf: &mut Romfs, late: &mut Vec<Out>, work: &P, o: &Opts, master_swo
     player::stage(rf, late, work, o)?;
     anim::stage(rf, late, o)?;
     equip::stage(rf, late, work, o)?;
+    utility::stage(rf, late, work, o)?;
+    if o.hook_can_swap() {
+        hook_wheel::stage(rf, late, work)?;
+    }
     Ok(())
 }
 
@@ -250,8 +259,11 @@ mod tests {
     #[test]
     fn tooltips_follow_project_rules() {
         for s in settings() {
-            assert!(s.tip.ends_with("Untested in game."), "{}: {}", s.id, s.tip);
-            assert!(!s.tip.contains(';') && !s.tip.contains('\u{2014}'), "{}: {}", s.id, s.tip);
+            assert!(s.tip.contains("Link can use ") || s.tip.contains("Link holds "), "{}: {}", s.id, s.tip);
+            assert!(s.tip.ends_with('.'), "{}: {}", s.id, s.tip);
+            for bad in [";", "\u{2014}", "exefs", "game code changes", "Untested in game", "equip and use", "FX"] {
+                assert!(!s.tip.contains(bad) && !NOTE.contains(bad), "{}: {bad}: {}", s.id, s.tip);
+            }
         }
     }
 
@@ -277,6 +289,10 @@ mod tests {
             player::CHILD_PACK,
             player::ADULT_PACK,
             player::BASE_PACK,
+            "Pack/Actor/PouchPlayer_Child.pack.zs",
+            "Pack/Actor/PouchPlayer_Adult.pack.zs",
+            "Pack/Actor/Enemy_MiddleBoss_DarkLink.pack.zs",
+            "Pack/Actor/Weapon_Shield_DarkLinkShield.pack.zs",
             anim::CHILD_AGELESS_PATH,
             anim::CHILD_AGELESS_02_PATH,
             anim::ADULT_AGELESS_PATH,
@@ -288,9 +304,13 @@ mod tests {
             "Pack/Actor/Weapon_Sword_Giant.pack.zs",
             "Pack/Actor/Weapon_Boomerang.pack.zs",
             "Pack/Actor/NormalArrow.pack.zs",
+            crate::qol::gear_cycle::COUNTER_FILE,
+            hook_wheel::EVENT_FILE,
+            hook_wheel::MAIN_FILE,
             "Pack/Actor/Item_Sword_Master.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Silver.pack.zs",
             "Pack/Actor/Armor_Adult_Gauntlet_Gold.pack.zs",
+            utility::SILVER_BLOCK_LOGIC,
             crate::rsizetable::TABLE_PATH,
         ] {
             let p: std::path::PathBuf = f.split('/').fold(out.clone(), |a, x| a.join(x));

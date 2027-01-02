@@ -11,17 +11,26 @@
 //! does with its own arrows and sticks (Pose_Shop).
 
 use crate::byml::{Byml, Node};
-use crate::error::Res;
+use crate::error::{Error as E, Res};
 use crate::fres::bin::{f32_at, name, ptr_at, u16_at, u32_at};
 use crate::fres::half;
 use crate::fres::model::{self, Attr, Model, Vtx, BONE};
 use crate::fres::space::{euler, invert, mul, point, quat, srt, Mat};
+use crate::pickup_pack::actor::SPIN;
+use crate::romfs::Romfs;
+use crate::soul_model::{pose_file, ROOT_BONE, SKL_ROOT};
 
 /// The pose a shelf actor rests in: the first of these its animation files hold.
 pub const POSES: [&str; 2] = ["Pose_Shop", "Pose_Common"];
 /// How far above the board an item stands, and how much air it keeps below the next one, in metres.
 pub const AIR: f32 = 0.005;
 pub const MIN_SCALE: f32 = 0.4;
+pub const SIGN_TOP: f32 = 0.095;
+pub const SHOWN: f32 = 0.06;
+pub const MIN_VISIBLE_TOP: f32 = SIGN_TOP + SHOWN;
+pub const TURN_POSES: [&str; 1] = ["Pose_Common"];
+
+pub type Span = ([f32; 3], [f32; 3]);
 
 const COMMON: &str = "Item_Common_Animation";
 const HALF3: u32 = 0x1505;
@@ -33,6 +42,8 @@ const TRACK: usize = 0x38;
 const SCALING: u32 = 0x300;
 const MAYA: u32 = 0x200;
 const FREE: u32 = 1 << 23;
+const CURVES: u32 = 0x40;
+const SHIFT_AT: usize = 7;
 
 /// A shelf spot in millimetres: the board's top measured from the vanilla placement, and the free
 /// height from there to whatever is above.
@@ -77,11 +88,16 @@ pub struct Seat {
 }
 
 impl Stand {
+    pub fn times(self, k: f32) -> Stand {
+        Stand { below: self.below * k, above: self.above * k }
+    }
+
     pub fn seat(&self, s: Spot) -> Seat {
         let room: f32 = s.gap as f32 / 1000.0 - 2.0 * AIR;
         let tall: f32 = self.below + self.above;
         let k: f32 = if tall > room { (room / tall).max(MIN_SCALE) } else { 1.0 };
-        Seat { dy: s.board as f32 / 1000.0 + AIR + self.below * k, scale: (k < 1.0).then_some(k) }
+        let rise: f32 = if self.above > 0.0 { (MIN_VISIBLE_TOP.min(room) - AIR - tall * k).max(0.0) } else { 0.0 };
+        Seat { dy: s.board as f32 / 1000.0 + AIR + rise + self.below * k, scale: (k < 1.0).then_some(k) }
     }
 }
 
@@ -110,13 +126,14 @@ fn clips(b: &[u8]) -> Res<Vec<Clip>> {
             let e: usize = list + k * TRACK;
             let flags: u32 = u32_at(b, e + 0x28)?;
             let mut base: [Option<f64>; 10] = [None; 10];
-            // A moving track's base is not a pose by itself, the bone's own rest is closer.
-            if b.get(e + 0x2e) == Some(&0) && flags & 0x38 != 0 {
+            let still: bool = b.get(e + 0x2e) == Some(&0);
+            if flags & 0x38 != 0 {
                 let mut p: usize = ptr_at(b, e + 0x10)?;
                 for (bit, from, n) in [(0x08, 0, 3), (0x10, 3, 4), (0x20, 7, 3)] {
                     if flags & bit != 0 {
-                        for v in base.iter_mut().skip(from).take(n) {
-                            *v = Some(f32_at(b, p)? as f64);
+                        for (k, v) in base.iter_mut().enumerate().skip(from).take(n) {
+                            let x: f64 = f32_at(b, p)? as f64;
+                            *v = (still || (k >= SHIFT_AT && flags & (CURVES << k) == 0)).then_some(x);
                             p += 4;
                         }
                     }
@@ -129,7 +146,12 @@ fn clips(b: &[u8]) -> Res<Vec<Clip>> {
     Ok(out)
 }
 
-fn posed(b: &[u8], m: &Model, clip: Option<&Clip>) -> Res<Vec<Mat>> {
+fn track<'a>(turn: Option<&'a Clip>, pose: Option<&'a Clip>, bone: &str) -> Option<(&'a Clip, &'a Track)> {
+    let order: [Option<&'a Clip>; 2] = if bone == ROOT_BONE { [turn, pose] } else { [pose, turn] };
+    order.into_iter().flatten().find_map(|c| c.tracks.iter().find(|t| t.bone == bone).map(|t| (c, t)))
+}
+
+fn posed(b: &[u8], m: &Model, turn: Option<&Clip>, pose: Option<&Clip>, rot: Option<[f32; 3]>) -> Res<Vec<Mat>> {
     let sk: usize = ptr_at(b, m.fmdl + 0x18)?;
     let list: usize = ptr_at(b, sk + 0x10)?;
     let rest_quat: bool = (u32_at(b, sk + 4)? >> 12) & 3 == 0;
@@ -142,7 +164,7 @@ fn posed(b: &[u8], m: &Model, clip: Option<&Clip>) -> Res<Vec<Mat>> {
         }
         let mut by_quat: bool = rest_quat;
         let mut free: bool = false;
-        if let Some((c, t)) = clip.and_then(|c| c.tracks.iter().find(|t| t.bone == bone.name).map(|t| (c, t))) {
+        if let Some((c, t)) = track(turn, pose, &bone.name) {
             for (x, n) in v.iter_mut().zip(t.base) {
                 *x = n.unwrap_or(*x);
             }
@@ -151,8 +173,16 @@ fn posed(b: &[u8], m: &Model, clip: Option<&Clip>) -> Res<Vec<Mat>> {
                 by_quat = c.quat;
             }
         }
-        let turn: [[f64; 3]; 3] = if by_quat { quat([v[3], v[4], v[5], v[6]]) } else { euler([v[3], v[4], v[5]]) };
-        let mut own: Mat = srt([v[0], v[1], v[2]], turn, [v[7], v[8], v[9]]);
+        if let Some(r) = rot.filter(|r| bone.name == SKL_ROOT && *r != [0.0; 3]) {
+            if by_quat {
+                return Err(E::Format("stand: the model's Skl_Root is not turned by angles, a delta cannot be added"));
+            }
+            for (x, d) in v.iter_mut().skip(3).zip(r) {
+                *x += d as f64;
+            }
+        }
+        let spun: [[f64; 3]; 3] = if by_quat { quat([v[3], v[4], v[5], v[6]]) } else { euler([v[3], v[4], v[5]]) };
+        let mut own: Mat = srt([v[0], v[1], v[2]], spun, [v[7], v[8], v[9]]);
         if let Some(up) = bone.parent.filter(|_| free).and_then(|p| sizes.get(p)).filter(|s| s.iter().all(|x| *x != 0.0)) {
             for (row, s) in own.iter_mut().zip(up) {
                 row.iter_mut().take(3).for_each(|x| *x /= s);
@@ -183,8 +213,8 @@ fn weights(b: &[u8], v: &Vtx, q: usize) -> Option<Vec<(usize, f64)>> {
     Some(out)
 }
 
-fn reach(b: &[u8], m: &Model, bones: &[Mat]) -> Res<Option<Stand>> {
-    let (mut lo, mut hi): (f64, f64) = (f64::MAX, f64::MIN);
+fn reach(b: &[u8], m: &Model, bones: &[Mat]) -> Res<Option<Span>> {
+    let (mut lo, mut hi): ([f64; 3], [f64; 3]) = ([f64::MAX; 3], [f64::MIN; 3]);
     let back: Vec<Option<Mat>> = m.bones.iter().map(|x| invert(&x.world)).collect();
     for s in &m.shapes {
         let Some(v) = m.vtx.get(s.vbi as usize) else { return Ok(None) };
@@ -196,12 +226,12 @@ fn reach(b: &[u8], m: &Model, bones: &[Mat]) -> Res<Option<Stand>> {
             for (k, x) in src.iter_mut().enumerate() {
                 *x = if p.format == HALF3 { half::to_f32(u16_at(b, q + p.offset + 2 * k)?) } else { f32_at(b, q + p.offset + 4 * k)? } as f64;
             }
-            let y: f64 = if v.skin == 0 {
+            let end: [f64; 3] = if v.skin == 0 {
                 let Some(w) = bones.get(own) else { return Ok(None) };
-                point(w, src)[1]
+                point(w, src)
             } else {
                 let Some(ws) = weights(b, v, q) else { return Ok(None) };
-                let mut y: f64 = 0.0;
+                let mut sum: [f64; 3] = [0.0; 3];
                 for (r, w) in ws.into_iter().filter(|x| x.1 > 0.0) {
                     let Some(j) = m.rigid.get(r).copied().filter(|j| *j < bones.len()) else { return Ok(None) };
                     let at: [f64; 3] = if v.skin == 1 {
@@ -210,41 +240,87 @@ fn reach(b: &[u8], m: &Model, bones: &[Mat]) -> Res<Option<Stand>> {
                         let Some(inv) = &back[j] else { return Ok(None) };
                         point(inv, src)
                     };
-                    y += w * point(&bones[j], at)[1];
+                    for (x, d) in sum.iter_mut().zip(point(&bones[j], at)) {
+                        *x += w * d;
+                    }
                 }
-                y
+                sum
             };
-            lo = lo.min(y);
-            hi = hi.max(y);
+            for (k, x) in end.into_iter().enumerate() {
+                lo[k] = lo[k].min(x);
+                hi[k] = hi[k].max(x);
+            }
         }
     }
-    Ok((lo <= hi && lo.is_finite() && hi.is_finite()).then_some(Stand { below: -lo as f32, above: hi as f32 }))
+    let sound: bool = lo.iter().zip(&hi).all(|(a, b)| a <= b && a.is_finite() && b.is_finite());
+    Ok(sound.then_some((lo.map(|x| x as f32), hi.map(|x| x as f32))))
 }
 
-/// Measures a model file in the pose a shelf shows it in, from its animation files.
-pub fn measure(model: &[u8], anims: &[Vec<u8>]) -> Res<Option<Stand>> {
+pub fn bounds(model: &[u8], anims: &[Vec<u8>], turn: Option<&str>, names: &[&str], rot: Option<[f32; 3]>) -> Res<Option<Span>> {
     let m: Model = model::read(model)?;
     let mut all: Vec<Clip> = Vec::new();
     for a in anims {
         all.extend(clips(a)?);
     }
-    let clip: Option<&Clip> = POSES.iter().find_map(|p| all.iter().rev().find(|c| c.name == *p));
-    reach(model, &m, &posed(model, &m, clip)?)
+    let named = |n: &str| all.iter().rev().find(|c| c.name == n);
+    let pose: Option<&Clip> = names.iter().find_map(|n| named(n));
+    reach(model, &m, &posed(model, &m, turn.and_then(named), pose, rot)?)
+}
+
+fn upright(s: Span) -> Stand {
+    Stand { below: -s.0[1], above: s.1[1] }
+}
+
+pub fn measure(model: &[u8], anims: &[Vec<u8>]) -> Res<Option<Stand>> {
+    Ok(bounds(model, anims, None, &POSES, None)?.map(upright))
+}
+
+fn model_file(row: &Node) -> Option<String> {
+    Some(format!("Model/{}.{}.bfres.zs", row.get("ModelProjectName")?.as_str()?, row.get("FmdbName")?.as_str()?))
+}
+
+pub fn anim_names(row: &Node) -> Vec<&str> {
+    row.get(crate::soul_model::ANIM_LIST).and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|a| a.get("ModelProjectName")?.as_str()).collect()
+}
+
+pub fn turning(rf: &mut Romfs, row: &Node, anims: &[String]) -> Res<Option<Stand>> {
+    let Some(f) = model_file(row) else { return Ok(None) };
+    if !rf.has(&f)? {
+        return Ok(None);
+    }
+    let m: Vec<u8> = rf.read_zs(&f)?;
+    let mut files: Vec<Vec<u8>> = Vec::new();
+    for n in std::iter::once(COMMON).chain(anims.iter().map(|n| n.as_str()).filter(|n| *n != COMMON)) {
+        let a: String = pose_file(n);
+        if let Some(d) = crate::master_sword::item::made_pose(rf, n)? {
+            files.push(d);
+        } else if rf.has(&a)? {
+            files.push(rf.read_zs(&a)?);
+        }
+    }
+    Ok(bounds(&m, &files, Some(SPIN), &TURN_POSES, None)?.map(upright))
+}
+
+fn written(row: &Node) -> Option<Stand> {
+    let y = |k: &str| -> Option<f32> {
+        match row.get(k)?.get("Y")? {
+            Node::F32(v) => Some(*v),
+            _ => None,
+        }
+    };
+    Some(Stand { below: -y("ModelAabbMin")?, above: y("ModelAabbMax")? })
 }
 
 /// The stand of the actor `look`, from its row in the actor table `t` and its model files.
 pub fn of(t: &Byml, look: &str, read: &mut dyn FnMut(&str) -> Res<Vec<u8>>) -> Option<Stand> {
     let row: &Node = crate::pickup_pack::rows::find(t, look)?;
     let rough = || crate::pickup_pack::lift::below_of(row).map(|below| Stand { below, above: 0.0 });
-    let names: Vec<&str> = row.get(crate::soul_model::ANIM_LIST).and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(|a| a.get("ModelProjectName")?.as_str()).collect();
-    // A boss figure's own animation file already stands it on the board (soul_model).
+    let names: Vec<&str> = anim_names(row);
     if names.iter().any(|n| n.starts_with("Obj_SoulFig_") || n.starts_with("Obj_SoulGnd_")) {
-        return rough();
+        return written(row);
     }
-    let project: &str = row.get("ModelProjectName")?.as_str()?;
-    let fmdb: &str = row.get("FmdbName")?.as_str()?;
-    let Ok(m) = read(&format!("Model/{project}.{fmdb}.bfres.zs")) else { return rough() };
-    let anims: Vec<Vec<u8>> = names.iter().filter(|n| **n != COMMON).filter_map(|n| read(&format!("Model/{n}.anim.bfres.zs")).ok()).collect();
+    let Ok(m) = read(&model_file(row)?) else { return rough() };
+    let anims: Vec<Vec<u8>> = names.iter().filter(|n| **n != COMMON).filter_map(|n| read(&pose_file(n)).ok()).collect();
     measure(&m, &anims).ok().flatten().or_else(rough)
 }
 
@@ -252,7 +328,6 @@ pub fn of(t: &Byml, look: &str, read: &mut dyn FnMut(&str) -> Res<Vec<u8>>) -> O
 mod tests {
     use super::*;
     use crate::pickup_pack::rows;
-    use crate::romfs::Romfs;
     use crate::shelf::banc;
     use crate::shops::data::table;
 
@@ -275,8 +350,109 @@ mod tests {
         let k: f32 = b.scale.unwrap();
         let (low, top): (f32, f32) = (b.dy - tall.below * k, b.dy + tall.above * k);
         assert!((low - (0.02 + AIR)).abs() < 1e-5 && (top - (0.52 - AIR)).abs() < 1e-5, "{b:?}");
+        assert_eq!(tall.times(0.5), Stand { below: 0.15, above: 0.2 });
+        assert_eq!(tall.times(0.5).seat(at(20, 500)).scale, None);
         // A model that starts above its origin comes down to the board.
         assert!(Stand { below: -0.034, above: 0.304 }.seat(at(0, 500)).dy < 0.0);
+    }
+
+    const HEALTH_SIGHT: Stand = Stand { below: -0.142, above: 0.202 };
+
+    #[test]
+    fn a_short_deal_rises_above_the_price_sign_and_a_tall_or_unmeasured_one_does_not() {
+        let sp: Spot = spot("KF Shop", 4).unwrap();
+        let board: f32 = sp.board as f32 / 1000.0;
+        let dy: f32 = HEALTH_SIGHT.seat(sp).dy;
+        let (low, top): (f32, f32) = (dy - HEALTH_SIGHT.below - board, dy + HEALTH_SIGHT.above - board);
+        assert!((top - MIN_VISIBLE_TOP).abs() < 1e-5 && low >= SIGN_TOP - 1e-5, "{low} {top}");
+        assert!((dy - (-0.133)).abs() > 0.08, "{dy}");
+        let tall: Stand = Stand { below: 0.1, above: 0.1 };
+        assert!((tall.seat(sp).dy - (board + AIR + 0.1)).abs() < 1e-6);
+        let unmeasured: Stand = Stand { below: 0.0, above: 0.0 };
+        assert!((unmeasured.seat(sp).dy - (board + AIR)).abs() < 1e-6);
+        let tight: Seat = HEALTH_SIGHT.seat(at(0, 100));
+        assert!(tight.dy + HEALTH_SIGHT.above <= 0.1 - AIR && tight.scale.is_none(), "{tight:?}");
+    }
+
+    #[test]
+    fn no_kokiri_shop_price_sign_reaches_above_the_sign_top() {
+        let Some(mut rf) = real() else { return };
+        let t: Byml = rf.read_byml(rows::ACTOR_INFO).unwrap();
+        let shops: &crate::shops::data::Table = table().unwrap();
+        let sh: &crate::shops::data::Shop = shops.shop("KF Shop").unwrap();
+        let mut tops: Vec<f32> = Vec::new();
+        for f in crate::placement::banc_files(&rf).unwrap().iter().filter(|f| f.contains("/KokiriForest_")) {
+            let y: Byml = Byml::parse(&rf.read_zs(f).unwrap()).unwrap();
+            let all: Vec<(String, [f32; 3])> = y.root.get("Actors").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(placed).collect();
+            let signs: Vec<&(String, [f32; 3])> = all.iter().filter(|a| a.0.starts_with("Shop_Board_")).collect();
+            for (g, at) in signs {
+                let over: f32 = match rows::find(&t, g).and_then(|r| r.get("ModelAabbMax")).and_then(|m| m.get("Y")) {
+                    Some(Node::F32(v)) => *v,
+                    other => panic!("{g} {other:?}"),
+                };
+                let board: f32 = boards(&mut rf, sh).into_iter().min_by(|a, b| far(a, at).total_cmp(&far(b, at))).unwrap()[1];
+                tops.push(at[1] + over - board);
+            }
+        }
+        let top: f32 = tops.iter().copied().fold(f32::MIN, f32::max);
+        println!("highest price sign top above its board: {top}");
+        assert!(tops.len() >= 10 && top <= SIGN_TOP && top > SIGN_TOP - 0.02, "{top} {tops:?}");
+    }
+
+    fn far(a: &[f32; 3], b: &[f32; 3]) -> f32 {
+        (0..3).map(|i| (a[i] - b[i]) * (a[i] - b[i])).sum()
+    }
+
+    fn placed(a: &Node) -> Option<(String, [f32; 3])> {
+        let t: &[Node] = a.get("Translate")?.as_arr()?;
+        let n = |i: usize| match t.get(i) {
+            Some(Node::F32(v)) => Some(*v),
+            _ => None,
+        };
+        Some((a.get("Gyaml")?.as_str()?.to_string(), [n(0)?, n(1)?, n(2)?]))
+    }
+
+    fn boards(rf: &mut Romfs, sh: &crate::shops::data::Shop) -> Vec<[f32; 3]> {
+        let mut out: Vec<[f32; 3]> = Vec::new();
+        for b in &sh.bancs {
+            let y: Byml = Byml::parse(&rf.read_zs(b).unwrap()).unwrap();
+            let all: Vec<(String, [f32; 3])> = y.root.get("Actors").and_then(Node::as_arr).unwrap_or(&[]).iter().filter_map(placed).collect();
+            for k in &sh.keepers {
+                for slot in 0..8 {
+                    for g in banc::on_shelf(&y, k, slot) {
+                        let rise: f32 = spot("KF Shop", slot).unwrap().board as f32 / 1000.0;
+                        out.extend(all.iter().filter(|a| a.0 == g).map(|a| [a.1[0], a.1[1] + rise, a.1[2]]));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_turning_model_takes_its_root_from_the_turn_and_the_rest_from_its_own_pose() {
+        let Some(mut rf) = real() else { return };
+        let t: Byml = rf.read_byml(rows::ACTOR_INFO).unwrap();
+        for (look, below) in [("Obj_Token_Gold", 0.143), ("Item_Scale_Gold", 0.153),("Dm_Item_Sheik_Harp", 0.020)] {
+            let row: &Node = rows::find(&t, look).unwrap();
+            let anims: Vec<String> = anim_names(row).into_iter().map(str::to_string).collect();
+            let s: Stand = turning(&mut rf, row, &anims).unwrap().unwrap();
+            assert!((s.below - below).abs() < 0.002, "{look} {s:?}");
+        }
+        let still: Stand = of(&t, "Dm_Item_Sheik_Harp", &mut |p| rf.read_zs(p)).unwrap();
+        assert!((still.below - 0.250).abs() < 0.002, "{still:?}");
+        let seat: Seat = still.seat(spot("KF Shop", 6).unwrap());
+        assert!((seat.dy - still.below - (-0.006 + AIR)).abs() < 1e-5, "{seat:?}");
+    }
+
+    #[test]
+    fn a_turned_root_swaps_the_axes_of_the_bounds() {
+        let Some(mut rf) = real() else { return };
+        let m: Vec<u8> = rf.read_zs("Model/Item_Harp_Sheik.Item_Harp_Sheik.bfres.zs").unwrap();
+        let a: Span = bounds(&m, &[], None, &POSES, None).unwrap().unwrap();
+        let b: Span = bounds(&m, &[], None, &POSES, Some([0.0, 0.0, std::f32::consts::FRAC_PI_2])).unwrap().unwrap();
+        let size = |s: &Span, i: usize| s.1[i] - s.0[i];
+        assert!((size(&a, 0) - size(&b, 1)).abs() < 1e-3 && (size(&a, 1) - size(&b, 0)).abs() < 1e-3 && (size(&a, 2) - size(&b, 2)).abs() < 1e-3, "{a:?} {b:?}");
     }
 
     #[test]

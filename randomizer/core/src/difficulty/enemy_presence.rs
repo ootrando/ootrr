@@ -227,7 +227,7 @@ pub fn commit(rf: &mut Rf, have: Hv, want: Want, need: Map<String, Option<usize>
             *hits.entry(pid.clone()).or_insert(0) += 1;
             n += 1;
         }
-        for a in acts.iter_mut().filter(|a| gyaml(a) == FINGERS) {
+        for a in acts.iter_mut().filter(|a| gyaml(a) == FINGERS || gyaml(a) == crate::custom_enemies::dead_hand::MOB_HAND_CLASS) {
             let Some((was, f)) = hof(a).and_then(|h| hands.get(&h)) else {
                 continue;
             };
@@ -823,8 +823,10 @@ mod tests {
             return false;
         };
         let g: &str = crate::difficulty::extras::gyaml(a);
-        if ad.behavior.as_deref() == Some("dead_hand_hands") || crate::enemy_rando::write::origin(&ad.kind) == enc::HAND {
-            return (g == enc::HAND || g == enc::FINGERS) && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01 && (p[1] - at[1]).abs() < 0.01;
+        if ad.behavior.as_deref() == Some("dead_hand_hands") || ad.kind == enc::HAND || ad.kind == crate::custom_enemies::dead_hand::MOB_CLASS {
+            return (g == enc::HAND || g == enc::FINGERS || g == crate::custom_enemies::dead_hand::MOB_CLASS || g == crate::custom_enemies::dead_hand::MOB_HAND_CLASS)
+                && (p[0] - at[0]).hypot(p[2] - at[2]) <= enc::RING * 1.01
+                && (p[1] - at[1]).abs() < 0.01;
         }
         g == ad.kind && p == at
     }
@@ -845,7 +847,7 @@ mod tests {
         let op: BS<&str> = off.iter().map(|x| x.path.as_str()).collect();
         let np: BS<&str> = on.iter().map(|x| x.path.as_str()).filter(|p| *p != LIST).collect();
         assert!(op.is_subset(&np), "every file the setting off writes is still written");
-        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && x.path != crate::difficulty::minions::DODONGO_PACK && x.path != crate::difficulty::minions::EGG_PACK && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
+        for x in on.iter().filter(|x| !x.path.ends_with(EXT) && x.path != LIST && x.path != crate::difficulty::enemy_seals::SOUL_CHECK_PACK && x.path != crate::difficulty::minions::DODONGO_PACK && x.path != crate::difficulty::minions::EGG_PACK && x.path != crate::difficulty::enemy_shutters::CARPENTER_FILE && crate::difficulty::gates::pack_peer(&x.path).is_none() && !x.path.starts_with("Logic/") && !x.path.starts_with("Event/EventFlow/Ootrr_SoulSeal_") && !x.path.starts_with("RSDB/") && !x.path.starts_with("Mals/")) {
             let y: &Ot = off.iter().find(|y| y.path == x.path).unwrap();
             assert!(x.z == y.z, "{}: not a map file, changed", x.path);
         }
@@ -900,8 +902,15 @@ mod tests {
             let y: By = By::parse(&rf.zs.decompress(&x.z).unwrap()).unwrap();
             let m: &mut Map<u64, String> = souls.entry(x.path.clone()).or_default();
             let acts_y: Vec<Nd> = actors(&y);
-            let fingers: BS<u64> = acts_y.iter().filter(|a| crate::difficulty::extras::gyaml(a) == FINGERS).filter_map(hof).collect();
-            for a in acts_y.iter().filter(|a| crate::difficulty::extras::gyaml(a) == HAND) {
+            let fingers: BS<u64> = acts_y
+                .iter()
+                .filter(|a| matches!(crate::difficulty::extras::gyaml(a), FINGERS | crate::custom_enemies::dead_hand::MOB_HAND_CLASS))
+                .filter_map(hof)
+                .collect();
+            for a in acts_y
+                .iter()
+                .filter(|a| matches!(crate::difficulty::extras::gyaml(a), HAND | crate::custom_enemies::dead_hand::MOB_CLASS))
+            {
                 let Some(f) = hof(a).and_then(|h| m.get(&h)).cloned() else {
                     continue;
                 };

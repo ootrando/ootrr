@@ -1,17 +1,17 @@
 swing "Swing the club" start The swing begins->pickL
-  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields:
-  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, done->afterL fields:
-  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT
-  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields:
-  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields:
-  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields:
-  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT
-  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT
-  folded "Guard: Link is down" x4
-  folded "Guard: the game forbids attacking" x2
-  folded "Hit box of the club" x5
-  folded "Swing again and again" x3
-  folded "Set-up of the swing" x7
+  pick [locked] "Pick the swing" (SelectorMathLessOrEqualF32) exits: done->all fields: NoChangeWhenChildIsBusy=false NT, SelectChildOnEnterOnly=false NT, F32=null NT RO, F32Base=null NT
+  all [all] "At the same time" (Simultaneous) rm exits: a->clip, b->wave, done->afterL fields: EndPolicy=0 NT, ResultPolicy=0 NT
+  clip [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Attack" NT, BusyUntilFinish=true NT, IsIgnoreSameCommand=false NT
+  wave [action] "Shoot projectile" (BoolSelector) rm exits:  fields: CalculateTiming=0 NT, ChildFrameSync=false NT, InputValue=false NT, IsNoSelectWhenChildBusy=false NT, Input=null NT RO
+  after [all] "At the same time" (Simultaneous) rm exits: a->past, b->still, done->endL fields: EndPolicy=0 NT, ResultPolicy=1 NT
+  past [wait] "Until the shockwave ends" (BoolSelector) rm exits: done->wait fields: CalculateTiming=0 NT, ChildFrameSync=false NT, InputValue=false NT, IsNoSelectWhenChildBusy=false NT, Input=null NT RO
+  wait [wait] "Wait" (ExecuteGenericCounter) rm exits: done->end fields: frames=40frames NT, extra_random=0frames NT, ResultBeforeFinish=0 NT, ResultOnFinish=2 NT
+  still [action] "Play animation" (Common.ExecuteStopAndPlayAS.module) rm exits:  fields: clip="Wait" NT, BusyUntilFinish=false NT, IsIgnoreSameCommand=false NT
+  folded "Guard: Link is downed" x4
+  folded "Guard: attack forbidden" x2
+  folded "Club hitbox" x5
+  folded "Repeat swing" x3
+  folded "Swing setup" x7
   folded "QueryAIScheduleGetVectorDegree180" x1 NO NAME
   folded "QueryASGetHoldEventAnmGroup" x1 NO NAME
   folded "QueryActorGetHomeRotation" x1 NO NAME

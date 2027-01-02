@@ -1,0 +1,82 @@
+{
+  "format": 2,
+  "enemy": "Enemy_Dodongo",
+  "base": "Enemy_Dodongo",
+  "changes": [],
+  "enhanced": [
+    {
+      "op": "behavior",
+      "id": "can_hurt_other_enemies",
+      "card": "can_hurt_other_enemies",
+      "values": {
+        "enabled": true,
+        "protect_self": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "feint_breath",
+      "card": "feint",
+      "values": {
+        "command": "BasicAttack",
+        "variation": "Feint",
+        "chance": 20,
+        "at": 32,
+        "hold": 66,
+        "hold_long": 0,
+        "mode": "slow",
+        "slow_rate": 0.12
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "flame_tail",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "FlameTail",
+        "chance": 25,
+        "steps": ["BasicAttack", "SpinAttack"],
+        "gap": 6,
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "double_spin",
+      "card": "attack_chain",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "DoubleSpin",
+        "chance": 33,
+        "steps": ["Discover", "SpinAttack", "Turn", "SpinAttack"],
+        "gap": 18,
+        "gap_as": "Wait",
+        "recovery": 42,
+        "recover_as": "Wait"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "ember_spit",
+      "card": "projectile_attack",
+      "values": {
+        "trigger": "BasicAttack",
+        "variation": "EmberSpit",
+        "chance": 50,
+        "donor_actor": "Enemy_Poe_Hyrule",
+        "donor_projectile": "PoeHyrule_Bullet_FireBall",
+        "slot": "FireBall",
+        "bone": "Item",
+        "charge": 50,
+        "charge_as": "Inhale_Start",
+        "face_frames": 12,
+        "speed": 8.5,
+        "follow": 8,
+        "recovery": 48,
+        "recover_as": "Inhale_Miss"
+      }
+    }
+  ]
+}

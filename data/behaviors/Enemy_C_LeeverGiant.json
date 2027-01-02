@@ -1,0 +1,65 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_LeeverGiant",
+  "base": "Enemy_Leever_Big",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "force_normal_calc": true,
+        "force_system_range": true,
+        "system_range": 45.0,
+        "use_sight": false,
+        "use_intuition": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "detach_anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "no_sand",
+      "card": "ignore_sand_surface_check",
+      "values": {
+        "enabled": true,
+        "use_fixed_land_battle": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "chase",
+      "card": "leever_chase_fix",
+      "values": {
+        "disappear_verb": 96,
+        "wait_verb": 40,
+        "wait_result_policy": 0,
+        "selector_calc_timing": 1,
+        "target_slot": 0,
+        "brain_sense_type": 0,
+        "disable_forbid_area": true,
+        "enable_hit_bounce": true,
+        "remap_run_to_rush": true
+      }
+    },
+    {
+      "op": "data",
+      "file": "LifeParameters",
+      "path": "MaxLife",
+      "to": 16
+    },
+    {
+      "op": "data",
+      "file": "AttackParam",
+      "path": "BaseAttackPower",
+      "to": 3
+    }
+  ]
+}

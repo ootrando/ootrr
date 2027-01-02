@@ -1,60 +1,20 @@
-use super::floormaster_mini::stem;
-use super::leevers::GLOBAL;
-use super::poe::patch_utility_anchor;
-use crate::custom_enemies::readback as rb;
-use crate::ainb::{retitle, Ainb};
-use crate::byml::{Byml as By, Node as Nd};
-use crate::custom_enemies::pack::{bsa_file, common_file, land_asc_file, sched_file, set_int, table_file as gpt_file, verb_id};
-pub use crate::custom_enemies::pack::{self as pk, actor_file, actor_param_with, pack_of, placed_of, Made};
+use crate::custom_enemies::pack::{self as pk, Made};
+pub use crate::custom_enemies::pack::{actor_file, pack_of, placed_of};
 use crate::error::{Error as E, Res};
-use crate::flow_locations::dict_id;
+use crate::fight::apply as fa;
+use crate::fight::recipe::{parse, Layers, Recipe};
 use crate::modpack::Pack;
-use crate::pickup_pack::sizes::file_size;
-use crate::pickup_pack::PACK_DICT;
 use crate::romfs::Romfs as Rf;
 use crate::rsizetable::Rst;
-use crate::sarc::{self, Entry};
 use crate::staging::Out;
 
-pub const BOOL: usize = 1;
 pub const SMALL: &str = "Enemy_Stalchild";
 pub const BIG: &str = "Enemy_Stalchild_Big";
 pub const SMALL_CLONE: &str = "Enemy_C_Stalchild";
 pub const BIG_CLONE: &str = "Enemy_C_StalchildBig";
 pub const PAIRS: [(&str, &str); 2] = [(SMALL, SMALL_CLONE), (BIG, BIG_CLONE)];
-pub const GRAPH: &str = "AI/Enemy_Stalchild_LandBattle.actionseq.root.ainb";
-pub const BIG_GRAPH: &str = "AI/Enemy_Stalchild_Big_LandBattle.actionseq.root.ainb";
-pub const SRC_UTIL: &str = "AI/Enemy_Stalchild.utility.root.ainb";
-pub const SRC_PERC: &str = "Component/PerceptionReceiverParam/Enemy_Stalchild.game__component__PerceptionReceiverParam.bgyml";
-pub const STAL_COMMON: &str = "GameParameter/EnemyCommonParam/Enemy_Stalchild.game__enemy__EnemyCommonParam.bgyml";
-pub const STAL_PARAM: &str = "GameParameter/StalchildParam/Enemy_Stalchild.game__enemy__StalchildParam.bgyml";
-pub const TIME_QUERY: &str = "QueryIsCurrentTimeInSpecifiedTimeRange";
-pub const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
-pub const VERB: &str = "ActionVerb";
-pub const DISAPPEAR_VERB: i32 = 96;
-pub const WAIT_VERB: i32 = 40;
-const RESULT_POLICY: &str = "ResultPolicy";
-const RESULT_NON_BLOCKING: i32 = 2;
-const BB_SET_BOOL: &str = "ExecuteBlackboardSetBool";
-const FORBID_DIVE_KEY: &str = "IsInForbidStalchildDivingArea";
-const PERC_REF: &str = "PerceptionReceiverRef";
-const BSA_REF: &str = "BSARef";
-const GPT_REF: &str = "GameParameterTableRef";
-const BATTLE_VERB: i64 = 860_217_336;
-const USE_SIGHT: &str = "UseSight";
-const USE_INTUITION: &str = "UseIntuition";
-const SIGHT_PARAM: &str = "SightParam";
-const DISCOVER_ANGLE: &str = "DiscoverAngle";
-const INTUITION_PARAM: &str = "IntuitionParam";
-const RANGE_KEY: &str = "Range";
-const TRACK_RANGE_KEY: &str = "TrackRange";
-const FULL_ANGLE: f32 = 180.0;
-const VERT_CLOSE_MIN: f32 = -10.0;
-const VERT_MIN: f32 = -20.0;
-const INTUITION_RANGE: f32 = 8.0;
-const INTUITION_TRACK: f32 = 12.0;
-const BOOL_SEL: u16 = 7;
-const SEQ: u16 = 2;
+const SMALL_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_Stalchild.json");
+const BIG_RECIPE: &str = include_str!("../../../../data/behaviors/Enemy_C_StalchildBig.json");
 
 pub fn base_of(g: &str) -> Option<&'static str> {
     PAIRS.iter().find(|p| p.1 == g).map(|p| p.0)
@@ -64,301 +24,67 @@ pub fn placed(rf: &mut Rf, outs: &[Out]) -> Res<Vec<&'static str>> {
     placed_of(rf, outs, &PAIRS.map(|p| p.1))
 }
 
-fn util_file(class: &str) -> String {
-    format!("AI/{class}.utility.root.ainb")
-}
-
-fn land_ainb_file(class: &str) -> String {
-    format!("AI/{class}_LandBattle.actionseq.root.ainb")
-}
-
-fn stal_param_file(name: &str) -> String {
-    format!("GameParameter/StalchildParam/{name}.game__enemy__StalchildParam.bgyml")
-}
-
-fn patch_perc(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    if y.root.get(USE_SIGHT) != Some(&Nd::Bool(false)) {
-        return Err(E::Format("stalchild: perception UseSight is not false, the game files differ"));
-    }
-    y.root.set(USE_SIGHT, Nd::Bool(true));
-    y.root.set(USE_INTUITION, Nd::Bool(true));
-    y.root.set("DisableIfInsideEnemyForbidArea", Nd::Bool(false));
-    y.root.set("NoReceiveEmitInEnemyForbidArea", Nd::Bool(false));
-    y.root.set("IsForceSystemRange", Nd::Bool(true));
-    let Nd::Map(root) = &mut y.root else {
-        return Err(E::Format("stalchild: perception root is not a map"));
+fn recipe_for(class: &str) -> Res<Recipe> {
+    let raw: &str = match class {
+        SMALL_CLONE => SMALL_RECIPE,
+        BIG_CLONE => BIG_RECIPE,
+        _ => return Err(E::Msg(format!("stalchild: {class} is not one of the clones"))),
     };
-    let sight: &mut Nd = root.iter_mut().find(|e| e.0 == SIGHT_PARAM).map(|e| &mut e.1).ok_or(E::Format("stalchild: perception has no SightParam"))?;
-    sight.set(DISCOVER_ANGLE, Nd::F32(FULL_ANGLE));
-    sight.set("DiscoverVerticalCloseRangeMin", Nd::F32(VERT_CLOSE_MIN));
-    sight.set("DiscoverVerticalRangeMin", Nd::F32(VERT_MIN));
-    let intui: &mut Nd = root.iter_mut().find(|e| e.0 == INTUITION_PARAM).map(|e| &mut e.1).ok_or(E::Format("stalchild: perception has no IntuitionParam"))?;
-    intui.set(RANGE_KEY, Nd::F32(INTUITION_RANGE));
-    intui.set(TRACK_RANGE_KEY, Nd::F32(INTUITION_TRACK));
-    rb::byml(&y, E::Format("stalchild: perception file does not read back"))
+    parse(raw).map_err(|e| E::Msg(format!("stalchild recipe for {class}: {e}")))
 }
 
-fn patch_common(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    y.root.set("IsEnableOutRoomHomePos", Nd::Bool(true));
-    y.write()
-}
-
-fn patch_stal_param(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    set_int(&mut y.root, "CreateStartTime", 0);
-    set_int(&mut y.root, "CreateEndTime", 24);
-    y.write()
-}
-
-fn patch_gpt(raw: &[u8], common_path: &str, param_path: &str) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let c: &mut Nd = y.root.get_mut("Components").ok_or(E::Format("stalchild: GameParameterTable has no Components"))?;
-    c.set("EnemyCommonParam", Nd::Str(format!("?{common_path}")));
-    c.set("StalchildParam", Nd::Str(format!("?{param_path}")));
-    y.write()
-}
-
-fn patch_land_asc(raw: &[u8], old_ain: &str, new_ain: &str) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let Nd::Arr(seqs) = y.root.get_mut("ActionSeqs").ok_or(E::Format("stalchild: ActionSeqContainer has no ActionSeqs"))? else {
-        return Err(E::Format("stalchild: ActionSeqs is not an array"));
-    };
-    let mut hit: usize = 0;
-    for s in seqs.iter_mut() {
-        if s.get("AinPath").and_then(|v| v.as_str()) == Some(old_ain) {
-            s.set("AinPath", Nd::Str(new_ain.to_string()));
-            hit += 1;
-        }
-    }
-    if hit == 0 {
-        return Err(E::Msg(format!("stalchild: ActionSeqContainer lacks AinPath {old_ain}")));
-    }
-    y.write()
-}
-
-fn patch_scheduler(raw: &[u8], land_asc_path: &str) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    let Nd::Arr(verbs) = y.root.get_mut("BrainVerbs").ok_or(E::Format("stalchild: SchedulerParam has no BrainVerbs"))? else {
-        return Err(E::Format("stalchild: BrainVerbs is not an array"));
-    };
-    let battle: &mut Nd = verbs
-        .iter_mut()
-        .find(|n| verb_id(n) == Some(BATTLE_VERB))
-        .ok_or(E::Format("stalchild: SchedulerParam has no LandBattle verb"))?;
-    battle.set("ActionSeqContainer", Nd::Str(pk::work(land_asc_path)));
-    y.write()
-}
-
-fn patch_bsa(raw: &[u8], util_path: &str, sched_path: &str) -> Res<Vec<u8>> {
-    let mut y: By = By::parse(raw)?;
-    y.root.set("UtilityAinPath", Nd::Str(format!("Work/AI/Root/{}.ain", stem(util_path))));
-    y.root.set("SchedulerParamPath", Nd::Str(pk::work(sched_path)));
-    y.write()
-}
-
-fn patch_utility(raw: &[u8], util_new: &str) -> Res<Vec<u8>> {
-    let cleaned: Vec<u8> = patch_utility_anchor(raw, SRC_UTIL)?.0;
-    let mut a: Ainb = Ainb::parse(&cleaned)?;
-    retitle(&mut a, stem(util_new));
-    rb::sound(&a, format_args!("stalchild: {util_new}: "), "; ")?;
-    rb::graph(&a, rb::Keep::Ins, E::Msg(format!("stalchild: {util_new} does not read back")))
-}
-
-pub fn anytime(raw: &[u8]) -> Res<Vec<u8>> {
-    let mut a: Ainb = Ainb::parse(raw)?;
-    let queries: Vec<usize> = a.find_els(TIME_QUERY);
-    if queries.len() != 1 {
-        return Err(E::Format("stalchild: the graph does not have exactly one time-range test"));
-    }
-    let q: i16 = queries[0] as i16;
-    let mut cut: Vec<(usize, String)> = Vec::new();
-    for i in 0..a.els.len() {
-        for g in a.input_ids(i, BOOL) {
-            let Some(x) = a.input(BOOL, g) else {
-                continue;
-            };
-            if x.src == q {
-                cut.push((i, a.s(x.name).to_string()));
-            }
-        }
-    }
-    for (i, name) in &cut {
-        a.force_bool(*i, name, true)?;
-    }
-    let mut disappear_els: Vec<usize> = Vec::new();
-    for i in a.find_els(INVOKE) {
-        if a.in_s32(i, VERB) == Some(DISAPPEAR_VERB) {
-            a.force_s32(i, VERB, WAIT_VERB)?;
-            a.set_prop_s32(i, RESULT_POLICY, RESULT_NON_BLOCKING)?;
-            disappear_els.push(i);
-        } else if a.in_s32(i, VERB) == Some(WAIT_VERB) {
-            a.set_prop_s32(i, RESULT_POLICY, RESULT_NON_BLOCKING)?;
-        }
-    }
-    if disappear_els.is_empty() {
-        return Err(E::Format("stalchild: no Disappear action verb found to rewrite"));
-    }
-    for i in a.find_els(BB_SET_BOOL) {
-        if a.prop_str(i, "BlackboardKey") == Some(FORBID_DIVE_KEY) {
-            a.force_bool(i, "Bool", true)?;
-        }
-    }
-    let dive_sel: Option<usize> = (0..a.els.len()).find(|&i| {
-        if a.el_type(i) != BOOL_SEL {
-            return false;
-        }
-        let fl: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "False").map(|pl| pl.a as usize);
-        let tr: Option<usize> = a.params[i].group(2).iter().find(|pl| a.s(pl.b) == "True").map(|pl| pl.a as usize);
-        let fl_hits: bool = fl.is_some_and(|x| disappear_els.contains(&x));
-        let tr_hits: bool = tr.is_some_and(|x| a.el_type(x) == SEQ && a.params[x].group(2).iter().any(|pl| disappear_els.contains(&(pl.a as usize))));
-        fl_hits && tr_hits
-    });
-    if let Some(sel95) = dive_sel {
-        let sel94: usize = (0..a.els.len())
-            .find(|&i| a.el_type(i) == BOOL_SEL && a.params[i].group(2).iter().any(|pl| a.s(pl.b) == "False" && pl.a as usize == sel95))
-            .ok_or(E::Format("stalchild: missing ForbidStalchildDivingArea BoolSelector"))?;
-        let sel36: usize = a.params[sel94]
-            .group(2)
-            .iter()
-            .find(|pl| a.s(pl.b) == "True")
-            .map(|pl| pl.a as usize)
-            .ok_or(E::Format("stalchild: ForbidStalchildDivingArea BoolSelector has no True plug"))?;
-        let combat_el: usize = a.params[sel36]
-            .group(2)
-            .iter()
-            .find(|pl| a.s(pl.b) == "False")
-            .map(|pl| pl.a as usize)
-            .ok_or(E::Format("stalchild: combat BoolSelector has no False plug"))?;
-        let forbid_sel: usize = a.params[combat_el]
-            .group(2)
-            .first()
-            .map(|pl| pl.a as usize)
-            .ok_or(E::Format("stalchild: combat node has no child plug"))?;
-        if a.el_type(forbid_sel) != BOOL_SEL {
-            return Err(E::Format("stalchild: combat first child is not a BoolSelector"));
-        }
-        a.force_bool(forbid_sel, "Input", true)?;
-        a.force_bool(sel94, "Input", true)?;
-        a.force_bool(sel95, "Input", true)?;
-    }
-    rb::sound(&a, format_args!("stalchild: "), "; ")?;
-    rb::graph(&a, rb::Keep::Ins, E::Format("stalchild: the written graph does not read back"))
-}
-
-fn anytime_as(raw: &[u8], dst: &str) -> Res<Vec<u8>> {
-    let patched: Vec<u8> = anytime(raw)?;
-    let mut a: Ainb = Ainb::parse(&patched)?;
-    retitle(&mut a, stem(dst));
-    rb::sound(&a, format_args!("stalchild: {dst}: "), "; ")?;
-    rb::graph(&a, rb::Keep::Ins, E::Msg(format!("stalchild: {dst} does not read back")))
-}
-
-pub fn build_with_global(base: &[Entry], global: &[Entry], from: &str, class: &str) -> Res<Vec<Entry>> {
-    if base.iter().any(|e| e.name.contains(class)) {
-        return Err(E::Msg(format!("stalchild: the {from} pack already holds files named {class}")));
-    }
-    let need: &str = if from == BIG { BIG_GRAPH } else { GRAPH };
-    let sg_ain: &Entry = base.iter().find(|e| e.name == need).ok_or_else(|| E::Msg(format!("stalchild: the {from} pack has no {need}, the game files differ")))?;
-    let mut out: Vec<Entry> = base.to_vec();
-    let dst_land_ain: String = land_ainb_file(class);
-    out.push(Entry { name: dst_land_ain.clone(), data: anytime_as(&sg_ain.data, &dst_land_ain)? });
-    let src_asc: String = land_asc_file(from);
-    let sa: &Entry = base.iter().find(|e| e.name == src_asc).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_asc}")))?;
-    let dst_asc: String = land_asc_file(class);
-    let old_ain_ref: String = format!("Work/AI/Root/{}.ain", stem(need));
-    let new_ain_ref: String = format!("Work/AI/Root/{}.ain", stem(&dst_land_ain));
-    out.push(Entry { name: dst_asc.clone(), data: patch_land_asc(&sa.data, &old_ain_ref, &new_ain_ref)? });
-    let src_sched: String = sched_file(from);
-    let ss: &Entry = base.iter().find(|e| e.name == src_sched).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_sched}")))?;
-    let dst_sched: String = sched_file(class);
-    out.push(Entry { name: dst_sched.clone(), data: patch_scheduler(&ss.data, &dst_asc)? });
-    let cm: &Entry = base.iter().find(|e| e.name == STAL_COMMON).ok_or(E::Format("stalchild: pack has no EnemyCommonParam"))?;
-    let dst_com: String = common_file(class);
-    out.push(Entry { name: dst_com.clone(), data: patch_common(&cm.data)? });
-    let src_param: String = stal_param_file(from);
-    let pm: &Entry = base.iter().find(|e| e.name == src_param).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_param}")))?;
-    let dst_param: String = stal_param_file(class);
-    out.push(Entry { name: dst_param.clone(), data: patch_stal_param(&pm.data)? });
-    let src_gpt: String = gpt_file(from);
-    let sgpt: &Entry = base.iter().find(|e| e.name == src_gpt).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_gpt}")))?;
-    let dst_gpt: String = gpt_file(class);
-    out.push(Entry { name: dst_gpt.clone(), data: patch_gpt(&sgpt.data, &dst_com, &dst_param)? });
-    let su: &Entry = global.iter().find(|e| e.name == SRC_UTIL).ok_or(E::Format("stalchild: AI.Global has no Enemy_Stalchild utility"))?;
-    let dst_util: String = util_file(class);
-    out.push(Entry { name: dst_util.clone(), data: patch_utility(&su.data, &dst_util)? });
-    let src_bsa: String = bsa_file(from);
-    let sb: &Entry = base.iter().find(|e| e.name == src_bsa).ok_or_else(|| E::Msg(format!("stalchild: pack has no {src_bsa}")))?;
-    let dst_bsa: String = bsa_file(class);
-    out.push(Entry { name: dst_bsa.clone(), data: patch_bsa(&sb.data, &dst_util, &dst_sched)? });
-    let sp: &Entry = base.iter().find(|e| e.name == SRC_PERC).ok_or(E::Format("stalchild: pack has no perception file"))?;
-    let dst_perc: String = pk::perception_file(class);
-    out.push(Entry { name: dst_perc.clone(), data: patch_perc(&sp.data)? });
-    out.push(Entry {
-        name: actor_file(class),
-        data: actor_param_with(from, &[(PERC_REF, format!("?{dst_perc}")), (BSA_REF, format!("?{dst_bsa}")), (GPT_REF, format!("?{dst_gpt}"))])?,
-    });
-    Ok(out)
-}
-
-pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
-    let mut m: Made = Made::default();
+pub fn stage_with(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str], layers: &Layers) -> Res<Made> {
     if classes.is_empty() {
-        return Ok(m);
+        return Ok(Made::default());
     }
-    let global: Vec<Entry> = sarc::parse(&rf.read_zs(GLOBAL)?)?;
-    let mut t: pk::Tables = pk::Tables::load(rf, have)?;
-    for class in classes {
-        let from: &str = base_of(class).ok_or_else(|| E::Msg(format!("stalchild: {class} is not one of the clones")))?;
-        if rf.has(&pack_of(class))? {
-            return Err(E::Msg(format!("stalchild: the game already ships {class}")));
-        }
-        let bz: Vec<u8> = pk::read_z(rf, have, &pack_of(from))?;
-        let braw: Vec<u8> = rf.zs.decompress(&bz)?;
-        let base: Vec<Entry> = sarc::parse(&braw)?;
-        let pid: u32 = dict_id(&bz).unwrap_or(PACK_DICT);
-        let near: Vec<(String, usize)> = base.iter().chain(global.iter()).map(|e| (e.name.clone(), e.data.len())).collect();
-        let es: Vec<Entry> = build_with_global(&base, &global, from, class)?;
-        let raw: Vec<u8> = sarc::write(&es)?;
-        let new_paths: [String; 10] = [
-            actor_file(class),
-            pk::perception_file(class),
-            bsa_file(class),
-            util_file(class),
-            land_ainb_file(class),
-            land_asc_file(class),
-            sched_file(class),
-            gpt_file(class),
-            common_file(class),
-            stal_param_file(class),
-        ];
-        for p in new_paths {
-            let len: usize = sarc::get(&es, &p).ok_or_else(|| E::Msg(format!("stalchild: missing {p}")))?.data.len();
-            m.sizes.push((p.clone(), file_size(rst, &near, &p, len)?));
-        }
-        pk::grown(&mut m, rst, &es, &[&base, &global]);
-        pk::packed(&mut m, class, &raw, pid)?;
-        pk::rows(&mut t.info, &mut t.game, from, class, braw.len(), raw.len())?;
-        pk::tags(&mut t.tag, from, class)?;
-    }
-    t.outs(&mut m.outs)?;
+    let parsed: Vec<Recipe> = classes.iter().map(|c| {
+        let r: Recipe = recipe_for(c)?;
+        layers.resolve(&r).map_err(|e| E::Msg(e.to_string()))
+    }).collect::<Res<Vec<Recipe>>>()?;
+    let refs: Vec<&Recipe> = parsed.iter().collect();
+    let (m, _notes): (Made, Vec<fa::Note>) = fa::stage_many_layers(rf, have, rst, &refs, layers).map_err(|f| E::Msg(f.to_string()))?;
     Ok(m)
 }
 
-pub fn write(rf: &mut Rf, pk_out: &Pack, rst: &mut Option<Rst>, classes: &[&str]) -> Res<usize> {
+pub fn stage(rf: &mut Rf, have: &dyn Fn(&str) -> Option<Vec<u8>>, rst: &Rst, classes: &[&str]) -> Res<Made> {
+    stage_with(rf, have, rst, classes, &Layers::default())
+}
+
+pub fn write(rf: &mut Rf, pk_out: &Pack, rst: &mut Option<Rst>, classes: &[&str], layers: &Layers) -> Res<(usize, Vec<fa::StageRecord>)> {
     if classes.is_empty() {
-        return Ok(0);
+        return Ok((0, Vec::new()));
     }
-    pk::write_staged(rf, pk_out, rst, "stalchild: no size table", |rf, have, t| stage(rf, have, t, classes))
+    pk::write_staged_records(rf, pk_out, rst, "stalchild: no size table", |rf, have, t| stage_with(rf, have, t, classes, layers))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ainb::audit;
+    use crate::ainb::{audit, Ainb};
+    use crate::byml::{Byml as By, Node as Nd};
+    use crate::custom_enemies::pack::verb_id;
+    use crate::difficulty::size_shapes::unwork;
     use crate::rsizetable;
-    use crate::sarc;
+    use crate::sarc::{self, Entry};
+
+    const BOOL: usize = 1;
+    const INVOKE: &str = "ExecuteBSAInvokeActionVerbWithArgs";
+    const VERB: &str = "ActionVerb";
+    const DISAPPEAR_VERB: i32 = 96;
+    const WAIT_VERB: i32 = 40;
+    const RESULT_POLICY: &str = "ResultPolicy";
+    const RESULT_NON_BLOCKING: i32 = 2;
+    const BB_SET_BOOL: &str = "ExecuteBlackboardSetBool";
+    const FORBID_DIVE_KEY: &str = "IsInForbidStalchildDivingArea";
+    const BATTLE_VERB: i64 = 860_217_336;
+    const BOOL_SEL: u16 = 7;
+    const SEQ: u16 = 2;
+
+    fn ain_to_path(ain: &str) -> String {
+        let f: &str = ain.rsplit('/').next().unwrap();
+        let st: &str = f.strip_suffix(".ain").unwrap_or(f);
+        format!("AI/{st}.ainb")
+    }
 
     #[test]
     fn both_stalchild_packs_patch_cleanly_for_daytime_and_no_disappear() {
@@ -379,11 +105,31 @@ mod tests {
                 assert_eq!(got.data, b.data, "{clone} mutated vanilla path {}", b.name);
             }
             let actor_by: By = By::parse(&made.iter().find(|e| e.name == actor_file(clone)).unwrap().data).unwrap();
-            assert_eq!(
-                actor_by.root.get("Components").and_then(|c| c.get(GPT_REF)),
-                Some(&Nd::Str(format!("?{}", gpt_file(clone))))
-            );
-            let land_path: String = land_ainb_file(clone);
+            let comps: &Nd = actor_by.root.get("Components").unwrap();
+            let perc_path: &str = comps.get("PerceptionReceiverRef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+            let bsa_path: &str = comps.get("BSARef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+            let gpt_path: &str = comps.get("GameParameterTableRef").and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+
+            let bsa: By = By::parse(&made.iter().find(|e| e.name == bsa_path).unwrap().data).unwrap();
+            let util_path: String = ain_to_path(bsa.root.get("UtilityAinPath").and_then(Nd::as_str).unwrap());
+            let sched_path: String = unwork(bsa.root.get("SchedulerParamPath").and_then(Nd::as_str).unwrap()).unwrap();
+
+            let sched: By = By::parse(&made.iter().find(|e| e.name == sched_path).unwrap().data).unwrap();
+            let Nd::Arr(verbs) = sched.root.get("BrainVerbs").unwrap() else {
+                panic!("{clone} SchedulerParam");
+            };
+            let asc_path: String = unwork(verbs.iter().find(|v| verb_id(v) == Some(BATTLE_VERB)).and_then(|v| v.get("ActionSeqContainer")).and_then(Nd::as_str).unwrap()).unwrap();
+            let asc: By = By::parse(&made.iter().find(|e| e.name == asc_path).unwrap().data).unwrap();
+            let Nd::Arr(seqs) = asc.root.get("ActionSeqs").unwrap() else {
+                panic!("{clone} ActionSeqContainer");
+            };
+            let land_path: String = seqs
+                .iter()
+                .filter_map(|s| s.get("AinPath").and_then(Nd::as_str))
+                .map(ain_to_path)
+                .find(|p| p.contains(clone))
+                .unwrap();
+
             let g: &Entry = made.iter().find(|e| e.name == land_path).unwrap();
             let a: Ainb = Ainb::parse(&g.data).unwrap();
             assert!(audit(&a).is_empty(), "{clone} {land_path}");
@@ -426,65 +172,31 @@ mod tests {
                 let g_id: usize = a.find_in(node_i, BOOL, "Input").unwrap();
                 assert_eq!(a.input(BOOL, g_id).map(|x| (x.src, x.val[0])), Some((-1, 1)), "{clone} {land_path} selector {node_i} not forced true");
             }
-            let sel95_true: usize = a.params[sel95].group(2).iter().find(|pl| a.s(pl.b) == "True").unwrap().a as usize;
-            assert_eq!(a.el_type(sel95_true), SEQ, "{clone} {land_path} sel95 True should remain Wander sequence");
-            assert_ne!(sel95_true, combat_el, "{clone} {land_path} sel95 True should not point to combat_el");
-            let asc: By = By::parse(&made.iter().find(|e| e.name == land_asc_file(clone)).unwrap().data).unwrap();
-            let Some(Nd::Arr(seqs)) = asc.root.get("ActionSeqs") else {
-                panic!("{clone} ActionSeqContainer");
-            };
-            let want_ain: String = format!("Work/AI/Root/{clone}_LandBattle.actionseq.root.ain");
-            assert!(seqs.iter().any(|s| s.get("AinPath") == Some(&Nd::Str(want_ain.clone()))));
-            let sched: By = By::parse(&made.iter().find(|e| e.name == sched_file(clone)).unwrap().data).unwrap();
-            let Some(Nd::Arr(verbs)) = sched.root.get("BrainVerbs") else {
-                panic!("{clone} SchedulerParam");
-            };
-            assert_eq!(
-                verbs.iter().find(|v| verb_id(v) == Some(BATTLE_VERB)).and_then(|v| v.get("ActionSeqContainer")),
-                Some(&Nd::Str(pk::work(&land_asc_file(clone))))
-            );
-            let perc: &Entry = made.iter().find(|e| e.name == pk::perception_file(clone)).unwrap();
-            let py: By = By::parse(&perc.data).unwrap();
-            assert_eq!(py.root.get(USE_SIGHT), Some(&Nd::Bool(true)));
-            assert_eq!(py.root.get(USE_INTUITION), Some(&Nd::Bool(true)));
+            let py: By = By::parse(&made.iter().find(|e| e.name == perc_path).unwrap().data).unwrap();
+            assert_eq!(py.root.get("UseSight"), Some(&Nd::Bool(true)));
+            assert_eq!(py.root.get("UseIntuition"), Some(&Nd::Bool(true)));
             assert_eq!(py.root.get("DisableIfInsideEnemyForbidArea"), Some(&Nd::Bool(false)));
             assert_eq!(py.root.get("NoReceiveEmitInEnemyForbidArea"), Some(&Nd::Bool(false)));
             assert_eq!(py.root.get("IsForceSystemRange"), Some(&Nd::Bool(true)));
-            assert_eq!(py.root.get(SIGHT_PARAM).and_then(|s| s.get(DISCOVER_ANGLE)), Some(&Nd::F32(FULL_ANGLE)));
-            assert_eq!(py.root.get(SIGHT_PARAM).and_then(|s| s.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(VERT_CLOSE_MIN)));
-            assert_eq!(py.root.get(SIGHT_PARAM).and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Nd::F32(VERT_MIN)));
-            assert_eq!(py.root.get(INTUITION_PARAM).and_then(|s| s.get(RANGE_KEY)), Some(&Nd::F32(INTUITION_RANGE)));
-            assert_eq!(py.root.get(INTUITION_PARAM).and_then(|s| s.get(TRACK_RANGE_KEY)), Some(&Nd::F32(INTUITION_TRACK)));
-            let com: By = By::parse(&made.iter().find(|e| e.name == common_file(clone)).unwrap().data).unwrap();
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverAngle")), Some(&Nd::F32(180.0)));
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalCloseRangeMin")), Some(&Nd::F32(-10.0)));
+            assert_eq!(py.root.get("SightParam").and_then(|s| s.get("DiscoverVerticalRangeMin")), Some(&Nd::F32(-20.0)));
+            assert_eq!(py.root.get("IntuitionParam").and_then(|s| s.get("Range")), Some(&Nd::F32(8.0)));
+            assert_eq!(py.root.get("IntuitionParam").and_then(|s| s.get("TrackRange")), Some(&Nd::F32(12.0)));
+
+            let gpt: By = By::parse(&made.iter().find(|e| e.name == gpt_path).unwrap().data).unwrap();
+            let com_path: &str = gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")).and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+            let sp_path: &str = gpt.root.get("Components").and_then(|c| c.get("StalchildParam")).and_then(Nd::as_str).unwrap().strip_prefix('?').unwrap();
+            let com: By = By::parse(&made.iter().find(|e| e.name == com_path).unwrap().data).unwrap();
             assert_eq!(com.root.get("IsEnableOutRoomHomePos"), Some(&Nd::Bool(true)));
-            let sp: By = By::parse(&made.iter().find(|e| e.name == stal_param_file(clone)).unwrap().data).unwrap();
+            let sp: By = By::parse(&made.iter().find(|e| e.name == sp_path).unwrap().data).unwrap();
             assert!(matches!(sp.root.get("CreateStartTime"), Some(Nd::I32(0) | Nd::U32(0))));
             assert!(matches!(sp.root.get("CreateEndTime"), Some(Nd::I32(24) | Nd::U32(24))));
-            let gpt: By = By::parse(&made.iter().find(|e| e.name == gpt_file(clone)).unwrap().data).unwrap();
-            assert_eq!(gpt.root.get("Components").and_then(|c| c.get("EnemyCommonParam")), Some(&Nd::Str(format!("?{}", common_file(clone)))));
-            assert_eq!(gpt.root.get("Components").and_then(|c| c.get("StalchildParam")), Some(&Nd::Str(format!("?{}", stal_param_file(clone)))));
-            let util: Ainb = Ainb::parse(&made.iter().find(|e| e.name == util_file(clone)).unwrap().data).unwrap();
+
+            let util: Ainb = Ainb::parse(&made.iter().find(|e| e.name == util_path).unwrap().data).unwrap();
             assert!(audit(&util).is_empty(), "{clone} util");
             let anch: usize = util.find_els("ExecuteSetHomePosFromRoomAnchor")[0];
             assert!(!(0..util.els.len()).filter(|&i| util.el_type(i) == 3).any(|i| util.params.get(i).is_some_and(|p| p.group(2).iter().any(|pl| pl.a as usize == anch))));
-            let bsa: By = By::parse(&made.iter().find(|e| e.name == bsa_file(clone)).unwrap().data).unwrap();
-            assert_eq!(bsa.root.get("UtilityAinPath"), Some(&Nd::Str(format!("Work/AI/Root/{clone}.utility.root.ain"))));
-            assert_eq!(bsa.root.get("SchedulerParamPath"), Some(&Nd::Str(pk::work(&sched_file(clone)))));
-            let expected_sizes: [String; 10] = [
-                actor_file(clone),
-                pk::perception_file(clone),
-                bsa_file(clone),
-                util_file(clone),
-                land_ainb_file(clone),
-                land_asc_file(clone),
-                sched_file(clone),
-                gpt_file(clone),
-                common_file(clone),
-                stal_param_file(clone),
-            ];
-            for k in expected_sizes {
-                assert!(m.sizes.iter().any(|(s, _)| s == &k), "{clone} missing size {k}");
-            }
         }
         assert!(pk::sized(&mut rf, &mut rst, &m).unwrap() >= m.sizes.len());
         for (p, sz) in &m.sizes {

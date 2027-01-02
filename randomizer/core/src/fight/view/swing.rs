@@ -153,11 +153,11 @@ pub fn table() -> Vec<K> {
 
 pub fn folds() -> Vec<F> {
     vec![
-        F { root: 57, class: "BoolSelector", name: "Guard: Link is down", says: "When Link is in a state numbered 37, he plays his AttackSuccess animation, then waits." },
-        F { root: 88, class: "BoolSelector", name: "Guard: the game forbids attacking", says: "He waits instead of swinging." },
-        F { root: 78, class: "BoolSelector", name: "Hit box of the club", says: "Switched on and off by the animation." },
-        F { root: REPEAT, class: "Sequential", name: "Swing again and again", says: "The swing repeats until the fight takes over." },
-        F { root: 22, class: "type:500", name: "Set-up of the swing", says: "Writes the values the swing reads when it starts and when it ends." },
+        F { root: 57, class: "BoolSelector", name: "Guard: Link is downed", says: "When Link is in state 37, plays AttackSuccess then waits." },
+        F { root: 88, class: "BoolSelector", name: "Guard: attack forbidden", says: "Waits instead of attacking when attack permission is denied." },
+        F { root: 78, class: "BoolSelector", name: "Club hitbox", says: "Toggled on and off by the animation." },
+        F { root: REPEAT, class: "Sequential", name: "Repeat swing", says: "Repeats the swing until the fight graph takes over." },
+        F { root: 22, class: "type:500", name: "Swing setup", says: "Initializes values read at the start and end of the swing." },
     ]
 }
 
@@ -273,6 +273,8 @@ pub fn level(a: &Ainb, t: &[K], f: &[F], names: &Names, cards: &Cards, adds: &Ad
             ends_with_parent: x.in_all,
             linked: true,
             card: None,
+            weights: Vec::new(),
+            duration: None,
         };
         if x.add {
             c.add_exit = Some((x.entry, "+".to_string()));

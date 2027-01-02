@@ -1,0 +1,79 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_PoeFlat",
+  "base": "Enemy_Poe_Flat",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "discover_range": 20.0,
+        "vert_close_min": -30.0,
+        "vert_min": -30.0,
+        "intuition_range": 8.0,
+        "intuition_track_range": 8.0,
+        "custom_sight_group": "Sleep",
+        "custom_sight_filter": "PerceptionFilterNone"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "room",
+      "card": "ignore_dungeon_room_check",
+      "values": {
+        "enabled": true,
+        "graph": "AI/Poe.brain.landbattle.module.ainb"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "wake",
+      "card": "poe_wake_unlinked",
+      "values": {
+        "mode": "always_wake",
+        "anchor_name": "PoeSistersMoveToAnchor",
+        "boot_plug": "IsBoot",
+        "wake_verb": 4,
+        "rewrite_getup_to_verb": -1,
+        "event_performer_common": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "stay",
+      "card": "poe_stay_in_fight",
+      "values": {
+        "sense_type": 0,
+        "track_target": false,
+        "not_found_verb": -1,
+        "wait_system_check_verbs": "12,38",
+        "strip_land_verbs": "16,39",
+        "land_graph": "AI/Poe.brain.landbattle.module.ainb",
+        "return_event_from_verb": -1,
+        "return_event_to_verb": 12
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "die_drops",
+      "card": "poe_strip_death_drops",
+      "values": {
+        "graph": "AI/Poe.action.interruptdie.module.ainb",
+        "node_name": "OneShotEquipmentUserRequestDropAll"
+      }
+    }
+  ]
+}

@@ -2,9 +2,12 @@ use crate::byml::{Byml, Node};
 use crate::error::{Error as E, Res};
 use crate::pickup_pack::actor::{MODEL_REF, SHARED_ANIM};
 use crate::pickup_pack::closure::{chain, local, norm, Chain, Pool};
+use crate::pickup_pack::kit::inherited;
+use crate::pickup_pack::lift::num;
 use crate::pickup_pack::rows::ACTOR_INFO;
 use crate::pickup_pack::Layers;
 use crate::romfs::Romfs;
+use crate::soul_model::{info_file, MODEL_SCALE};
 
 pub const HARP: &str = "Dm_Item_Sheik_Harp";
 pub const ROW_KEYS: [&str; 5] = ["FmdbName", "ModelProjectName", "ModelAabbMax", "ModelAabbMin", "PreActorRenderInfoHeapSize"];
@@ -83,6 +86,38 @@ pub fn row(r: &mut Node, donor: &Node, pose: Option<&str>) -> Res<()> {
     Ok(())
 }
 
+fn times(v: Option<&Node>, k: f32) -> Res<Node> {
+    let mut out: Node = Node::Map(Vec::new());
+    for a in ["X", "Y", "Z"] {
+        let x: f32 = match v {
+            Some(n) => n.get(a).and_then(num).ok_or_else(|| E::Msg(format!("the model size has no {a}")))?,
+            None => 1.0,
+        };
+        out.set(a, Node::F32(x * k));
+    }
+    Ok(out)
+}
+
+pub fn scaled_info(p: &Pool, from: &str, name: &str, k: f32) -> Res<(String, String, Vec<u8>)> {
+    let f: String = norm(from).filter(|f| p.get(f).is_some()).ok_or_else(|| E::Msg(format!("the model file {from} of {name} is not in its packs")))?;
+    let old: Option<Node> = inherited(p, &f, MODEL_SCALE)?;
+    let mut y: Byml = p.byml(&f)?;
+    y.root.set(MODEL_SCALE, times(old.as_ref(), k)?);
+    let own: String = info_file(name);
+    Ok((local(&own), own, y.write()?))
+}
+
+pub fn scale_row(r: &mut Node, k: f32) -> Res<()> {
+    let size: Node = times(r.get(MODEL_SCALE), k)?;
+    r.set(MODEL_SCALE, size);
+    for b in ["ModelAabbMin", "ModelAabbMax"] {
+        let v: &Node = r.get(b).ok_or_else(|| E::Msg(format!("the model row has no {b}")))?;
+        let v: Node = times(Some(v), k)?;
+        r.set(b, v);
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,6 +142,19 @@ mod tests {
         row(&mut r, &d, Some("Item_Ocarina_Time_Animation")).unwrap();
         let names: Vec<&str> = r.get(ANIM_LIST).and_then(|v| v.as_arr()).unwrap().iter().filter_map(|x| x.get(ANIM_NAME).and_then(|v| v.as_str())).collect();
         assert_eq!(names, [SHARED_ANIM, "Item_Ocarina_Time_Animation"]);
+    }
+
+    #[test]
+    fn a_row_scale_multiplies_the_size_and_the_box_it_already_has() {
+        let v = |x: f32, y: f32, z: f32| Node::Map(vec![("X".into(), Node::F32(x)), ("Y".into(), Node::F32(y)), ("Z".into(), Node::F32(z))]);
+        let mut r: Node = Node::Map(vec![("ModelAabbMin".into(), v(-1.0, -2.0, 0.0)), ("ModelAabbMax".into(), v(1.0, 4.0, 3.0))]);
+        scale_row(&mut r, 0.5).unwrap();
+        assert_eq!(r.get(MODEL_SCALE), Some(&v(0.5, 0.5, 0.5)));
+        assert_eq!(r.get("ModelAabbMin"), Some(&v(-0.5, -1.0, 0.0)));
+        assert_eq!(r.get("ModelAabbMax"), Some(&v(0.5, 2.0, 1.5)));
+        scale_row(&mut r, 2.0).unwrap();
+        assert_eq!(r.get(MODEL_SCALE), Some(&v(1.0, 1.0, 1.0)));
+        assert!(scale_row(&mut Node::Map(Vec::new()), 2.0).is_err());
     }
 
     #[test]

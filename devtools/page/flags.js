@@ -84,7 +84,7 @@
       if (old === now) continue;
       let f = W.flags.get(c.hex);
       if (!f) {
-        f = { hex: c.hex, name: r && r.name ? r.name : "", ty, save: !!(r && r.save), n: 0, t: 0, past: [] };
+        f = { hex: c.hex, name: r && r.name ? r.name : "", label: r && r.label ? r.label : "", ty, save: !!(r && r.save), n: 0, t: 0, past: [] };
         W.flags.set(c.hex, f);
         fresh++;
       }
@@ -196,11 +196,11 @@
       hide.addEventListener("click", e => { e.stopPropagation(); W.hidden.add(f.hex); renderFeed(true); });
       const tr = mk("tr", { title: f.past.map(p => clock(p.t) + "  " + (p.old === null ? "first seen" : p.old) + " → " + p.now).join("\n") },
         mk("td", { className: "soft", textContent: clock(it.t) }),
-        mk("td", { className: f.name ? "" : "soft", textContent: f.name || f.hex }),
+        mk("td", { className: f.name ? "" : "soft", textContent: f.label || f.name || f.hex, title: f.name || f.hex }),
         mk("td", {}, mk("span", { className: "dt-pill " + (f.ty === "Bool" ? "ok" : "dim"), textContent: f.ty || "unknown" })),
         mk("td", {}, mk("span", { className: "soft", textContent: (it.old === null ? "first seen" : it.old) + " → " }), mk("strong", { textContent: it.now })),
         originCell(f.hex),
-        mk("td", { className: "soft", textContent: it.map, title: "Link's map at the change" }),
+        mk("td", { className: "soft", textContent: (typeof window !== "undefined" && window.HumanNames && window.HumanNames.map(it.map)) || it.map, title: it.map || "Link's map at the change" }),
         mk("td", { className: "soft", textContent: W.timeline ? posText(it.pos) : f.n > 1 ? "×" + f.n : "" }),
         mk("td", {}, hide)
       );
@@ -360,10 +360,10 @@
     if (!wrap || !F.loaded) return;
     renderChips();
     const q = F.q.trim().toLowerCase();
-    let rows = F.rows.filter(r => passFilter(r) && (!q || (r.name + " " + r.hex + " " + r.hash + " " + r.ty).toLowerCase().includes(q)));
+    let rows = F.rows.filter(r => passFilter(r) && (!q || ((r.label || "") + " " + r.name + " " + r.hex + " " + r.hash + " " + r.ty).toLowerCase().includes(q)));
     rows.sort((a, b) => {
       if (F.sort === "name") {
-        const an = a.name || "~" + a.hex, bn = b.name || "~" + b.hex;
+        const an = a.label || a.name || "~" + a.hex, bn = b.label || b.name || "~" + b.hex;
         return (F.asc ? 1 : -1) * an.localeCompare(bn);
       }
       if (F.sort === "live") return (F.asc ? 1 : -1) * cmp(liveText(a), liveText(b));
@@ -387,7 +387,7 @@
     const tbody = mk("tbody", {}, ...shown.map(r => {
       const key = r.name || r.hex;
       const tr = mk("tr", { className: F.activeFlag && (F.activeFlag === r.name || F.activeFlag === r.hex) ? "fl-sel" : "" },
-        mk("td", {}, r.name ? mk("span", { textContent: r.name }) : mk("span", { className: "soft", textContent: r.hex })),
+        mk("td", { title: r.name ? r.name + " (" + r.hex + ")" : r.hex }, r.name ? mk("span", { textContent: r.label || r.name }) : mk("span", { className: "soft", textContent: r.hex })),
         mk("td", {}, mk("span", { className: "dt-pill " + (r.ty === "BoolExp" ? "mod" : r.ty === "Bool" ? "ok" : "dim"), textContent: r.ty })),
         mk("td", { textContent: r.default === null || r.default === undefined ? "" : String(r.default) }),
         mk("td", { textContent: r.writers ? String(r.writers) : "" }),
@@ -418,12 +418,12 @@
       b.addEventListener("click", go);
       act.push(b);
     }
-    return mk("div", { className: "fl-ref" },
+    return mk("div", { className: "fl-ref", title: r.label + (r.detail ? " — " + r.detail : "") },
       mk("div", {},
         mk("span", { className: "dt-pill dim", textContent: r.kind }),
         " ",
-        mk("strong", { textContent: r.label }),
-        mk("div", { className: "soft", textContent: r.detail })
+        mk("strong", { textContent: r.label_human || r.label }),
+        mk("div", { className: "soft", textContent: r.detail_human || r.detail })
       ),
       mk("div", { className: "dt-acts" }, ...act)
     );
@@ -438,18 +438,19 @@
       if (!r.ok) throw new Error("Flag not found: " + key);
       const d = await r.json();
       const parts = [
-        mk("h3", { textContent: d.name || d.hex }),
+        mk("h3", { textContent: d.label || d.name || d.hex, title: d.name || d.hex }),
         mk("div", { className: "row" },
           mk("span", { className: "dt-pill ok", textContent: d.ty }),
           mk("span", { className: "dt-pill dim", textContent: d.hex + " (" + d.hash + ")" }),
           d.save ? mk("span", { className: "dt-pill mod", textContent: "saved" }) : null,
           mk("span", { className: "dt-pill dim", id: "fl-live-one", textContent: "Live: " + liveText(d) })
-        )
-      ];
+        ),
+        (typeof window !== "undefined" && window.HumanNames && window.HumanNames.engineFold && d.name) ? window.HumanNames.engineFold([["Flag name", d.name], ["Hash (hex)", d.hex], ["Hash (dec)", String(d.hash)]], "Engine details") : null
+      ].filter(Boolean);
       if (d.exp_op || (d.exp_args && d.exp_args.length)) {
         parts.push(mk("h3", { textContent: "BoolExp (" + (d.exp_op || "Expr") + ")" }));
         const args = mk("div", { className: "row" }, ...(d.exp_args || []).map(a => {
-          const b = mk("button", { className: "dt-btn", textContent: a.name || a.hex });
+          const b = mk("button", { className: "dt-btn", textContent: a.label || a.name || a.hex, title: a.name || a.hex });
           b.addEventListener("click", () => { F.activeFlag = a.name || a.hex; loadDetail(F.activeFlag); syncHash(true); });
           return b;
         }));

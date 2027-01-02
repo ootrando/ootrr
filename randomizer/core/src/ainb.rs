@@ -22,7 +22,7 @@ use tab::{INSZ, OUTSZ, PSZ};
 
 pub use param::{Param, Plug};
 pub use audit::audit;
-pub use graft::{graft, root, set_root};
+pub use graft::{add_command, graft, root, set_root};
 pub use pool::Pool;
 pub use view::Input;
 
@@ -32,6 +32,8 @@ pub const EL: usize = 0x3c;
 pub const TITLE_AT: usize = 0x08;
 pub const ATT_HDR: usize = 16;
 pub const ATT_BLK: usize = 100;
+const EXPRS: usize = 0x18;
+pub const EXB_COUNT: usize = 0xc;
 const ATT_ENDS: [usize; 6] = [56, 64, 72, 80, 88, 96];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -285,9 +287,18 @@ impl Ainb {
         })
     }
 
+    pub fn expressions(&self) -> usize {
+        let nodes: usize = self.els.iter().map(|e| u16::from_le_bytes([e[EXPRS], e[EXPRS + 1]]) as usize).sum();
+        let atts: usize = self.atts.iter().map(|x| u16::from_le_bytes([x.hdr[8], x.hdr[9]]) as usize).sum();
+        nodes + atts
+    }
+
     pub fn write(&self) -> Res<Vec<u8>> {
         if self.els.len() != self.params.len() {
             return Err(Error::Format("ainb: element and parameter counts differ"));
+        }
+        if self.cmds.len() % 0x18 != 0 {
+            return Err(Error::Format("ainb: bad command table size"));
         }
         let eb: usize = HDR + self.cmds.len();
         let bbp: usize = eb + EL * self.els.len();
@@ -309,8 +320,13 @@ impl Ainb {
         let a2: Vec<u8> = relocate(a, a_old, after);
         let c2: Vec<u8> = relocate(c, c_old, after + a.len());
         let h2: Vec<u8> = relocate(&self.h50, hdr32(&self.hdr, 0x50), after + a.len() + c.len());
+        let mut exb: Option<Vec<u8>> = self.exb.clone();
+        if let Some(x) = &mut exb {
+            let count: &mut [u8] = x.get_mut(EXB_COUNT..EXB_COUNT + 4).ok_or(Error::Format("ainb: short expression section"))?;
+            count.copy_from_slice(&(self.expressions() as u32).to_le_bytes());
+        }
         let mut blobs: Vec<&Vec<u8>> = vec![&a2, &c2, &h2, &self.qids];
-        if let Some(x) = &self.exb {
+        if let Some(x) = &exb {
             blobs.push(x);
         }
         for x in [&self.modc, &self.ext, &self.mcl, &self.repl, &self.h6c, &self.enm, &self.pool.b] {
@@ -325,6 +341,7 @@ impl Ainb {
         let has_exb: bool = self.exb.is_some();
         let w: usize = if has_exb { 5 } else { 4 };
         let mut h: [u8; HDR] = self.hdr;
+        put(&mut h, 0x0c, self.cmds.len() / 0x18);
         put(&mut h, 0x10, self.els.len());
         put(&mut h, 0x14, self.els.iter().filter(|e| e[build::ROLE] & build::QUERY != 0).count());
         put(&mut h, 0x18, na);
@@ -522,6 +539,44 @@ pub(crate) mod tests {
         assert_eq!(rel0[0], 44);
         let c: Ainb = Ainb::parse(&b).unwrap();
         assert_eq!(c.write().unwrap(), b);
+    }
+
+    #[test]
+    fn bug_the_expression_section_counts_the_expressions_of_copied_nodes() {
+        let mut a: Ainb = synth();
+        a.els[1][EXPRS] = 2;
+        let mut exb: Vec<u8> = b"EXB ".to_vec();
+        for v in [3u32, 12, 2, 7] {
+            p32(&mut exb, v);
+        }
+        a.exb = Some(exb.clone());
+        let before: Vec<u8> = a.write().unwrap();
+        assert_eq!(Ainb::parse(&before).unwrap().exb, Some(exb.clone()));
+        let snap: Ainb = a.clone();
+        graft(&mut a, &snap, &[1], "copy").unwrap();
+        let b: Ainb = Ainb::parse(&a.write().unwrap()).unwrap();
+        exb[EXB_COUNT] = 4;
+        assert_eq!(b.exb, Some(exb));
+        assert_eq!(b.expressions(), 4);
+    }
+
+    #[test]
+    fn every_shared_graph_counts_its_expressions_and_round_trips() {
+        let Some(dir) = ootrr_game::test_romfs::env_os().map(std::path::PathBuf::from).filter(|p| p.is_dir()) else {
+            return;
+        };
+        let mut rf: crate::romfs::Romfs = crate::romfs::Romfs::open(&dir).unwrap();
+        let raw: Vec<u8> = rf.read_zs("Pack/AI.Global.Product.111.pack.zs").unwrap();
+        let mut counted: usize = 0;
+        for e in crate::sarc::parse(&raw).unwrap().iter().filter(|e| e.name.ends_with(".ainb")) {
+            let a: Ainb = Ainb::parse(&e.data).unwrap();
+            assert!(a.write().unwrap() == e.data, "{}", e.name);
+            if let Some(x) = &a.exb {
+                assert_eq!(x[EXB_COUNT..EXB_COUNT + 4], (a.expressions() as u32).to_le_bytes(), "{}", e.name);
+                counted += 1;
+            }
+        }
+        assert!(counted > 100, "{counted}");
     }
 
     #[test]

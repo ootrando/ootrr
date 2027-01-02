@@ -1,0 +1,105 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_DeadHandMobHand",
+  "base": "Enemy_DeadHand_Hand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "BlackboardParamTable",
+      "path": "BlackboardParamBoolArray/DeadHandHand_IsCancelSleepByDeadHand/InitVal",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "BlackboardParamTable",
+      "path": "BlackboardParamBoolArray/DeadHandHand_IsEnableAppearDelay/InitVal",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "UseSight",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "UseIntuition",
+      "to": true
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "IntuitionParam/Range",
+      "to": 4.0
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "IntuitionParam/TrackRange",
+      "to": 5.0
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": {
+        "class": "BoolSelector",
+        "guid": "f94aa2492f513e4c92168fad1cd9c178"
+      },
+      "exit": "False",
+      "to": {
+        "class": "ExecuteGenericSetResultSuccess",
+        "guid": "a12d14e2b5f523479b40c44b93410efe"
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "from": {
+        "class": "Sequential",
+        "guid": "d430b828b4852e409092e38c68b51b4d"
+      },
+      "exit": "#1",
+      "to": {
+        "class": "ExecuteGenericSetResultSuccess",
+        "guid": "a12d14e2b5f523479b40c44b93410efe"
+      }
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "node": {
+        "class": "ExecuteGenericCounter",
+        "guid": "d3f806f5920469409ef0de3f59d1be4d"
+      },
+      "value": "BaseFrameTime",
+      "to": 1.0
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand_Hand.action.appear.module.ainb",
+      "node": {
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "0c2161cfae33f747a741b075065078e4"
+      },
+      "value": "ASCommand",
+      "to": "Appear_Before_Before"
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand_Hand.action.wait.module.ainb",
+      "node": {
+        "class": "Common.ExecuteStopAndPlayAS.module",
+        "guid": "1fd6da606a86d7408d010aa0ae6e9d9c"
+      },
+      "value": "ASCommand",
+      "to": "Appear_Before_Before"
+    }
+  ]
+}

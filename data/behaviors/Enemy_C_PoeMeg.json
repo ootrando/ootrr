@@ -1,0 +1,87 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_PoeMeg",
+  "base": "Enemy_MiddleBoss_Poe_Meg",
+  "changes": [
+    {
+      "op": "behavior",
+      "id": "perception",
+      "card": "perception_tuning",
+      "values": {
+        "ignore_forbid_area": true,
+        "force_system_range": true,
+        "default_filter": "PerceptionFilterNone",
+        "sight_default_filter": "PerceptionFilterNone",
+        "use_intuition": true,
+        "discover_angle": 180.0,
+        "discover_range": 20.0,
+        "vert_close_min": -30.0,
+        "vert_min": -30.0,
+        "intuition_range": 8.0,
+        "intuition_track_range": 8.0,
+        "custom_sight_group": "Sleep,LandBattle,ForceBattle",
+        "custom_sight_filter": "PerceptionFilterNone"
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "home",
+      "card": "free_roam_home",
+      "values": {
+        "enable_out_room_home_pos": true,
+        "return_to_home": false,
+        "copy_enter_battle_verb": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "anchor",
+      "card": "detach_room_anchor",
+      "values": {
+        "enabled": true,
+        "ignore_time_division": false
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "wake",
+      "card": "poe_wake_unlinked",
+      "values": {
+        "mode": "anchor_gate",
+        "anchor_name": "PoeSistersMoveToAnchor",
+        "boot_plug": "IsBoot",
+        "wake_verb": 4,
+        "rewrite_getup_to_verb": 12,
+        "event_performer_common": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "stay",
+      "card": "poe_stay_in_fight",
+      "values": {
+        "sense_type": 0,
+        "track_target": true,
+        "not_found_verb": -1,
+        "wait_system_check_verbs": "*",
+        "strip_land_verbs": "",
+        "land_graph": "",
+        "return_event_from_verb": 57,
+        "return_event_to_verb": 12
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "target_refresh",
+      "card": "poe_meg_target_refresh",
+      "values": {
+        "sense_type": 0,
+        "target_slot": 0,
+        "track_target": true,
+        "diff_sense_update": 1,
+        "battle_disabled_key": "PoeMeg_IsBattleDisabledUntilAppear",
+        "battle_disabled_init": false
+      }
+    }
+  ]
+}

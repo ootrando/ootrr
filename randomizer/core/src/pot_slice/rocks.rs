@@ -245,7 +245,7 @@ mod tests {
         let mut held: Vec<&str> = Vec::new();
         for l in &ls {
             let s: State = p.state_of(&l.name).unwrap_or_else(|| panic!("{} was never scanned", l.name));
-            assert!(d.vanilla_of(&l.name).is_some_and(|v| crate::pot_slice::pickup::of(v).is_some()), "{}", l.name);
+            assert!(d.vanilla_of(&l.name).is_some_and(|v| crate::pot_slice::pickup::known(&d, v)), "{}", l.name);
             if s != State::Eligible {
                 held.push(&l.name);
             }
@@ -391,7 +391,7 @@ mod tests {
             ("KF Behind Saria's House Ledge Rock 1", "Rupees (50)", "Obj_Rupee_Purple"),
             ("SFM Maze Grass 2", "Rupees (20)", "Obj_Rupee_Red"),
             ("DMT Above DC Adult Rock", "Recovery Heart", "Obj_Heart"),
-            ("Colossus High Hill Ring Rock (Unobtainable for Child) 1", "Bombs (5)", "Obj_Bomb"),
+            ("Colossus High Hill Ring Rock (Unobtainable for Child) 1", "Bombs (5)", "Obj_BombBundle_Small"),
         ];
         let m: BM<String, String> = want.iter().map(|(l, i, _)| (l.to_string(), i.to_string())).collect();
         let seed: SeedFile = SeedFile::new("s", &Settings::default(), "g", m).unwrap();
@@ -412,7 +412,6 @@ mod tests {
             let spot: Option<&crate::pot_slice::twin::Spot> = done.plan.spots.iter().find(|s| s.hash == t.hash);
             let holder: u64 = spot.map_or(t.hash, |s| s.twin);
             match spot.map(|s| s.pick) {
-                // The item stands in the scene as a pickup, and the twin drops what the rock did.
                 Some(pick) => {
                     let shown: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, pick);
                     assert_eq!((shown.len(), shown[0].gyaml.as_str(), shown[0].presence), (1, actor, true), "{loc}");
@@ -426,7 +425,7 @@ mod tests {
             if holder != t.hash {
                 let own: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&y, t.hash);
                 let was: Vec<crate::pot_slice::scan::Peek> = crate::pot_slice::scan::peek(&rf.read_byml(&t.files[0]).unwrap(), t.hash);
-                assert_eq!((own[0].drop.as_str(), own[0].table.as_str(), own[0].presence), (was[0].drop.as_str(), was[0].table.as_str(), true), "{loc}");
+                assert_eq!((own[0].drop.as_str(), own[0].table.as_str(), own[0].presence), (was[0].drop.as_str(), was[0].table.as_str(), false), "{loc}");
             }
         }
         let mut more: Vec<Out> = Vec::new();

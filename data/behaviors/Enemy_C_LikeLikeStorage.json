@@ -1,0 +1,62 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_LikeLikeStorage",
+  "base": "Enemy_LikeLike",
+  "inherit_base_layers": false,
+  "changes": [
+    {
+      "op": "data",
+      "file": "LifeParameters",
+      "path": "MaxLife",
+      "to": 1
+    },
+    {
+      "op": "behavior",
+      "id": "attack",
+      "card": "harmless_attack",
+      "values": {
+        "base_attack_power": 0,
+        "damage_multiplier": 0.0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "grip",
+      "card": "restraint_grip",
+      "values": {
+        "grip_scale": 1.5,
+        "grab_damage": 0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "movement",
+      "card": "stationary_movement",
+      "values": {
+        "speed_percent": 0
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "bgm",
+      "card": "quiet_bgm",
+      "values": {
+        "enabled": true
+      }
+    },
+    {
+      "op": "behavior",
+      "id": "storage_ai",
+      "card": "shield_storage_ai",
+      "values": {
+        "shield_1": "Weapon_Shield_Mirror",
+        "shield_2": "Weapon_Shield_Hylian",
+        "shield_3": "Weapon_Shield_Deku",
+        "drop_table_1": "",
+        "drop_table_2": "LikeLike_HyliaShield",
+        "drop_table_3": "LikeLike_DekuShield",
+        "disable_backup_frames": 1000000000.0
+      }
+    }
+  ]
+}

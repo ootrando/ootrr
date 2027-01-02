@@ -94,7 +94,7 @@ fn hash_of(r: &Node) -> Option<u32> {
     }
 }
 
-fn has_hash(y: &Byml, target: u32) -> bool {
+pub(crate) fn has_hash(y: &Byml, target: u32) -> bool {
     let Some(Node::Map(m)) = y.root.get("Data") else {
         return false;
     };
@@ -109,7 +109,7 @@ fn has_hash(y: &Byml, target: u32) -> bool {
     false
 }
 
-fn ram_bool_row(name: &str) -> Node {
+pub(crate) fn ram_bool_row(name: &str) -> Node {
     Node::Map(vec![
         ("DefaultValue".to_string(), Node::Bool(false)),
         ("Hash".to_string(), Node::U32(saved::hash(name))),

@@ -1,0 +1,6 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_ShellBlade",
+  "base": "Enemy_ShellBlade",
+  "changes": []
+}

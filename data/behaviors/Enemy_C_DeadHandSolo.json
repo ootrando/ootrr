@@ -1,0 +1,74 @@
+{
+  "format": 2,
+  "enemy": "Enemy_C_DeadHandSolo",
+  "base": "Enemy_DeadHand",
+  "changes": [
+    {
+      "op": "data",
+      "file": "LifeParameters",
+      "path": "MaxLife",
+      "to": 14
+    },
+    {
+      "op": "data",
+      "file": "PerceptionReceiverParam",
+      "path": "DisableIfInsideEnemyForbidArea",
+      "to": false
+    },
+    {
+      "op": "data",
+      "file": "EnemyCommonParam",
+      "path": "IsEnableOutRoomHomePos",
+      "to": true
+    },
+    {
+      "op": "set",
+      "in": "file:AI/DeadHand.action.appear.module.ainb",
+      "node": {
+        "class": "ExecuteBlackboardSetBool",
+        "guid": "5abd788ee10822469e05d4543b65646d"
+      },
+      "value": "Bool",
+      "to": false
+    },
+    {
+      "op": "add",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "id": "leash",
+      "card": "near_home",
+      "values": {
+        "distance": 15.0
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": {
+        "class": "Simultaneous",
+        "guid": "0203d69c36804d4da93c4f5f948cf0c6"
+      },
+      "exit": "+",
+      "to": "leash"
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": "leash",
+      "exit": "InsideRange",
+      "to": {
+        "class": "ExecuteGenericSetResultNone",
+        "guid": "0a3bd4de9d25f84c974a9cb68eb6952a"
+      }
+    },
+    {
+      "op": "link",
+      "in": "file:AI/DeadHand.brain.landbattle.module.ainb",
+      "from": "leash",
+      "exit": "OutsideRange",
+      "to": {
+        "class": "OneShotBSABrainVerbSetter",
+        "guid": "6befc4f425454543afba1ad3b46f1444"
+      }
+    }
+  ]
+}

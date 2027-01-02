@@ -392,6 +392,11 @@ impl Job<'_> {
     }
 }
 
+pub fn fresh(want: &[Px], srgb: bool, shape: &Shape, tb: &Tables) -> [u8; 16] {
+    let flat: [u8; 16] = solid(want.first().copied().unwrap_or_default());
+    if want.windows(2).all(|w| w[0] == w[1]) { flat } else { encode(want, &flat, &flat, srgb, shape, tb) }
+}
+
 /// Improves `first`, a block meant to show `want`, until it is good enough or nothing better
 /// is found, and gives `first` back when nothing beats it. `like` is the game's own block,
 /// whose partition suits the picture.

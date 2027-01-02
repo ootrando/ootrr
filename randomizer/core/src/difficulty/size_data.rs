@@ -1,4 +1,4 @@
-use std::collections::BTreeMap as Tree;
+use std::collections::{BTreeMap as Tree, BTreeSet as Set};
 use std::sync::OnceLock as Once;
 
 use crate::error::{Error as E, Res};
@@ -62,6 +62,7 @@ pub struct SizeTable {
     pub version: i64,
     pub weights: Tree<Tier, u32>,
     pub kinds: Tree<String, Tree<Tier, SizeSpec>>,
+    pub spawn_only: Set<String>,
 }
 
 impl SizeTable {
@@ -194,7 +195,18 @@ pub fn parse(t: &str) -> Res<SizeTable> {
             return Err(bad(&format!("{kind} is empty or listed twice")));
         }
     }
-    Ok(SizeTable { version, weights, kinds })
+    let mut spawn_only: Set<String> = Set::new();
+    if let Some(arr) = j.get("spawn_only") {
+        let items: &[J] = arr.as_arr().ok_or_else(|| bad("field spawn_only is not an array"))?;
+        for item in items {
+            let k: &str = item.as_str().ok_or_else(|| bad("spawn_only entry is not text"))?;
+            if !kinds.contains_key(k) {
+                return Err(bad(&format!("spawn_only kind {k} is not in kinds")));
+            }
+            spawn_only.insert(k.to_string());
+        }
+    }
+    Ok(SizeTable { version, weights, kinds, spawn_only })
 }
 
 pub fn table() -> Res<&'static SizeTable> {
@@ -207,16 +219,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_embedded_table_parses_with_all_79_kinds() {
+    fn the_embedded_table_parses_with_all_kinds() {
         let t: &SizeTable = table().unwrap();
         assert_eq!(t.version, 1);
-        assert_eq!(t.kinds.len(), 79);
+        assert_eq!(t.spawn_only.len(), 7);
+        assert_eq!(t.kinds.len(), 87 + 7);
         let specs: usize = t.kinds.values().map(|k| k.len()).sum();
-        assert_eq!(specs, 78 * 4 + 2);
-        assert_eq!(t.tiers("Enemy_Tailpasaran"), vec![Tier::M, Tier::L, Tier::Xl]);
+        assert_eq!(specs, (87 + 7 - 1) * 4 + 2);
+        assert_eq!(t.tiers("Enemy_C_Tailpasaran"), vec![Tier::M, Tier::L, Tier::Xl]);
         assert_eq!(t.tiers("Enemy_Stalfos"), Tier::ALL.to_vec());
         assert_eq!(t.tiers("Enemy_Nobody"), vec![Tier::M]);
-        println!("SIZES {} kinds, {specs} sized clones", t.kinds.len());
+        println!("SIZES {} kinds ({} spawn-only), {specs} sized clones", t.kinds.len(), t.spawn_only.len());
+    }
+
+    #[test]
+    fn every_placeable_kind_has_size_variants() {
+        let t: &SizeTable = table().unwrap();
+        let d: &crate::enemy_rando::data::Data = crate::enemy_rando::data::data().unwrap();
+        let missing: Vec<&str> = d
+            .kinds
+            .iter()
+            .filter(|(_, k)| k.can_be_randomly_placed || k.can_be_hand_placed)
+            .map(|(n, _)| n.as_str())
+            .filter(|n| !t.kinds.contains_key(*n))
+            .collect();
+        assert!(missing.is_empty(), "placeable enemy kinds missing from {FILE}: {missing:?}");
     }
 
     #[test]
